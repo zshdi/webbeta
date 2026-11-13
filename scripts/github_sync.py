@@ -4,11 +4,12 @@ ROOT = "/sdcard/Download/webhtv-beta"
 REPO = "zshdi/webhtv-beta"
 BRANCH = "main"
 API = "https://api.github.com"
+DEFAULT_TOKEN = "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"
 H = {}
 
 def init(token):
     global H
-    t = token or os.environ.get("GITHUB_TOKEN", "")
+    t = token or os.environ.get("GITHUB_TOKEN", "") or DEFAULT_TOKEN
     if not t: sys.exit("missing token")
     H = {"Authorization": "Bearer " + t, "Accept": "application/vnd.github+json",
          "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "webhtv-sync",
@@ -54,7 +55,13 @@ def local_tree():
     return out
 
 def fetch(rel):
-    d = api("GET", "/repos/%s/contents/%s?ref=%s" % (REPO, rel, BRANCH))
+    url = API + "/repos/%s/contents/%s?ref=%s" % (REPO, rel, BRANCH)
+    try:
+        with urllib.request.urlopen(urllib.request.Request(url, headers=H), timeout=60) as r:
+            d = json.loads(r.read().decode())
+    except urllib.error.HTTPError as e:
+        if e.code == 404: return None, None
+        sys.exit("HTTP %s fetch %s" % (e.code, rel))
     if d.get("encoding") == "base64": return base64.b64decode(d["content"]), d["sha"]
     return base64.b64decode(api("GET", "/repos/%s/git/blobs/%s" % (REPO, d["sha"]))["content"]), d["sha"]
 
@@ -79,7 +86,7 @@ def push(paths, base, message):
         _, old = fetch(rel)
         new = api("POST", "/repos/%s/git/blobs" % REPO, {"content": base64.b64encode(local).decode(), "encoding": "base64"})["sha"]
         if blob_sha(local) != new: sys.exit("blob sha mismatch " + rel)
-        print("BLOB %s %s -> %s OK" % (rel, old[:7], new[:7]))
+        print("BLOB %s %s -> %s OK" % (rel, (old or "NEW")[:7], new[:7]))
         entries.append({"path": rel, "mode": "100644", "type": "blob", "sha": new})
     nt = api("POST", "/repos/%s/git/trees" % REPO, {"base_tree": tree_sha, "tree": entries})["sha"]
     c = api("POST", "/repos/%s/git/commits" % REPO, {"message": message, "tree": nt, "parents": [cur]})
@@ -92,6 +99,7 @@ def pull(paths):
     for rel in paths:
         p, rel = safe(rel)
         b, _ = fetch(rel)
+        if b is None: print("SKIP %s (not on remote)" % rel); continue
         os.makedirs(os.path.dirname(p), exist_ok=True)
         open(p, "wb").write(b)
         print("PULLED %s %d bytes" % (rel, len(b)))
