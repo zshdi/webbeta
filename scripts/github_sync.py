@@ -4,12 +4,13 @@ ROOT = "/sdcard/Download/webhtv-beta"
 REPO = "zshdi/webhtv-beta"
 BRANCH = "main"
 API = "https://api.github.com"
-DEFAULT_TOKEN = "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"
+TOKEN_FILE = os.path.join(ROOT, "scripts", ".gh_token")
 H = {}
 
 def init(token):
     global H
-    t = token or os.environ.get("GITHUB_TOKEN", "") or DEFAULT_TOKEN
+    t = token or os.environ.get("GITHUB_TOKEN", "")
+    if not t and os.path.exists(TOKEN_FILE): t = open(TOKEN_FILE, encoding="utf-8").read().strip()
     if not t: sys.exit("missing token")
     H = {"Authorization": "Bearer " + t, "Accept": "application/vnd.github+json",
          "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "webhtv-sync",
