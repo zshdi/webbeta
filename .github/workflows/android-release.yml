@@ -192,26 +192,19 @@ jobs:
           } > local.properties
           echo "Release signing configured"
 
-      - name: Build two release APKs
+      - name: Build four release APKs
         env:
           WEBHTV_RELEASE_TAG: ${{ steps.meta.outputs.tag }}
           WEBHTV_APK_SUFFIX: ${{ steps.meta.outputs.apk_suffix }}
         run: |
           chmod +x ./gradlew
           rm -rf Release/apk
-          echo "::group::TV 32-bit (leanback-armeabi_v7a)"
-          ./gradlew :app:assembleLeanbackArmeabi_v7aRelease --no-daemon
-          echo "::endgroup::"
-          # 成品已由 assemble 的 doLast 复制进 Release/apk，outputs/apk 与 Release/apk 保持不动；
-          # 两个变体分次构建、中间整体清掉 intermediates，避免中间产物叠满 runner 磁盘，
-          # Gradle 会为 mobile 变体重新生成其所需的中间产物
-          rm -rf app/build/intermediates
-          df -h
-          echo "::group::Mobile 64-bit (mobile-arm64_v8a)"
-          ./gradlew :app:assembleMobileArm64_v8aRelease --no-daemon
-          echo "::endgroup::"
-          # 构建后再清一次 intermediates，给 Create GitHub Release / 上传 artifact 留空间
-          rm -rf app/build/intermediates
+          ./gradlew \
+            :app:assembleMobileArm64_v8aRelease \
+            :app:assembleMobileArmeabi_v7aRelease \
+            :app:assembleLeanbackArm64_v8aRelease \
+            :app:assembleLeanbackArmeabi_v7aRelease \
+            --no-daemon
           df -h
 
       - name: Collect artifacts
@@ -220,6 +213,10 @@ jobs:
           mkdir -p dist
           cp Release/apk/*.apk dist/
           ls -lh dist/
+          # 成品已收进 dist/，删掉构建中间产物与重复副本，
+          # 给 Generate manifests / Create GitHub Release / upload-artifact 留足磁盘
+          rm -rf app/build Release/apk
+          df -h
 
       - name: Prepare release notes input
         id: release_notes

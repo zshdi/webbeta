@@ -90,16 +90,16 @@ public class UpdateChannelTest {
     }
 
     @Test
-    public void releaseWorkflowBuildsOnlyTv32AndMobile64AndReclaimsDisk() throws Exception {
+    public void releaseWorkflowBuildsFourVariantsAndReclaimsDisk() throws Exception {
         String workflow = read(findRepoPath().resolve(Path.of(".github", "workflows", "android-release.yml")));
-        assertTrue("Only TV 32-bit and mobile 64-bit release APKs should be built",
-                workflow.contains(":app:assembleLeanbackArmeabi_v7aRelease")
-                        && workflow.contains(":app:assembleMobileArm64_v8aRelease")
-                        && !workflow.contains(":app:assembleMobileArmeabi_v7aRelease")
-                        && !workflow.contains(":app:assembleLeanbackArm64_v8aRelease"));
-        assertTrue("Disk reclaim must run before and between the two variant builds",
+        assertTrue("All four release APK variants must still be built",
+                workflow.contains(":app:assembleMobileArm64_v8aRelease")
+                        && workflow.contains(":app:assembleMobileArmeabi_v7aRelease")
+                        && workflow.contains(":app:assembleLeanbackArm64_v8aRelease")
+                        && workflow.contains(":app:assembleLeanbackArmeabi_v7aRelease"));
+        assertTrue("Disk must be reclaimed before the build and right after artifacts are collected",
                 workflow.contains("- name: Free disk space before build")
-                        && workflow.contains("rm -rf app/build/intermediates"));
+                        && workflow.contains("rm -rf app/build Release/apk"));
         assertFalse("CNB mirroring must be removed from the release workflow",
                 workflow.contains("- name: Sync to CNB") || workflow.contains("inputs.sync_cnb"));
     }
