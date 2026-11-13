@@ -52,7 +52,7 @@ python scripts/github_sync.py pull --paths a.java,b.xml
 | `push` | `--base` 乐观锁（远端被别人推过则拒绝）→ 逐文件创建 blob 并校验 sha → 以 `base_tree` 建新 tree → 建 commit → `PATCH ref` |
 | `pull` | 从 contents API 取回原文写回本地 |
 
-安全约束：所有路径做越界校验（`safe()`），`build / .gradle / .idea / .git / .codex` 不参与本地扫描。
+安全约束：所有路径做越界校验（`safe()`）；`local_tree()` 会解析工作区内所有 `.gitignore`（含 `dist/`、`plans/`、`!` 否定规则），被忽略的文件不进入 `status`，本地编译产物不再误报。`push / pull` 的显式 `--paths` 不受忽略规则限制，仍可强制操作被忽略的文件。
 
 ## 其它
 

@@ -1,4 +1,4 @@
-import os, sys, json, base64, hashlib, urllib.request, urllib.error
+import os, sys, json, base64, hashlib, fnmatch, urllib.request, urllib.error
 
 ROOT = "/sdcard/Download/webhtv-beta"
 REPO = "zshdi/webhtv-beta"
@@ -43,13 +43,51 @@ def remote_tree():
     t = api("GET", "/repos/%s/git/trees/%s?recursive=1" % (REPO, get_tree_sha(get_ref())))
     return ({i["path"]: i["sha"] for i in t.get("tree", []) if i["type"] == "blob"}, t.get("truncated", False))
 
+def load_ignores():
+    rules = []
+    for base, dirs, files in os.walk(ROOT):
+        if ".gitignore" not in files: continue
+        base_rel = os.path.relpath(base, ROOT).replace(os.sep, "/")
+        if base_rel == ".": base_rel = ""
+        for line in open(os.path.join(base, ".gitignore"), encoding="utf-8", errors="replace").read().splitlines():
+            line = line.rstrip()
+            if not line or line.startswith("#"): continue
+            neg = line.startswith("!")
+            if neg: line = line[1:]
+            dir_only = line.endswith("/")
+            if dir_only: line = line[:-1]
+            if not line: continue
+            rules.append((base_rel, line, neg, dir_only, "/" in line))
+    return rules
+
+def ignored(rel, rules):
+    result = False
+    for base_rel, pat, neg, dir_only, anchored in rules:
+        if base_rel:
+            if not rel.startswith(base_rel + "/"): continue
+            sub = rel[len(base_rel) + 1:]
+        else: sub = rel
+        sp = sub.split("/")
+        matched = False
+        if anchored:
+            for i in range(1, len(sp) + 1):
+                if dir_only and i == len(sp): continue
+                if fnmatch.fnmatchcase("/".join(sp[:i]), pat): matched = True; break
+        else:
+            for c in (sp[:-1] if dir_only else sp):
+                if fnmatch.fnmatchcase(c, pat): matched = True; break
+        if matched: result = not neg
+    return result
+
 def local_tree():
+    rules = load_ignores()
     out = {}
     for base, dirs, files in os.walk(ROOT):
         dirs[:] = [d for d in dirs if d not in (".git", ".codex", "build", ".gradle", ".idea")]
         for f in files:
             p = os.path.join(base, f)
             rel = os.path.relpath(p, ROOT).replace(os.sep, "/")
+            if ignored(rel, rules): continue
             try: out[rel] = blob_sha(open(p, "rb").read())
             except OSError: pass
     return out
