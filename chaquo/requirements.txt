@@ -1,0 +1,9 @@
+lxml
+ujson
+pyquery
+requests
+certifi
+cachetools
+pycryptodome
+beautifulsoup4
+pywasm==0.4.8
