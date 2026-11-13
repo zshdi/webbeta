@@ -25,6 +25,11 @@ on:
         required: false
         default: false
         type: boolean
+      sync_cnb:
+        description: "Deprecated: CNB mirroring removed; kept only to accept legacy dispatch inputs"
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: write
