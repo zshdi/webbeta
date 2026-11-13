@@ -461,6 +461,29 @@ public class LiveActivityLayoutTest {
     }
 
     @Test
+    public void mobileLiveControlsSuppressSharedOsdTitleAndResolution() throws Exception {
+        Path sourcePath = findMobileJavaPath().resolve(Path.of(
+                "com", "fongmi", "android", "tv", "ui", "activity", "LiveActivity.java"));
+        String source = new String(Files.readAllBytes(sourcePath), StandardCharsets.UTF_8);
+        String showBody = section(source, "private void showControl()", "private void hideControl()");
+        String hideBody = methodBody(source, "private void hideControl()");
+        String helperBody = methodBody(source, "private void setOsdSuppressed(boolean suppressed)");
+
+        assertFalse(sourcePath + " is missing mobile showControl", showBody.isEmpty());
+        assertFalse(sourcePath + " is missing mobile hideControl", hideBody.isEmpty());
+        assertFalse(sourcePath + " is missing setOsdSuppressed helper", helperBody.isEmpty());
+        assertTrue("the mobile live control bar renders its own title and resolution, so the shared OSD must be suppressed while controls are visible",
+                showBody.contains("setOsdSuppressed(true);")
+                        && helperBody.contains("mOsd.setSuppressed(suppressed);"));
+        assertTrue("the OSD suppression must be lifted when live controls hide so the persistent display loop resumes",
+                hideBody.contains("setOsdSuppressed(false);"));
+        assertTrue("OSD suppression must be applied before the control-visible flag is toggled to avoid a duplicate-title frame",
+                showBody.indexOf("setOsdSuppressed(true);") < showBody.indexOf("mOsd.setControlsVisible(true);"));
+        assertTrue("OSD suppression must be lifted only after the control-visible flag is cleared",
+                hideBody.indexOf("mOsd.setControlsVisible(false);") < hideBody.indexOf("setOsdSuppressed(false);"));
+    }
+
+    @Test
     public void liveControlRevealRefreshesTrackButtons() throws Exception {
         assertShowControlRefreshesTracks(findMobileJavaPath(), "private void showControl()");
         assertShowControlRefreshesTracks(findLeanbackJavaPath(), "private void showControl(View view)");

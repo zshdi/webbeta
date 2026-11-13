@@ -1072,6 +1072,7 @@ public class LiveActivity extends PlaybackActivity implements CustomKeyDown.List
         mBinding.control.back.setVisibility(isLock() ? View.GONE : View.VISIBLE);
         mBinding.control.top.setVisibility(isLock() ? View.GONE : View.VISIBLE);
         mBinding.control.getRoot().setVisibility(View.VISIBLE);
+        setOsdSuppressed(true);
         if (mOsd != null) mOsd.setControlsVisible(true);
         setR1Callback();
         hideInfo();
@@ -1082,6 +1083,11 @@ public class LiveActivity extends PlaybackActivity implements CustomKeyDown.List
         mBinding.control.getRoot().setVisibility(View.GONE);
         if (mOsd != null) mOsd.setControlsVisible(false);
         App.removeCallbacks(mR1);
+        setOsdSuppressed(false);
+    }
+
+    private void setOsdSuppressed(boolean suppressed) {
+        if (mOsd != null) mOsd.setSuppressed(suppressed);
     }
 
     private void onPlayParams() {
