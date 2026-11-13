@@ -1069,10 +1069,10 @@ public class LiveActivity extends PlaybackActivity implements CustomKeyDown.List
         setPlayParamsState();
         boolean embedded = isEmbeddedLiveUi();
         if (!embedded && isVisible(mBinding.recycler)) hideUI(false);
-        // 竖屏时顶栏 info 与右侧居中按钮列（lock/rotate/pip）挤在一起，横屏再显示
-        mBinding.control.info.setVisibility(player().isEmpty() || !ResUtil.isLand(this) ? View.GONE : View.VISIBLE);
+        mBinding.control.info.setVisibility(player().isEmpty() ? View.GONE : View.VISIBLE);
         mBinding.control.cast.setVisibility(View.GONE);
-        mBinding.control.right.rotate.setVisibility(isLock() ? View.GONE : View.VISIBLE);
+        // 竖屏嵌入式视频区太矮，right 列 3 个图标会与顶栏重叠；隐藏 rotate 后列变 2 个，居中自然下移
+        mBinding.control.right.rotate.setVisibility(embedded || isLock() ? View.GONE : View.VISIBLE);
         mBinding.control.center.setVisibility(isLock() ? View.GONE : View.VISIBLE);
         mBinding.control.bottom.setVisibility(isLock() ? View.GONE : View.VISIBLE);
         mBinding.control.action.getRoot().setVisibility(embedded ? View.GONE : View.VISIBLE);

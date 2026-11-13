@@ -556,10 +556,12 @@ public class LiveActivityLayoutTest {
         String orientBody = section(source, "private int getFullscreenOrient()", "private int getEmbeddedOrient()");
         String exitBody = section(source, "private void exitFullscreenLive()", "private int getLaunchOrient()");
 
-        assertTrue("the rotate action must stay reachable on a tablet running pad fullscreen live",
-                showControlBody.contains("mBinding.control.right.rotate.setVisibility(isLock() ? View.GONE : View.VISIBLE);"));
+        assertTrue("portrait embedded live must drop the rotate icon so the right column no longer overlaps the top bar",
+                showControlBody.contains("mBinding.control.right.rotate.setVisibility(embedded || isLock() ? View.GONE : View.VISIBLE);"));
         assertFalse("pad fullscreen live must not keep hiding the rotate action",
                 showControlBody.contains("mBinding.control.right.rotate.setVisibility(isLock() || isPadLiveFullscreenMode()"));
+        assertFalse("pad portrait fullscreen is fullscreen, not embedded: its rotate action must remain reachable",
+                showControlBody.contains("mBinding.control.right.rotate.setVisibility(isLock() || ResUtil.isLand(this)"));
         assertTrue("the rotate action must branch into the tablet fullscreen orientation toggle",
                 onRotateBody.contains("ResUtil.isPad()")
                         && onRotateBody.contains("toggleFullscreenOrientation();"));
