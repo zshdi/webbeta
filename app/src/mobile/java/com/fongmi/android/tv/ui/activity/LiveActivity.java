@@ -311,6 +311,12 @@ public class LiveActivity extends PlaybackActivity implements CustomKeyDown.List
                 // PiP 小窗不算全屏：媒体徽标只在真全屏显示。
                 return !isEmbeddedLiveUi() && !isInPictureInPictureMode();
             }
+
+            @Override
+            public boolean suppressTopLeftForControls() {
+                // 控制栏自带频道名与分辨率，只省略 OSD 左上角，右上角时间照常显示。
+                return true;
+            }
         }, 12f);
         setVideoView();
         setNavigation();
@@ -1072,7 +1078,6 @@ public class LiveActivity extends PlaybackActivity implements CustomKeyDown.List
         mBinding.control.back.setVisibility(isLock() ? View.GONE : View.VISIBLE);
         mBinding.control.top.setVisibility(isLock() ? View.GONE : View.VISIBLE);
         mBinding.control.getRoot().setVisibility(View.VISIBLE);
-        setOsdSuppressed(true);
         if (mOsd != null) mOsd.setControlsVisible(true);
         setR1Callback();
         hideInfo();
@@ -1083,11 +1088,6 @@ public class LiveActivity extends PlaybackActivity implements CustomKeyDown.List
         mBinding.control.getRoot().setVisibility(View.GONE);
         if (mOsd != null) mOsd.setControlsVisible(false);
         App.removeCallbacks(mR1);
-        setOsdSuppressed(false);
-    }
-
-    private void setOsdSuppressed(boolean suppressed) {
-        if (mOsd != null) mOsd.setSuppressed(suppressed);
     }
 
     private void onPlayParams() {

@@ -461,26 +461,34 @@ public class LiveActivityLayoutTest {
     }
 
     @Test
-    public void mobileLiveControlsSuppressSharedOsdTitleAndResolution() throws Exception {
+    public void mobileLiveControlsKeepOsdTimeWhileHidingDuplicateTopLeft() throws Exception {
         Path sourcePath = findMobileJavaPath().resolve(Path.of(
                 "com", "fongmi", "android", "tv", "ui", "activity", "LiveActivity.java"));
         String source = new String(Files.readAllBytes(sourcePath), StandardCharsets.UTF_8);
         String showBody = section(source, "private void showControl()", "private void hideControl()");
         String hideBody = methodBody(source, "private void hideControl()");
-        String helperBody = methodBody(source, "private void setOsdSuppressed(boolean suppressed)");
+        String flagBody = section(source, "public boolean suppressTopLeftForControls()", "}, 12f);");
+        Path osdPath = findMainJavaPath().resolve(Path.of(
+                "com", "fongmi", "android", "tv", "ui", "custom", "PlayerOsdController.java"));
+        String osd = new String(Files.readAllBytes(osdPath), StandardCharsets.UTF_8);
+        String topLeftBody = methodBody(osd, "private void setTopLeftForControls(PlayerManager player)");
+        String topRightBody = methodBody(osd, "private void setTopRightForControls()");
 
         assertFalse(sourcePath + " is missing mobile showControl", showBody.isEmpty());
         assertFalse(sourcePath + " is missing mobile hideControl", hideBody.isEmpty());
-        assertFalse(sourcePath + " is missing setOsdSuppressed helper", helperBody.isEmpty());
-        assertTrue("the mobile live control bar renders its own title and resolution, so the shared OSD must be suppressed while controls are visible",
-                showBody.contains("setOsdSuppressed(true);")
-                        && helperBody.contains("mOsd.setSuppressed(suppressed);"));
-        assertTrue("the OSD suppression must be lifted when live controls hide so the persistent display loop resumes",
-                hideBody.contains("setOsdSuppressed(false);"));
-        assertTrue("OSD suppression must be applied before the control-visible flag is toggled to avoid a duplicate-title frame",
-                showBody.indexOf("setOsdSuppressed(true);") < showBody.indexOf("mOsd.setControlsVisible(true);"));
-        assertTrue("OSD suppression must be lifted only after the control-visible flag is cleared",
-                hideBody.indexOf("mOsd.setControlsVisible(false);") < hideBody.indexOf("setOsdSuppressed(false);"));
+        assertFalse("suppressing the whole OSD root also hides the top-right time and stops the refresh loop",
+                showBody.contains("setOsdSuppressed(true);") || source.contains("mOsd.setSuppressed("));
+        assertTrue("the live control bar renders its own title/size, so only the shared OSD top-left group must be turned off",
+                !flagBody.isEmpty() && flagBody.contains("return true;"));
+        assertTrue("the shared OSD must stay active so the top-right time keeps rendering",
+                showBody.contains("mOsd.setControlsVisible(true);")
+                        && hideBody.contains("mOsd.setControlsVisible(false);"));
+        assertTrue("the top-left group must be hidden for hosts that declare the flag",
+                topLeftBody.contains("source.suppressTopLeftForControls()")
+                        && topLeftBody.contains("topLeft.setVisibility(View.GONE);"));
+        assertTrue("the control-visible branch must still refresh and force-show the top-right time",
+                osd.contains("setTopRightForControls();")
+                        && topRightBody.contains("topRight.setVisibility(View.VISIBLE);"));
     }
 
     @Test
@@ -625,5 +633,11 @@ public class LiveActivityLayoutTest {
         Path moduleRelative = Path.of("src", "mobile", "java");
         if (Files.exists(moduleRelative)) return moduleRelative;
         return Path.of("app", "src", "mobile", "java");
+    }
+
+    private static Path findMainJavaPath() {
+        Path moduleRelative = Path.of("src", "main", "java");
+        if (Files.exists(moduleRelative)) return moduleRelative;
+        return Path.of("app", "src", "main", "java");
     }
 }

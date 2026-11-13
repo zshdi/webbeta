@@ -74,6 +74,14 @@ public class PlayerOsdController {
         default boolean isFullscreen() {
             return true;
         }
+
+        /**
+         * 控制栏唤醒时是否省略左上角那组（标题 + 分辨率）。控制栏自带这两项时返回 true，
+         * 右上角时间与每秒刷新循环仍照常保留，不抑制整个 OSD 根。
+         */
+        default boolean suppressTopLeftForControls() {
+            return false;
+        }
     }
 
     private static volatile String cachedDeviceText;
@@ -266,8 +274,10 @@ public class PlayerOsdController {
         updateSpeed(player);
 
         // 控制栏显示时的处理：
-        // - leanback: suppressed=false，强制显示 OSD 的标题/分辨率/时间（因为控制栏没有自己的 title/size）
-        // - mobile: suppressed=true，已在上面 return，不会执行此分支（mobile 控制栏有自己的 title/size）
+        // - 控制栏无 title/size（leanback）：OSD 四角里的左上组照常显示
+        // - 控制栏自带 title/size（手机直播）：Source.suppressTopLeftForControls() 只隐藏左上组，
+        //   右上时间仍强制显示，root 不整体抑制，1s 刷新循环得以保活
+        // - 仍走 setSuppressed 的宿主（点播/沉浸播放器）：已在上面 return，不执行此分支
         if (controlsVisible) {
             stopDiagnosticsSampling();
             setTopLeftForControls(player);
@@ -367,7 +377,11 @@ public class PlayerOsdController {
     }
 
     private void setTopLeftForControls(PlayerManager player) {
-        // 控制栏显示时，强制显示标题和分辨率
+        // 控制栏自带标题/分辨率的宿主不再重复画左上这一组；右上角时间仍照常渲染
+        if (source.suppressTopLeftForControls()) {
+            topLeft.setVisibility(View.GONE);
+            return;
+        }
         String title = source.getTitle();
         String size = player != null ? player.getSizeText() : "";
         topLeft.setText(join("\n", title, size));
