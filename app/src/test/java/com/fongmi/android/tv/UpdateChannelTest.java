@@ -42,7 +42,7 @@ public class UpdateChannelTest {
     @Test
     public void releaseWorkflowPublishesManifestsToFixedChannelRelease() throws Exception {
         String workflow = read(findRepoPath().resolve(Path.of(".github", "workflows", "android-release.yml")));
-        String publishStep = between(workflow, "- name: Publish update channel manifests", "- name: Sync to CNB");
+        String publishStep = between(workflow, "- name: Publish update channel manifests", "- name: Upload workflow artifacts");
 
         assertTrue("The workflow should reserve a fixed release tag for channel manifests",
                 workflow.contains("UPDATE_CHANNEL_TAG: update-channel"));
@@ -87,6 +87,21 @@ public class UpdateChannelTest {
                 releaseStep.contains("if gh release view \"${{ steps.meta.outputs.tag }}\""));
         assertTrue("A retry must repair partially uploaded release assets",
                 releaseStep.contains("gh release upload \"${{ steps.meta.outputs.tag }}\" dist/*.apk dist/*.json --clobber"));
+    }
+
+    @Test
+    public void releaseWorkflowBuildsOnlyTv32AndMobile64AndReclaimsDisk() throws Exception {
+        String workflow = read(findRepoPath().resolve(Path.of(".github", "workflows", "android-release.yml")));
+        assertTrue("Only TV 32-bit and mobile 64-bit release APKs should be built",
+                workflow.contains(":app:assembleLeanbackArmeabi_v7aRelease")
+                        && workflow.contains(":app:assembleMobileArm64_v8aRelease")
+                        && !workflow.contains(":app:assembleMobileArmeabi_v7aRelease")
+                        && !workflow.contains(":app:assembleLeanbackArm64_v8aRelease"));
+        assertTrue("Disk reclaim must run before and between the two variant builds",
+                workflow.contains("- name: Free disk space before build")
+                        && workflow.contains("rm -rf app/build/intermediates"));
+        assertFalse("CNB mirroring must be removed from the release workflow",
+                workflow.contains("- name: Sync to CNB") || workflow.contains("inputs.sync_cnb"));
     }
 
     private static String between(String source, String start, String end) {

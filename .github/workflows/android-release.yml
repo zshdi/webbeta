@@ -25,11 +25,6 @@ on:
         required: false
         default: false
         type: boolean
-      sync_cnb:
-        description: "Optionally mirror APKs to CNB Release and sync CNB manifests"
-        required: false
-        default: false
-        type: boolean
 
 permissions:
   contents: write
@@ -40,10 +35,6 @@ concurrency:
 
 env:
   TZ: Asia/Shanghai
-  CNB_API_ENDPOINT: https://api.cnb.cool
-  CNB_WEB_ENDPOINT: https://cnb.cool
-  CNB_REPO_SLUG: fish2035/webhtv-release
-  CNB_REPO_URL: https://cnb.cool/fish2035/webhtv-release.git
   UPDATE_CHANNEL_TAG: update-channel
 
 jobs:
@@ -89,6 +80,19 @@ jobs:
           platform_jar="$(find /tmp/platform-37 -name android.jar -print -quit)"
           test -n "$platform_jar"
           mv "$(dirname "$platform_jar")" "$ANDROID_HOME/platforms/android-37"
+          rm -rf /tmp/platform-37.zip /tmp/platform-37
+
+      - name: Free disk space before build
+        run: |
+          df -h
+          sudo rm -rf /usr/share/dotnet /usr/share/swift /usr/local/share/boost \
+            /usr/local/.ghcup /opt/ghc /opt/hostedtoolcache/CodeQL \
+            "$ANDROID_HOME/emulator" "$ANDROID_HOME/system-images"
+          find "$ANDROID_HOME/platforms" -mindepth 1 -maxdepth 1 -type d \
+            ! -name 'android-28' ! -name 'android-37' -exec sudo rm -rf {} + 2>/dev/null || true
+          find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d \
+            ! -name '36.0.0' -exec sudo rm -rf {} + 2>/dev/null || true
+          df -h
 
       - name: Run release-critical tests
         run: |
@@ -188,19 +192,27 @@ jobs:
           } > local.properties
           echo "Release signing configured"
 
-      - name: Build four release APKs
+      - name: Build two release APKs
         env:
           WEBHTV_RELEASE_TAG: ${{ steps.meta.outputs.tag }}
           WEBHTV_APK_SUFFIX: ${{ steps.meta.outputs.apk_suffix }}
         run: |
           chmod +x ./gradlew
           rm -rf Release/apk
-          ./gradlew \
-            :app:assembleMobileArm64_v8aRelease \
-            :app:assembleMobileArmeabi_v7aRelease \
-            :app:assembleLeanbackArm64_v8aRelease \
-            :app:assembleLeanbackArmeabi_v7aRelease \
-            --no-daemon
+          echo "::group::TV 32-bit (leanback-armeabi_v7a)"
+          ./gradlew :app:assembleLeanbackArmeabi_v7aRelease --no-daemon
+          echo "::endgroup::"
+          # 成品已由 assemble 的 doLast 复制进 Release/apk，outputs/apk 与 Release/apk 保持不动；
+          # 两个变体分次构建、中间整体清掉 intermediates，避免中间产物叠满 runner 磁盘，
+          # Gradle 会为 mobile 变体重新生成其所需的中间产物
+          rm -rf app/build/intermediates
+          df -h
+          echo "::group::Mobile 64-bit (mobile-arm64_v8a)"
+          ./gradlew :app:assembleMobileArm64_v8aRelease --no-daemon
+          echo "::endgroup::"
+          # 构建后再清一次 intermediates，给 Create GitHub Release / 上传 artifact 留空间
+          rm -rf app/build/intermediates
+          df -h
 
       - name: Collect artifacts
         run: |
@@ -339,18 +351,6 @@ jobs:
               --prerelease
           fi
           gh release upload "$UPDATE_CHANNEL_TAG" channel-manifests/*.json --clobber
-
-      - name: Sync to CNB
-        if: ${{ inputs.sync_cnb }}
-        env:
-          CNB_TOKEN: ${{ secrets.CNB_TOKEN }}
-          CNB_RELEASE_TAG: ${{ steps.meta.outputs.tag }}
-          CNB_RELEASE_TITLE: ${{ steps.meta.outputs.title }}
-          CNB_RELEASE_NOTES: ${{ steps.release_notes.outputs.notes }}
-          CNB_RELEASE_PRERELEASE: ${{ inputs.prerelease == true || steps.meta.outputs.channel == 'beta' }}
-          CNB_RELEASE_LATEST: ${{ steps.meta.outputs.channel == 'stable' }}
-        run: |
-          .github/scripts/sync-cnb-release.sh
 
       - name: Upload workflow artifacts
         uses: actions/upload-artifact@v4
