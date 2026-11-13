@@ -54,6 +54,8 @@ python scripts/github_sync.py pull --paths a.java,b.xml
 
 安全约束：所有路径做越界校验（`safe()`）；`local_tree()` 会解析工作区内所有 `.gitignore`（含 `dist/`、`plans/`、`!` 否定规则），被忽略的文件不进入 `status`，本地编译产物不再误报。`push / pull` 的显式 `--paths` 不受忽略规则限制，仍可强制操作被忽略的文件。
 
+`status` 对存在差异的文件取远端 blob 字节、与本地做换行符归一化比对，仅 CRLF/LF 差异的单列为 `EOL`，不计入 `DIFF`，也不会被无参 `push/pull` 自动同步。`fetch()` 对非 ASCII 路径做百分号编码（中文名文件不再触发编码异常），顶层异常统一打印堆栈，避免无信息的退出。
+
 ## 其它
 
 在电脑上正常 `git clone` 后即为原生工作副本，直接用标准 `git pull / git push` 即可，与本脚本互不冲突。

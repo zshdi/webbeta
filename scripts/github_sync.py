@@ -1,4 +1,4 @@
-import os, sys, json, base64, hashlib, fnmatch, urllib.request, urllib.error
+import os, sys, json, base64, hashlib, fnmatch, traceback, urllib.request, urllib.error, urllib.parse
 
 ROOT = "/sdcard/Download/webhtv-beta"
 REPO = "zshdi/webhtv-beta"
@@ -93,7 +93,7 @@ def local_tree():
     return out
 
 def fetch(rel):
-    url = API + "/repos/%s/contents/%s?ref=%s" % (REPO, rel, BRANCH)
+    url = API + "/repos/%s/contents/%s?ref=%s" % (REPO, urllib.parse.quote(rel), BRANCH)
     try:
         with urllib.request.urlopen(urllib.request.Request(url, headers=H), timeout=60) as r:
             d = json.loads(r.read().decode())
@@ -105,10 +105,19 @@ def fetch(rel):
 
 def status():
     r, trunc = remote_tree(); l = local_tree()
-    diff = sorted(k for k in r.keys() & l.keys() if r[k] != l[k])
+    changed = sorted(k for k in r.keys() & l.keys() if r[k] != l[k])
+    diff, eol = [], []
+    for k in changed:
+        remote_bytes, _ = fetch(k)
+        local_bytes = open(os.path.join(ROOT, k), "rb").read()
+        if remote_bytes is not None and local_bytes.replace(b"\r\n", b"\n") == remote_bytes.replace(b"\r\n", b"\n"):
+            eol.append(k)
+        else:
+            diff.append(k)
     lo = sorted(l.keys() - r.keys()); ro = sorted(r.keys() - l.keys())
     print("REMOTE=%d LOCAL=%d TRUNCATED=%s" % (len(r), len(l), trunc))
     print("DIFF=%d" % len(diff)); [print("  D " + k) for k in diff]
+    print("EOL=%d" % len(eol)); [print("  E " + k) for k in eol[:30]]
     print("LOCAL_ONLY=%d" % len(lo)); [print("  L " + k) for k in lo[:30]]
     print("REMOTE_ONLY=%d" % len(ro)); [print("  R " + k) for k in ro[:30]]
     return diff
@@ -156,4 +165,10 @@ def main():
     elif act == "pull": pull(paths or status())
     else: sys.exit("unknown action " + act)
 
-main()
+try:
+    main()
+except SystemExit:
+    raise
+except Exception:
+    traceback.print_exc()
+    sys.exit(1)
