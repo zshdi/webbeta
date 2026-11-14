@@ -150,29 +150,4 @@
     </style>
 
     <style name="Widget.WebHTV.LightDialogSliderLabel" parent="Widget.WebHTV.SliderLabel" />
-
-
-    <!-- v581/v583 固定浅底弹窗（VPN 代理面板 / 节点管理面板）：深色模式下也保持白底 + 深字 + 统一强调色 -->
-    <style name="ThemeOverlay.WebHTV.FixedLightDialog" parent="ThemeOverlay.WebHTV.LightDialog">
-        <item name="android:colorBackground">@color/lab_panel_bg</item>
-        <item name="android:textColorPrimary">@color/lab_panel_text</item>
-        <item name="android:textColorSecondary">@color/lab_panel_text_secondary</item>
-        <item name="android:textColorHint">@color/lab_panel_text_hint</item>
-        <item name="colorSurface">@color/lab_panel_bg</item>
-        <item name="colorSurfaceContainer">@color/lab_panel_bg</item>
-        <item name="colorOnSurface">@color/lab_panel_text</item>
-        <item name="android:textColor">@color/lab_panel_text</item>
-        <item name="colorOnBackground">@color/lab_panel_text</item>
-        <item name="android:textColorTertiary">@color/lab_panel_text_secondary</item>
-        <item name="colorSurfaceVariant">@color/lab_panel_surface_variant</item>
-        <item name="colorSurfaceContainerHighest">@color/lab_panel_surface_variant</item>
-        <item name="colorOnSurfaceVariant">@color/lab_panel_text</item>
-        <item name="colorOutlineVariant">@color/lab_panel_outline_variant</item>
-        <item name="colorPrimary">@color/lab_panel_accent</item>
-        <item name="colorOnPrimary">@color/lab_panel_on_accent</item>
-        <item name="colorOutline">@color/lab_panel_outline</item>
-        <item name="colorControlNormal">@color/lab_panel_text_secondary</item>
-        <item name="colorControlActivated">@color/lab_panel_accent</item>
-        <item name="isLightTheme">true</item>
-    </style>
 </resources>
