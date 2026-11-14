@@ -2,13 +2,27 @@ package com.fongmi.android.tv.lab;
 
 import android.content.Context;
 
+import com.fongmi.android.tv.App;
+import com.fongmi.android.tv.api.config.VodConfig;
+import com.fongmi.android.tv.event.RefreshEvent;
+
+import java.io.IOException;
+import java.net.InetSocketAddress;
+import java.net.Socket;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 public final class LabAutoStart {
 
+    private static final long START_DELAY = 1800;
+    private static final long PROBE_TIMEOUT = 8000;
+    private static final long PROBE_INTERVAL = 250;
     private static final AtomicBoolean STARTED = new AtomicBoolean(false);
+    private static final AtomicBoolean REFRESHED = new AtomicBoolean(false);
 
     private LabAutoStart() {
     }
@@ -17,42 +31,98 @@ public final class LabAutoStart {
         if (!STARTED.compareAndSet(false, true)) return;
         new Thread(() -> {
             try {
-                Thread.sleep(3000);
+                Thread.sleep(START_DELAY);
             } catch (InterruptedException ignored) {
             }
-            try {
-                LabProcManager.recover();
-                LabProcManager.updateService();
-                LabModels.LabRoot root = LabConfig.get().loadSync();
-                if (root == null || root.lists == null) return;
-                LabEnv.syncWebhtvAssets(context);
-                for (LabModels.Item item : root.lists) {
-                    if (item == null || item.name == null) continue;
-                    if (item.auto_install && item.available && !LabEnv.installed(context, item)) {
-                        LabEnv.install(context, item, null);
-                    }
-                }
-                for (LabModels.Item item : root.lists) {
-                    if (item == null) continue;
-                    if (!LabEnv.installed(context, item)) continue;
-                    if (item.commands != null) {
-                        for (LabModels.Command command : item.commands) {
-                            if (!command.auto_execute) continue;
-                            if (!command.isSupported(LabEnv.appVersionCode(context))) continue;
-                            String key = item.name + "/" + command.id;
-                            if (LabRunner.isRunning(key)) continue;
-                            LabRunner.run(context, item, command, defaults(command), noop());
-                        }
-                    }
-                    for (LabCustomCommands.CustomCommand custom : LabCustomCommands.list(item.name)) {
-                        if (!custom.autoExecute) continue;
-                        String key = item.name + "/" + (custom.id != null ? custom.id : "custom_" + System.currentTimeMillis());
-                        LabRunner.runCustom(context, item, custom.command, new HashMap<>(), key, noop());
-                    }
-                }
-            } catch (Exception ignored) {
-            }
+            startCommands(context);
+            awaitProxyAndRefresh();
         }).start();
+    }
+
+    private static void startCommands(Context context) {
+        try {
+            LabProcManager.recover();
+            LabProcManager.updateService();
+            LabModels.LabRoot root = LabConfig.get().loadSync();
+            if (root == null || root.lists == null) return;
+            LabEnv.syncWebhtvAssets(context);
+            Set<String> executed = ConcurrentHashMap.newKeySet();
+            for (LabModels.Item item : root.lists) {
+                if (item == null || item.name == null) continue;
+                if (item.auto_install && item.available && !LabEnv.installed(context, item)) {
+                    LabEnv.install(context, item, installCallback(context, item, executed));
+                }
+            }
+            for (LabModels.Item item : root.lists) {
+                if (item == null) continue;
+                autoExecute(context, item, executed);
+            }
+        } catch (Exception ignored) {
+        }
+    }
+
+    private static LabEnv.InstallCallback installCallback(Context context, LabModels.Item item, Set<String> executed) {
+        return new LabEnv.InstallCallback() {
+            @Override
+            public void onProgress(String message) {
+            }
+
+            @Override
+            public void onDone() {
+                autoExecute(context, item, executed);
+            }
+
+            @Override
+            public void onError(String message) {
+            }
+        };
+    }
+
+    private static void autoExecute(Context context, LabModels.Item item, Set<String> executed) {
+        if (item == null || !LabEnv.installed(context, item)) return;
+        if (item.commands != null) {
+            for (LabModels.Command command : item.commands) {
+                if (!command.auto_execute) continue;
+                if (!command.isSupported(LabEnv.appVersionCode(context))) continue;
+                String key = item.name + "/" + command.id;
+                if (LabRunner.isRunning(key)) continue;
+                if (!executed.add(key)) continue;
+                LabRunner.run(context, item, command, defaults(command), noop());
+            }
+        }
+        List<LabCustomCommands.CustomCommand> customs = LabCustomCommands.list(item.name);
+        for (int slot = 0; slot < customs.size(); slot++) {
+            LabCustomCommands.CustomCommand custom = customs.get(slot);
+            if (custom == null || !custom.autoExecute) continue;
+            String key = item.name + "/" + (custom.id != null ? custom.id : "custom_slot_" + slot);
+            if (!executed.add(key)) continue;
+            LabRunner.runCustom(context, item, custom.command, new HashMap<>(), key, noop());
+        }
+    }
+
+    private static void awaitProxyAndRefresh() {
+        long deadline = System.currentTimeMillis() + PROBE_TIMEOUT;
+        while (System.currentTimeMillis() < deadline) {
+            int port = VodConfig.get().getProxyPort();
+            if (port > 0 && portOpen(port) && REFRESHED.compareAndSet(false, true)) {
+                App.post(RefreshEvent::home);
+                return;
+            }
+            try {
+                Thread.sleep(PROBE_INTERVAL);
+            } catch (InterruptedException ignored) {
+                return;
+            }
+        }
+    }
+
+    private static boolean portOpen(int port) {
+        try (Socket socket = new Socket()) {
+            socket.connect(new InetSocketAddress("127.0.0.1", port), 200);
+            return true;
+        } catch (IOException e) {
+            return false;
+        }
     }
 
     private static Map<String, String> defaults(LabModels.Command command) {

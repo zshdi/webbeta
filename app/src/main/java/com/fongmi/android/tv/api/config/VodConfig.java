@@ -38,6 +38,7 @@ import com.github.catvod.bean.Header;
 import com.github.catvod.bean.Proxy;
 import com.github.catvod.crawler.SpiderDebug;
 import com.github.catvod.utils.Json;
+import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 
 import java.util.ArrayList;
@@ -47,11 +48,20 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 public class VodConfig extends BaseConfig {
 
     private static final String TAG = VodConfig.class.getSimpleName();
+    private static final Pattern PROXY_PORT = Pattern.compile("(?:127\\.0\\.0\\.1|localhost):(\\d{2,5})");
+
+    private volatile int proxyPort;
+
+    public int getProxyPort() {
+        return proxyPort;
+    }
 
     private Site home;
     private String wall;
@@ -135,6 +145,7 @@ public class VodConfig extends BaseConfig {
     }
 
     public VodConfig clear(String reason) {
+        proxyPort = 0;
         ads = null;
         doh = null;
         home = null;
@@ -550,9 +561,22 @@ public class VodConfig extends BaseConfig {
         }
     }
 
+    private static int parseProxyPort(JsonArray proxyArray) {
+        try {
+            Matcher matcher = PROXY_PORT.matcher(proxyArray.toString());
+            if (!matcher.find()) return 0;
+            int port = Integer.parseInt(matcher.group(1));
+            return port >= 1 && port <= 65535 ? port : 0;
+        } catch (Exception e) {
+            return 0;
+        }
+    }
+
     private void initList(JsonObject object) {
         setHeaders(Header.arrayFrom(fetchArray(object, "headers")));
-        setProxy(Proxy.arrayFrom(fetchArray(object, "proxy")));
+        JsonArray proxyArray = fetchArray(object, "proxy");
+        setProxy(Proxy.arrayFrom(proxyArray));
+        proxyPort = parseProxyPort(proxyArray);
         setRules(Rule.arrayFrom(fetchArray(object, "rules")));
         setHlsRules(HlsAdRule.arrayFrom(fetchArray(object, "hlsRules")));
         setGroupRules(GroupRule.arrayFrom(fetchArray(object, "groupRules")));
