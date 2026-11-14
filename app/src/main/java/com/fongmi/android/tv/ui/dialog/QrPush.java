@@ -12,8 +12,8 @@ import com.fongmi.android.tv.R;
 import com.fongmi.android.tv.event.ServerEvent;
 import com.fongmi.android.tv.lab.LabFocus;
 import com.fongmi.android.tv.server.Server;
+import com.fongmi.android.tv.theme.WebHtvAlertDialogBuilder;
 import com.fongmi.android.tv.utils.QRCode;
-import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 
 import org.greenrobot.eventbus.EventBus;
 import org.greenrobot.eventbus.Subscribe;
@@ -30,16 +30,8 @@ import org.greenrobot.eventbus.ThreadMode;
  */
 public final class QrPush {
 
-    /** TMDB 数据配置面板：API Key / Access Token 输入框 */
-    public static final String SLOT_TMDB_KEY = "tmdb_key";
     /** 实验室-配置源 URL */
     public static final String SLOT_LAB_URL = "lab_url";
-    /** TMDB 数据配置面板：OMDb API Key 输入框 */
-    public static final String SLOT_OMDB_KEY = "omdb_key";
-    /** AI 通用配置面板：API 服务端点 / 基地址 输入框 */
-    public static final String SLOT_AI_ENDPOINT = "ai_endpoint";
-    /** AI 通用配置面板：API KEY 输入框 */
-    public static final String SLOT_AI_KEY = "ai_key";
 
     /** 推送结果的回调，在 UI 线程执行。 */
     public interface OnText {
@@ -84,7 +76,7 @@ public final class QrPush {
             if (image != null) image.setImageBitmap(QRCode.getPanelBitmap(value, 212, 2));
             if (content != null) content.setText(hint == null ? "" : hint);
             if (address != null) address.setText(value);
-            dialog = new MaterialAlertDialogBuilder(activity, R.style.Theme_WebHTV_LightDialog)
+            dialog = new WebHtvAlertDialogBuilder(activity, R.style.Theme_WebHTV_Dialog)
                     .setTitle("扫码推送")
                     .setView(root)
                     .setNegativeButton("关闭", null)
