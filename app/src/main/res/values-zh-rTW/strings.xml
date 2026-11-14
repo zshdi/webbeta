@@ -972,7 +972,6 @@
     <string name="setting_ui_scale">介面大小</string>
     <string name="dialog_close">關閉</string>
     <string name="setting_doh">DoH</string>
-    <string name="setting_vpn">VPN 代理</string>
     <string name="setting_proxy">Proxy</string>
     <string name="setting_cache">暫存</string>
     <string name="cache_management_title">暫存管理</string>
@@ -3012,28 +3011,6 @@
     <string name="crash_action_failed">操作失敗，請重試。</string>
 
     <!-- phase2: vpn/mihomo -->
-<string name="vpn_state_off">未開啟</string>
-<string name="vpn_state_proxy">代理執行中</string>
-<string name="vpn_state_vpn">VPN 執行中</string>
-<string name="vpn_dialog_title">VPN 代理</string>
-<string name="vpn_mode_auto_running">自啟動模式代理正在運行</string>
-<string name="vpn_mode_manual_running">手動模式代理正在運行</string>
-<string name="vpn_save_sub">儲存訂閱</string>
-<string name="vpn_sub_empty">請先填寫訂閱網址</string>
-<string name="vpn_sub_pulling">正在重新拉取訂閱節點…</string>
-<string name="vpn_sub_manual_config">偵測到手動 config.yaml，訂閱網址已被忽略</string>
-<string name="vpn_sub_save_apply">儲存並拉取</string>
-<string name="vpn_sub_saved_ok">訂閱已更新：%1$d 個節點</string>
-<string name="vpn_sub_saved_fail">拉取失敗（%1$s），已保留原節點</string>
-<string name="vpn_sub_need_save">還沒有訂閱節點，請先點「儲存並拉取」</string>
-<string name="vpn_dialog_hint">設定 mihomo 代理與系統級 VPN</string>
-<string name="vpn_scan_title">掃碼推送訂閱位址</string>
 <string name="vpn_scan_hint">手機連接同一區域網路掃碼開啟頁面，貼上 mihomo 訂閱位址後送出，會自動填入訂閱輸入框。
 （提示：手機上直接輸入不方便時用此方式）</string>
-<string name="vpn_mode_required">請先開啟「自啟動模式」或「手動模式」</string>
-<string name="vpn_kill_confirm_title">殺死 mihomo 進程</string>
-<string name="vpn_kill_confirm_message">確定要強制清理 mihomo 內核嗎？將停掉本機代理，並終止殘留的 mihomo 進程（例如更新安裝後仍占著 7890 的舊進程）。</string>
-<string name="vpn_kill_done">mihomo 內核已停止</string>
-<string name="vpn_force_kill_done">已強制清理 mihomo（終止殘留進程 %1$d 個）</string>
-<string name="vpn_force_kill_restart">7890 仍被殼內內核占用，正在重啟殼子釋放…</string>
 </resources>

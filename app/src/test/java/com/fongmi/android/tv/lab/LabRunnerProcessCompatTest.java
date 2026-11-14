@@ -16,7 +16,7 @@ import static org.junit.Assert.assertTrue;
  *
  * <p>{@code Process#isAlive()} is API 26, so the original call sites threw {@code NoSuchMethodError}
  * as soon as a Lab entry with commands was installed. Because that failure is an {@code Error},
- * {@code LabAutoStart}'s {@code catch (Exception)} could not stop it and the process died. The
+ * a {@code catch (Exception)} around the old call site could not stop it and the process died. The
  * replacement probes {@code exitValue()} (API 1) and must keep doing so.
  */
 public class LabRunnerProcessCompatTest {
