@@ -18,7 +18,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 public final class LabAutoStart {
 
-    private static final long START_DELAY = 1800;
+    private static final long START_DELAY = 1000;
     private static final long PROBE_TIMEOUT = 8000;
     private static final long PROBE_INTERVAL = 250;
     private static final AtomicBoolean STARTED = new AtomicBoolean(false);
