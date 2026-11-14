@@ -105,23 +105,20 @@ public class VpnSettingsDialog extends BaseAlertDialog {
         binding.saveSubBtn.setOnClickListener(this::onSaveSub);   // 2026-11-11 手机 + 电视共用
         binding.nodeRow.setOnClickListener(this::onNode);
         mihomo.setOnCheckedChangeListener((buttonView, isChecked) -> {
-            // v590：TV 两个模式开关互斥（手机端仍是老逻辑：mihomo 关 → VPN 置灰并关闭）
-            if (Util.isLeanback()) {
-                applyModeMutex();
-                return;
-            }
+            if (syncing) return;
+            applyModeMutex();
             applyVpnDependency();
             refreshStatus();
         });
         vpn.setOnCheckedChangeListener((buttonView, isChecked) -> {
-            if (!Util.isLeanback()) refreshStatus();
+            if (syncing) return;
+            refreshStatus();
         });
     }
 
     /** v590：TV 两个模式开关严格互斥 —— 只允许一个在跑。
      *  都关 → 两个都可选、不置灰；开了一个 → 另一个置灰且复位。手机端不参与。 */
     private void applyModeMutex() {
-        if (!Util.isLeanback()) return;
         boolean auto = binding.autoStartSwitch.isChecked();
         boolean manual = binding.mihomoSwitch.isChecked();
         if (auto && manual) {
@@ -150,11 +147,7 @@ public class VpnSettingsDialog extends BaseAlertDialog {
     }
 
     private void refreshStatus() {
-        if (!Util.isLeanback()) {
-            binding.status.setText(SystemVpnService.getStateTextRes(vpnStartingType));
-            return;
-        }
-        // v590：TV 状态文案跟着"模式开关"走 —— 点了就变，不等异步启动完成
+        // 状态文案跟着"模式开关"走 —— 点了就变，不等异步启动完成
         if (binding.autoStartSwitch.isChecked()) {
             binding.status.setText(R.string.vpn_mode_auto_running);
         } else if (binding.mihomoSwitch.isChecked()) {
@@ -180,8 +173,8 @@ public class VpnSettingsDialog extends BaseAlertDialog {
                 break;
             default:
                 vpnStartingType = 0;
-                // v592：内核真的退了 → 模式开关必须跟着回到关闭（手动模式不留持久状态，自启动模式仍保留）
-                if (Util.isLeanback()) syncModeSwitchesFromRuntime();
+                // 内核真的退了 → 模式开关必须跟着回到关闭（手动模式不留持久状态，自启动模式仍保留）
+                syncModeSwitchesFromRuntime();
                 break;
         }
         refreshStatus();
@@ -223,9 +216,25 @@ public class VpnSettingsDialog extends BaseAlertDialog {
     }
 
     private void onPositive(View view) {
-        // v592：TV 走新流程（模式校验 → 拉服务 → 关面板）；手机端维持原逻辑，零改动
+        // v592：TV 走新流程（模式校验 → 拉服务 → 关面板）
         if (Util.isLeanback()) {
             onPositiveTv();
+            return;
+        }
+        boolean autoOn = binding.autoStartSwitch.isChecked();
+        LabConfig.get().setMihomoAutoStart(autoOn);
+        if (autoOn) {
+            LabConfig.get().setMihomo(false);
+            String sub = subUrl.getText() == null ? "" : subUrl.getText().toString().trim();
+            if (!sub.isEmpty()) LabConfig.get().setSubUrl(sub);
+            String persisted = LabConfig.get().getSubUrl();
+            boolean hasSub = !sub.isEmpty() || (persisted != null && !persisted.trim().isEmpty());
+            if (!SystemVpnService.isCoreRunning() && !SystemVpnService.isConfigExists() && !hasSub) {
+                Notify.show(R.string.vpn_sub_empty);
+                return;
+            }
+            startMihomoNow();
+            dismiss();
             return;
         }
         boolean mihomoOn = mihomo.isChecked();
@@ -310,10 +319,10 @@ public class VpnSettingsDialog extends BaseAlertDialog {
     public void onStart() {
         super.onStart();
         EventBus.getDefault().register(this);
+        syncRowState();
         // 遥控器（TV）下主动请求焦点，避免弹窗无焦点
-                if (Util.isLeanback()) {
+        if (Util.isLeanback()) {
             setupTvRows();
-            syncRowState();
             requestInitialFocus();
         }
         // 确定 / 取消 按钮使用统一的遥控器选中高亮样式（自定义按钮不走 AlertDialog 的按钮通道）
@@ -358,20 +367,26 @@ public class VpnSettingsDialog extends BaseAlertDialog {
             // v592：焦点链统一在 onStart → setupTvRows() 里一次性设置
             //（订阅框 → 保存订阅 → 自启动模式 → 手动模式 → 杀进程 → 节点管理 → 取消/确定）
         } else {
-            binding.autoStartRow.setVisibility(View.GONE);
-            // 手机端也要「强制杀死 mihomo 进程」：壳子更新安装 / 彻底退出后再进来，7890 常被上一次的
-            // 监听器或残留 mihomo 进程占着，起不来也关不掉，只有这条路能把旧进程清干净。
-            //（TV 版走 setupTvRows() 的整行点击 → onKillClicked()，语义一致）
+            binding.autoStartRow.setVisibility(View.VISIBLE);
             binding.killRow.setVisibility(View.VISIBLE);
             binding.killSwitch.setVisibility(View.GONE);
             binding.killRow.setOnClickListener(v -> onKillClicked());
-            // 2026-11-11：手机端也要「保存并拉取」按钮（订阅只在点它时才下载落盘）
             binding.saveSubBtn.setVisibility(View.VISIBLE);
-            binding.subUrl.setNextFocusDownId(R.id.vpnSwitch);
+            binding.subUrl.setNextFocusDownId(R.id.autoStartSwitch);
             binding.subUrl.setNextFocusRightId(R.id.saveSubBtn);
-            binding.qrBtn.setNextFocusDownId(R.id.vpnSwitch);
+            binding.qrBtn.setNextFocusDownId(R.id.autoStartSwitch);
             binding.qrBtn.setNextFocusRightId(R.id.saveSubBtn);
             binding.saveSubBtn.setNextFocusLeftId(R.id.subUrl);
+            boolean running = SystemVpnService.isCoreRunning();
+            boolean auto = running && LabConfig.get().getMihomoAutoStart();
+            syncing = true;
+            try {
+                binding.autoStartSwitch.setChecked(auto || LabConfig.get().getMihomoAutoStart());
+                binding.mihomoSwitch.setChecked(running && !binding.autoStartSwitch.isChecked());
+            } finally {
+                syncing = false;
+            }
+            applyModeMutex();
         }
         binding.autoStartSwitch.setOnClickListener(v -> onAutoStartClicked(binding.autoStartSwitch.isChecked()));
         binding.mihomoSwitch.setOnClickListener(v -> onManualClicked(binding.mihomoSwitch.isChecked()));
@@ -379,7 +394,7 @@ public class VpnSettingsDialog extends BaseAlertDialog {
 
     /** 自启动模式：开启 = 记开关 + 立刻点亮（拉订阅/检测内核/没跑就拉起）；关闭 = 停代理，回到手动待命。 */
     private void onAutoStartClicked(boolean on) {
-        if (syncing || !Util.isLeanback()) return;
+        if (syncing) return;
         syncing = true;
         try {
             LabConfig.get().setMihomoAutoStart(on);
@@ -395,7 +410,7 @@ public class VpnSettingsDialog extends BaseAlertDialog {
 
     /** 手动模式：开启 = 记开关 + 立刻点亮 + 自启动互斥回落关闭；关闭 = 停代理。 */
     private void onManualClicked(boolean on) {
-        if (syncing || !Util.isLeanback()) return;
+        if (syncing) return;
         syncing = true;
         try {
             LabConfig.get().setMihomo(on);
