@@ -87,25 +87,7 @@
         <item name="backgroundInsetBottom">0dp</item>
     </style>
 
-    <style name="ThemeOverlay.WebHTV.LightDialog.NoInset" parent="ThemeOverlay.WebHTV.LightDialog">
-        <item name="alertDialogStyle">@style/MaterialAlertDialog.WebHTV.NoInset</item>
-    </style>
-
     <style name="Widget.WebHTV" parent="@android:style/Widget" />
-
-    <style name="Widget.WebHTV.LightDialog" />
-
-    <style name="Widget.WebHTV.LightDialog.Label" parent="Widget.WebHTV.Label" />
-
-    <style name="Widget.WebHTV.LightDialog.Helper" parent="Widget.WebHTV.Helper" />
-
-    <style name="Widget.WebHTV.LightDialog.Input" parent="Widget.WebHTV.Input" />
-
-    <style name="Widget.WebHTV.LightDialog.Button.Tonal" parent="Widget.WebHTV.Button.Tonal" />
-
-    <style name="Widget.WebHTV.LightDialog.Button.Outlined" parent="Widget.WebHTV.Button.Outlined" />
-
-    <style name="Widget.WebHTV.LightDialog.Button.Text" parent="Widget.WebHTV.Button.Text" />
 
     <style name="DialogFullScreen" parent="Theme.Material3.Dark.Dialog">
         <item name="android:windowBackground">@android:color/transparent</item>
@@ -145,9 +127,4 @@
         <item name="titleTextColor">@color/white</item>
     </style>
 
-    <style name="TextAppearance.WebHTV.LightDialogSliderLabel" parent="TextAppearance.MaterialComponents.Tooltip">
-        <item name="android:textColor">@color/white</item>
-    </style>
-
-    <style name="Widget.WebHTV.LightDialogSliderLabel" parent="Widget.WebHTV.SliderLabel" />
 </resources>
