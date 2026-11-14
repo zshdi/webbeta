@@ -3009,8 +3009,4 @@
     <string name="plugin_manager_params_too_large">參數量超出儲存上限</string>
     <string name="plugin_panel_title">外掛面板</string>
     <string name="crash_action_failed">操作失敗，請重試。</string>
-
-    <!-- phase2: vpn/mihomo -->
-<string name="vpn_scan_hint">手機連接同一區域網路掃碼開啟頁面，貼上 mihomo 訂閱位址後送出，會自動填入訂閱輸入框。
-（提示：手機上直接輸入不方便時用此方式）</string>
 </resources>

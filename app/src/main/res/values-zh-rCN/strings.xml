@@ -3106,8 +3106,4 @@
     <string name="plugin_manager_perm_episode_data">剧集数据（plugin.data.episode）</string>
     <string name="plugin_panel_title">插件面板</string>
     <string name="crash_action_failed">操作失败，请重试。</string>
-
-    <!-- phase2: vpn/mihomo -->
-<string name="vpn_scan_hint">手机连接同一局域网扫码打开页面，粘贴 mihomo 订阅地址后提交，会自动填入订阅输入框。
-（提示：手机上直接输入不方便时用此方式）</string>
 </resources>
