@@ -99,6 +99,7 @@ public final class LabCommandEditDialog {
             });
         });
         dialog.show();
+        LabFocus.capHeight(dialog.findViewById(R.id.dialogRoot), 190);
     }
 
     /**

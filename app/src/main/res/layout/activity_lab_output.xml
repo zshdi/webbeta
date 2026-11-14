@@ -38,18 +38,35 @@
             android:fontFamily="monospace"
             android:layout_marginStart="2dp" />
 
-        <TextView
-            android:textSize="13sp"
-            android:textColor="?attr/colorOnSurface"
-            android:gravity="center"
+        <ImageView
+            android:id="@+id/btnAutoScroll"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:padding="6dp"
+            android:layout_width="32dp"
+            android:layout_height="32dp"
+            android:src="@drawable/ic_terminal_autoscroll"
+            android:contentDescription="自动滚动已开启"
+            app:tint="#FF8A65" />
+
+        <ImageView
+            android:id="@+id/btnAutoWrap"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:padding="6dp"
+            android:layout_width="32dp"
+            android:layout_height="32dp"
+            android:src="@drawable/ic_terminal_wrap"
+            android:contentDescription="自动换行已开启"
+            app:tint="#FF8A65" />
+
+        <ImageView
             android:id="@+id/btnClear"
-            android:background="@drawable/shape_lab_click_btn"
-            android:layout_width="wrap_content"
-            android:layout_height="34dp"
-            android:text="清除"
-            android:paddingStart="16dp"
-            android:paddingEnd="16dp"
-            android:layout_marginStart="8dp" />
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:padding="5dp"
+            android:layout_width="32dp"
+            android:layout_height="32dp"
+            android:src="@drawable/ic_action_delete"
+            android:contentDescription="清除当前日志"
+            app:tint="#FF8A65" />
 
         <TextView
             android:textSize="13sp"
@@ -73,7 +90,8 @@
         android:layout_height="0dp"
         android:layout_weight="1">
 
-        <HorizontalScrollView
+        <com.fongmi.android.tv.lab.LabTerminalScrollView
+            android:id="@+id/outputHScroll"
             android:scrollbars="none"
             android:layout_width="match_parent"
             android:layout_height="wrap_content">
@@ -91,7 +109,7 @@
                 android:fontFamily="monospace"
                 android:paddingStart="8dp"
                 android:paddingEnd="8dp" />
-        </HorizontalScrollView>
+        </com.fongmi.android.tv.lab.LabTerminalScrollView>
     </androidx.core.widget.NestedScrollView>
 
     <LinearLayout

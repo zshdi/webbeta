@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:focusable="false"
     android:layout_width="match_parent"
     android:layout_height="wrap_content">
     <LinearLayout
@@ -18,6 +19,46 @@
             android:layout_height="wrap_content"
             android:layout_marginBottom="16dp"
             android:text="@string/lab_source_hint"/>
+        <LinearLayout
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:id="@+id/ubuntuRow"
+            android:background="?android:attr/selectableItemBackground"
+            android:clickable="true"
+            android:focusable="true"
+            android:nextFocusDown="@id/sourceDropdown"
+            android:paddingTop="10dp"
+            android:paddingBottom="10dp"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="8dp">
+            <LinearLayout
+                android:orientation="vertical"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1">
+                <TextView
+                    android:textSize="14sp"
+                    android:textColor="@color/lab_text_primary"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Ubuntu 虚拟系统"/>
+                <TextView
+                    android:textSize="12sp"
+                    android:textColor="@color/lab_text_secondary"
+                    android:id="@+id/ubuntuSummary"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:text="未安装"/>
+            </LinearLayout>
+            <TextView
+                android:textSize="16sp"
+                android:textColor="@color/lab_text_secondary"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="\u203a"/>
+        </LinearLayout>
         <com.google.android.material.textfield.TextInputLayout
             android:id="@+id/sourceLayout"
             android:layout_width="match_parent"
@@ -41,7 +82,11 @@
                 android:id="@+id/sourceDropdown"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:nextFocusDown="@+id/folder"
+                android:clickable="true"
+                android:focusable="true"
+                android:focusableInTouchMode="true"
+                android:nextFocusDown="@id/input"
+                android:nextFocusUp="@id/ubuntuRow"
                 android:inputType="none"/>
         </com.google.android.material.textfield.TextInputLayout>
         <LinearLayout
@@ -74,6 +119,10 @@
             <androidx.appcompat.widget.AppCompatImageView
                 android:layout_gravity="center_vertical"
                 android:id="@+id/folder"
+                android:focusable="true"
+                android:focusableInTouchMode="true"
+                android:clickable="true"
+                android:contentDescription="选择本地配置文件"
                 android:background="?android:attr/selectableItemBackgroundBorderless"
                 android:padding="12dp"
                 android:visibility="gone"
@@ -83,6 +132,17 @@
                 android:tint="?attr/colorPrimary"
                 android:nextFocusUp="@+id/sourceDropdown"
                 android:nextFocusDown="@+id/input"
+                android:layout_marginStart="8dp"/>
+            <androidx.appcompat.widget.AppCompatImageView
+                android:layout_gravity="center_vertical"
+                android:id="@+id/urlQr"
+                android:background="?android:attr/selectableItemBackgroundBorderless"
+                android:padding="12dp"
+                android:visibility="gone"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:src="@drawable/ic_remote_qr"
+                android:tint="#1976d2"
                 android:layout_marginStart="8dp"/>
         </LinearLayout>
         <com.google.android.material.textfield.TextInputLayout
@@ -288,3 +348,4 @@
         </com.google.android.material.textfield.TextInputLayout>
     </LinearLayout>
 </ScrollView>
+

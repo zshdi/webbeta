@@ -4,10 +4,8 @@ import android.content.Context;
 import android.text.TextUtils;
 import android.util.Log;
 
-import java.io.BufferedReader;
 import java.io.File;
 import java.io.IOException;
-import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
@@ -37,7 +35,46 @@ public final class LabRunner {
     private static final Map<String, File> LOG_FILES = new ConcurrentHashMap<>();
     private static final Map<String, java.io.OutputStream> STDIN = new ConcurrentHashMap<>();
 
+    /**
+     * 同一个 key 的输出可以有**多个监听者**：该命令自己的终端窗 + 命令面板。
+     * 这样多个终端窗可以同时开着看不同命令的日志，互不抢流。
+     */
+    private static final Map<String, java.util.concurrent.CopyOnWriteArrayList<OutputListener>> LISTENERS = new ConcurrentHashMap<>();
+
     private LabRunner() {
+    }
+
+    public static void addListener(String key, OutputListener listener) {
+        if (key == null || listener == null) return;
+        LISTENERS.computeIfAbsent(key, k -> new java.util.concurrent.CopyOnWriteArrayList<>()).addIfAbsent(listener);
+    }
+
+    public static void removeListener(String key, OutputListener listener) {
+        if (key == null || listener == null) return;
+        java.util.concurrent.CopyOnWriteArrayList<OutputListener> list = LISTENERS.get(key);
+        if (list != null) list.remove(listener);
+    }
+
+    private static void broadcastOutput(String key, String text) {
+        java.util.concurrent.CopyOnWriteArrayList<OutputListener> list = LISTENERS.get(key);
+        if (list == null) return;
+        for (OutputListener listener : list) {
+            try {
+                listener.onOutput(text);
+            } catch (Throwable ignored) {
+            }
+        }
+    }
+
+    private static void broadcastExit(String key, int code) {
+        java.util.concurrent.CopyOnWriteArrayList<OutputListener> list = LISTENERS.get(key);
+        if (list == null) return;
+        for (OutputListener listener : list) {
+            try {
+                listener.onExit(code);
+            } catch (Throwable ignored) {
+            }
+        }
     }
 
     /**
@@ -129,6 +166,16 @@ public final class LabRunner {
      * 慢存储上会有毫秒级等待，属于换取一致性的已知开销，不要为了消除它而取消这里的同步。
      * 缓冲为空时的文件回落读（{@code Files.readAllBytes}）在锁外，不在此等待窗口内。
      */
+    /** 落盘日志文件：先在 {@link LabProcManager} 的实时映射里找，进程停了再回落到本进程记录过的路径。 */
+    private static File logFileFor(String key) {
+        File file = LabProcManager.logFor(key);
+        if (file != null) {
+            LOG_FILES.put(key, file);
+            return file;
+        }
+        return LOG_FILES.get(key);
+    }
+
     public static String getLog(String key) {
         StringBuilder sb = LOGS.get(key);
         if (sb != null) {
@@ -169,46 +216,67 @@ public final class LabRunner {
      * 本身不被移除，只是内容被清空）。{@code computeIfAbsent} 的代价是：从未 pump 过的 key 会因此留下
      * 一个空缓冲，量级受配置里命令 key 的数量约束。
      */
-    public static void clearLog(String key) {
-        // 与 pump 用同一个 computeIfAbsent 取缓冲：get-then-null-branch 会在「track 已建立映射、
-        // pump 还没建缓冲」的窗口里跑到无锁分支，把读者线程随后写的命令头单独截掉。
-        StringBuilder sb = LOGS.computeIfAbsent(key, k -> new StringBuilder());
-        synchronized (sb) {
-            sb.setLength(0);
-            truncate(logFileFor(key));
-        }
-    }
-
     /**
-     * key 对应的落盘文件：{@link LabProcManager#logFor} 优先，并在拿到时记下来。
-     * 这样进程被上一轮 App 的恢复路径接管、本进程从未 {@code pump} 过时（没有内存缓冲、
-     * 也没有 {@code LOG_FILES} 条目），只要用户在停止前读过/清过一次，停止后仍能定位到文件。
+     * 清除某条命令的日志：内存缓冲 + 落盘日志文件一起清，
+     * 否则窗口重开时会从日志文件回放出刚被清掉的旧日志。
      */
-    private static File logFileFor(String key) {
-        File file = LabProcManager.logFor(key);
-        if (file != null) {
-            LOG_FILES.put(key, file);
-            return file;
+    public static synchronized void clearLog(String key) {
+        // 内存缓冲必须在**原位**清空：pump 线程持有的是这个对象的引用，
+        // 直接 LOGS.remove(key) 会让之后的输出写进一个没人引用的 builder（新日志"丢"）。
+        StringBuilder log = LOGS.get(key);
+        if (log != null) {
+            synchronized (log) {
+                log.setLength(0);
+            }
         }
-        return LOG_FILES.get(key);
+        // 落盘文件也不能只 truncate：正在跑的命令，writer 的写入偏移还停在截断前的位置，
+        // 继续写会在文件开头留一大段 \0 空洞（重开窗口回放就是一片乱码）。
+        // 正确做法：关掉旧 writer → 截断 → 重开（append 模式，文件已经是空的）。
+        closeLogWriter(key);
+        File file = LabProcManager.logFor(key);
+        if (file != null && file.exists()) {
+            try (java.io.FileOutputStream ignored = new java.io.FileOutputStream(file, false)) {
+                // 截断为 0 字节
+            } catch (Exception ignored) {
+            }
+            openLogWriter(key, file, null);
+        }
     }
 
-    /** 截断（不是删除）日志文件；进程仍在运行时 append 流按当前文件尾继续写。 */
-    private static void truncate(File file) {
-        if (file == null) {
-            // 自定义命令（runShell 不 track）本来就没有落盘文件，每次清除都告警是噪音；
-            // 真正值得留意的是「上一个 App 进程留下的 <pid> 文件」这一类，记 debug 便于排查。
-            Log.d("LabRunner", "clearLog: 没有可定位的落盘文件（该 key 可能从未落盘，或旧文件属于上一个 App 进程）");
-            return;
+    /** 每条命令一个落盘 writer（窗口重开时能回放）。 */
+    private static final Map<String, java.io.FileWriter> LOG_WRITERS = new ConcurrentHashMap<>();
+
+    private static synchronized void openLogWriter(String key, File file, String header) {
+        closeLogWriter(key);
+        if (file == null) return;
+        try {
+            file.getParentFile().mkdirs();
+            java.io.FileWriter writer = new java.io.FileWriter(file, true);
+            if (!TextUtils.isEmpty(header)) {
+                writer.write(header);
+                writer.flush();
+            }
+            LOG_WRITERS.put(key, writer);
+        } catch (Exception ignored) {
         }
-        if (!file.exists()) {
-            Log.d("LabRunner", "clearLog: 落盘日志已不存在，跳过截断 " + file);
-            return;
+    }
+
+    private static synchronized void writeLogWriter(String key, String text) {
+        java.io.FileWriter writer = LOG_WRITERS.get(key);
+        if (writer == null) return;
+        try {
+            writer.write(text);
+            writer.flush();
+        } catch (Exception ignored) {
         }
-        try (java.io.FileOutputStream out = new java.io.FileOutputStream(file)) {
-            // 打开即 O_TRUNC：截断不 unlink，运行中的 append 流按新的文件尾继续写。
-        } catch (Exception error) {
-            Log.w("LabRunner", "clearLog: 无法截断 " + file, error);
+    }
+
+    private static synchronized void closeLogWriter(String key) {
+        java.io.FileWriter writer = LOG_WRITERS.remove(key);
+        if (writer == null) return;
+        try {
+            writer.close();
+        } catch (Exception ignored) {
         }
     }
 
@@ -232,25 +300,107 @@ public final class LabRunner {
                               Map<String, String> vars, OutputListener listener) {
         String key = item.name + "/" + command.id;
         String expanded = expand(context, item, command.command, vars);
-        return runShellCommand(context, item, key, expanded, listener);
+        return runShellCommand(context, item, key, expanded, vars, listener);
     }
 
     public static Process runCustom(Context context, LabModels.Item item, String commandText,
                                     Map<String, String> vars, String key, OutputListener listener) {
         String expanded = expand(context, item, commandText, vars);
-        return runShellCommand(context, item, key, expanded, listener);
+        return runShellCommand(context, item, key, expanded, vars, listener);
+    }
+
+    /** runtime=ubuntu 的命令包进 proot 容器；包装不可用时退回原命令（不静默丢弃）。 */
+    public static String shellOf(Context context, LabModels.Item item, String command) {
+        return shellOf(context, item, command, null);
+    }
+
+    /**
+     * runtime=ubuntu 的命令包进 proot 容器，并把"生效代理"作为容器内环境变量注入
+     * （env -i 会清空宿主环境，所以必须在 proot 的 env 参数里带上）。
+     */
+    public static String shellOf(Context context, LabModels.Item item, String command, Map<String, String> vars) {
+        if (item == null || !item.isUbuntu() || TextUtils.isEmpty(command)) return command;
+        String wrapped = LabUbuntu.prootCommand(context, command, vars);
+        return TextUtils.isEmpty(wrapped) ? command : wrapped;
+    }
+
+    /**
+     * 跑 check_command 判断条目是否运行中：有输出 = 运行中。
+     * 容器条目在 proot 内执行（pgrep 之类需要容器内进程视图）。
+     */
+    public static boolean checkRunning(Context context, LabModels.Item item, LabModels.Command command) {
+        if (item == null || command == null || !command.hasCheck()) return false;
+        return runCheck(context, item, command.check_command, command.cachedVariableValues);
+    }
+
+    /** 条目级安装检测：跑 install.check_command，通过即为已装好。 */
+    public static boolean installDone(Context context, LabModels.Item item) {
+        if (item == null || item.install == null) return false;
+        String check = item.install.check_command;
+        if (TextUtils.isEmpty(check)) return false;
+        return runCheck(context, item, check, null);
+    }
+
+    /**
+     * 通用状态检测：以命令自身的退出码为准（0 = 真）。
+     *
+     * <p>不能用"有输出即真"——ubuntu 条目的检测命令要包进 proot，proot 一启动就
+     * 自己往 stdout 打东西，会把没装好的条目误判成已装好（状态灯乱跳）。
+     * proot 会透传容器内命令的退出码，所以 pgrep / test -f / command -v 这类
+     * 检测都靠退出码判断即可。
+     */
+    public static boolean runCheck(Context context, LabModels.Item item, String checkCommand, Map<String, String> vars) {
+        if (item == null || TextUtils.isEmpty(checkCommand)) return false;
+        String cmd = expand(context, item, checkCommand, vars);
+        Process process = null;
+        try {
+            ProcessBuilder builder = new ProcessBuilder("/system/bin/sh", "-c", shellOf(context, item, cmd, vars));
+            builder.redirectErrorStream(true);
+            applyEnv(builder.environment(), context, item, vars);
+            process = builder.start();
+            java.io.InputStream in = process.getInputStream();
+            byte[] buf = new byte[512];
+            long deadline = System.currentTimeMillis() + 8000;
+            // 必须持续排空输出，否则管道塞满后子进程卡住不退出
+            while (!process.waitFor(150, java.util.concurrent.TimeUnit.MILLISECONDS)) {
+                while (in.available() > 0) in.read(buf);
+                if (System.currentTimeMillis() > deadline) {
+                    process.destroy();
+                    return false;
+                }
+            }
+            while (in.available() > 0) in.read(buf);
+            return process.exitValue() == 0;
+        } catch (Exception e) {
+            return false;
+        } finally {
+            if (process != null) process.destroy();
+        }
+    }
+
+    /** 执行 stop_command（容器条目在 proot 内跑），执行完让它自然退出。 */
+    public static Process runStop(Context context, LabModels.Item item, LabModels.Command command,
+                                  Map<String, String> vars, OutputListener listener) {
+        if (item == null || command == null || !command.hasStop()) return null;
+        return runCustom(context, item, command.stop_command, vars, item.name + "/" + command.id + "#stop", listener);
     }
 
     public static Process runShellCommand(Context context, LabModels.Item item, String key,
                                           String command, OutputListener listener) {
+        return runShellCommand(context, item, key, command, null, listener);
+    }
+
+    public static Process runShellCommand(Context context, LabModels.Item item, String key,
+                                          String command, Map<String, String> vars, OutputListener listener) {
         stop(key);
         try {
             if (TextUtils.isEmpty(command)) throw new IOException("命令为空");
             File cwd = LabEnv.packageRoot(context, item);
-            ProcessBuilder builder = new ProcessBuilder("/system/bin/setsid", "/system/bin/sh", "-c", command);
+            String cmdline = shellOf(context, item, command, vars);
+            ProcessBuilder builder = new ProcessBuilder("/system/bin/setsid", "/system/bin/sh", "-c", cmdline);
             builder.directory(cwd);
             builder.redirectErrorStream(true);
-            applyEnv(builder.environment(), context, item);
+            applyEnv(builder.environment(), context, item, vars);
             Process process = builder.start();
             RUNNING.put(key, process);
             try {
@@ -260,7 +410,8 @@ public final class LabRunner {
             String cmdId = key.contains("/") ? key.substring(key.indexOf('/') + 1) : key;
             LabProcManager.track(key, pidOf(process), item.name, cmdId);
             LabProcManager.updateService();
-            pump(process, key, command, listener);
+            addListener(key, listener);
+            pump(process, key, command);
             return process;
         } catch (Exception e) {
             if (listener != null) {
@@ -281,7 +432,8 @@ public final class LabRunner {
             Process process = builder.start();
             RUNNING.put(key, process);
             LabProcManager.updateService();
-            pump(process, key, shell, listener);
+            addListener(key, listener);
+            pump(process, key, shell);
             return process;
         } catch (Exception e) {
             if (listener != null) {
@@ -293,6 +445,10 @@ public final class LabRunner {
     }
 
     public static void applyEnv(Map<String, String> env, Context context, LabModels.Item item) {
+        applyEnv(env, context, item, null);
+    }
+
+    public static void applyEnv(Map<String, String> env, Context context, LabModels.Item item, Map<String, String> vars) {
         LabEnv.ensure7z(context);
         LabEnv.ensureProot(context);
         File packageDir = LabEnv.packageRoot(context, item);
@@ -372,7 +528,7 @@ public final class LabRunner {
             }
         }
         applyBinEnvVars(env, context);
-        applyGlobalProxy(env, item);
+        LabProxy.applyToProcessEnv(env, item, vars);
         if (item.name != null && "nodejs".equalsIgnoreCase(item.name)) {
             putIfAbsent(env, "HOME", packageDir.getAbsolutePath());
             String nodeOptions = env.get("NODE_OPTIONS");
@@ -395,26 +551,6 @@ public final class LabRunner {
             if (bin.exists()) {
                 env.put(other.name.toUpperCase(Locale.ROOT) + "_BIN", bin.getAbsolutePath());
             }
-        }
-    }
-
-    private static void applyGlobalProxy(Map<String, String> env, LabModels.Item item) {
-        if (!LabConfig.get().getGlobalProxy()) return;
-        if (item.name != null && "mihomo".equalsIgnoreCase(item.name)) return;
-        int port = LabConfig.get().getGlobalProxyPort();
-        if (port <= 0) return;
-        String http = "http://127.0.0.1:" + port;
-        String socks = "socks5://127.0.0.1:" + (port + 1);
-        putIfAbsent(env, "http_proxy", http);
-        putIfAbsent(env, "https_proxy", http);
-        putIfAbsent(env, "HTTP_PROXY", http);
-        putIfAbsent(env, "HTTPS_PROXY", http);
-        putIfAbsent(env, "all_proxy", socks);
-        putIfAbsent(env, "ALL_PROXY", socks);
-        String noProxy = LabConfig.get().getGlobalProxyNoProxy();
-        if (!TextUtils.isEmpty(noProxy)) {
-            putIfAbsent(env, "no_proxy", noProxy);
-            putIfAbsent(env, "NO_PROXY", noProxy);
         }
     }
 
@@ -443,55 +579,27 @@ public final class LabRunner {
         }
     }
 
-    private static void pump(Process process, String key, String command, OutputListener listener) {
+    /** 收到一段输出：广播给所有订阅者（各命令自己的终端窗）+ 落盘 + 进内存缓冲。 */
+    private static void emitOutput(String key, StringBuilder log, String text) {
+        if (text == null || text.isEmpty()) return;
+        broadcastOutput(key, text);
+        writeLogWriter(key, text);
+        synchronized (log) {
+            log.append(text);
+            if (log.length() > 200000) log.delete(0, log.length() / 2);
+        }
+    }
+
+    private static void pump(Process process, String key, String command) {
         StringBuilder log = LOGS.computeIfAbsent(key, k -> new StringBuilder());
-        File logFile = LabProcManager.logFor(key);
-        if (logFile != null) LOG_FILES.put(key, logFile);
+        openLogWriter(key, LabProcManager.logFor(key), "$ " + command + "\n\n");
         Thread out = new Thread(() -> {
-            // 开流与写命令头都在读者线程的锁内：既不让调用线程（主线程）做文件 IO，
-            // 也避免 clearLog 落在「开流」与「写头」之间时，头单独冒在被清空的文件里。
-            java.io.FileWriter writer = null;
-            synchronized (log) {
-                if (logFile != null) {
-                    try {
-                        logFile.getParentFile().mkdirs();
-                        writer = new java.io.FileWriter(logFile, true);
-                        writer.write("$ " + command + "\n\n");
-                        writer.flush();
-                    } catch (Exception ignored) {
-                    }
-                }
-            }
-            try (BufferedReader reader = new BufferedReader(new InputStreamReader(process.getInputStream(), StandardCharsets.UTF_8))) {
-                String line;
-                while ((line = reader.readLine()) != null) {
-                    // 写盘、写内存、投递 UI 必须同处一把锁：clearLog 在同一临界区里清缓冲并截断文件，
-                    // 否则清除前已读出的行会在清除之后才落地，重进输出页又冒出来。
-                    synchronized (log) {
-                        if (writer != null) {
-                            try {
-                                writer.write(line + "\n");
-                                writer.flush();
-                            } catch (Exception ignored) {
-                            }
-                        }
-                        log.append(line).append('\n');
-                        if (log.length() > 200000) log.delete(0, log.length() / 2);
-                        // 回调实现都是 App.post 或空实现，持锁投递不会阻塞。
-                        if (listener != null) listener.onOutput(line + "\n");
-                    }
-                }
-            } catch (Exception ignored) {
-            } finally {
-                // 流只能由读者线程关：out.join(500) 会超时（setsid wrapper 先退出、子进程仍在写 stdout），
-                // 提前 close 会让之后每行写盘静默失败 —— 内存有、落盘没有。
-                synchronized (log) {
-                    try {
-                        if (writer != null) writer.close();
-                    } catch (Exception ignored) {
-                    }
-                }
-            }
+            // 字节级读取：不能用 readLine()——cfst 这类 pb 进度条在管道模式下
+            // 既不写 \r 也不写 \n，"行"是切不开的，会被一直攒到最后才一次性吐出来。
+            LabTerminalWriter.pump(process.getInputStream(), text -> emitOutput(key, log, text));
+            // writer 跟着输出流一起收（不能跟 process.waitFor() 走：后台命令的子进程
+            // 还在往管道里写时，提前关掉会让日志文件停更）
+            closeLogWriter(key);
         });
         out.start();
         new Thread(() -> {
@@ -518,12 +626,12 @@ public final class LabRunner {
                     }
                 }
                 if (daemon) {
-                    if (listener != null) listener.onOutput("\n[命令已转入后台运行]\n");
+                    broadcastOutput(key, "\n[命令已转入后台运行]\n");
                     LabProcManager.updateService();
                 } else {
                     LabProcManager.untrack(key);
                     LabProcManager.updateService();
-                    if (listener != null) listener.onExit(code);
+                    broadcastExit(key, code);
                 }
             } catch (InterruptedException ignored) {
             }
@@ -575,6 +683,7 @@ public final class LabRunner {
                 .replace("{dataPath}", new File(packageDir, "data").getAbsolutePath())
                 .replace("{cachePath}", context.getCacheDir().getAbsolutePath())
                 .replace("{envRootPath}", packageDir.getAbsolutePath())
+                .replace("{package_dir}", LabEnv.packageDir(context, item).getAbsolutePath())
                 .replace("{wwwroot}", new File(LabEnv.localRoot(), "wwwroot").getAbsolutePath())
                 .replace("{sdcard}", "/storage/emulated/0");
     }

@@ -21,6 +21,7 @@ import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
@@ -38,9 +39,17 @@ public final class LabConfig {
     private static final String KEY_URL = "url";
     private static final String KEY_ROOT = "root";
     private static final String KEY_LOCAL_PATH = "local_path";
+    /** 上次释放的内置模板 md5：用来判断磁盘上那份是不是用户改过的。 */
+    private static final String KEY_TEMPLATE_MD5 = "template_md5";
+    private static final String KEY_PY_YSPLIVE_MD5 = "ysp_live_watcher_md5";
     private static final String KEY_FOREGROUND = "foreground";
     private static final String KEY_BATTERY = "battery";
     private static final String KEY_GLOBAL_PROXY = "global_proxy";
+    private static final String KEY_SYSTEM_VPN = "system_vpn";
+    private static final String KEY_MIHOMO = "mihomo";
+    /** v581：mihomo 自启动开关（仅 TV 版使用） */
+    private static final String KEY_MIHOMO_AUTO_START = "mihomo_auto_start";
+    private static final String KEY_SUB_URL = "mihomo_sub_url";
     private static final String KEY_GLOBAL_PROXY_PORT = "global_proxy_port";
     private static final String KEY_GLOBAL_PROXY_NO_PROXY = "global_proxy_no_proxy";
     private static final String KEY_NAV_ENTRY = "nav_entry";
@@ -88,11 +97,31 @@ public final class LabConfig {
     }
 
     /**
+     * 根目录得是 Android 绝对路径（以 / 开头、不含 URL scheme）。
+     *
+     * <p>设置弹窗是自由输入框，粘错成配置地址（http://127.0.0.1:9978/file/WebHTV/...）时，
+     * 这个串会被拼进 proot 的 -b 绑定、{package_dir} 和安装标记路径（java.io.File 还会把
+     * // 塌缩成 /、补前导 / → /http:/...），结果是 proot 报 can't sanitize binding、
+     * 标记文件写进容器里的鬼路径。所以非法值一律当作「没填」。
+     */
+    public static boolean isValidRoot(String path) {
+        if (TextUtils.isEmpty(path)) return false;
+        String value = path.trim();
+        return value.startsWith("/") && !value.contains("://");
+    }
+
+    /** 用户手填的根目录（已过滤非法值）：非法视为未填写，交给配置自带/推断的根目录。 */
+    public String getValidRootOverride() {
+        String override = getRootOverride();
+        return isValidRoot(override) ? override.trim() : "";
+    }
+
+    /**
      * 实际使用的根目录：用户手填 > 配置自带/推断 > 应用私有目录。
      * 最后一级只是保证路径合法（不再回落到其它应用的目录），此时通常还没有可用配置。
      */
     public String getRoot() {
-        String override = getRootOverride();
+        String override = getValidRootOverride();
         if (!TextUtils.isEmpty(override)) return override;
         if (configRoot != null && !configRoot.isEmpty()) return configRoot;
         return fallbackRoot();
@@ -147,6 +176,41 @@ public final class LabConfig {
         sp().edit().putBoolean(KEY_GLOBAL_PROXY, value).apply();
     }
 
+    public boolean getSystemVpn() {
+        return sp().getBoolean(KEY_SYSTEM_VPN, false);
+    }
+
+    public void setSystemVpn(boolean value) {
+        sp().edit().putBoolean(KEY_SYSTEM_VPN, value).apply();
+    }
+
+    /** mihomo 代理总开关（系统级 VPN 的前置开关） */
+    public boolean getMihomo() {
+        return sp().getBoolean(KEY_MIHOMO, false);
+    }
+
+    public void setMihomo(boolean value) {
+        sp().edit().putBoolean(KEY_MIHOMO, value).apply();
+    }
+
+    /** v581：mihomo 自启动开关（TV 版）。开启后壳子启动即自动拉起 mihomo 内核，与手动开关互斥。 */
+    public boolean getMihomoAutoStart() {
+        return sp().getBoolean(KEY_MIHOMO_AUTO_START, false);
+    }
+
+    public void setMihomoAutoStart(boolean on) {
+        sp().edit().putBoolean(KEY_MIHOMO_AUTO_START, on).apply();
+    }
+
+    /** mihomo 订阅地址（config.yaml 缺失时用内置模板生成） */
+    public String getSubUrl() {
+        return sp().getString(KEY_SUB_URL, "");
+    }
+
+    public void setSubUrl(String value) {
+        sp().edit().putString(KEY_SUB_URL, value == null ? "" : value.trim()).apply();
+    }
+
     public int getGlobalProxyPort() {
         return sp().getInt(KEY_GLOBAL_PROXY_PORT, 7890);
     }
@@ -196,6 +260,7 @@ public final class LabConfig {
     }
 
     public LabModels.LabRoot loadSync() throws IOException {
+        seedPyScripts();
         int source = getSource();
         LabModels.LabRoot root = null;
         if (source == SOURCE_LOCAL) {
@@ -261,6 +326,49 @@ public final class LabConfig {
     }
 
     /**
+     * 释放内置 py 脚本（ysp_live 检测更新 + 服务）到 WebHTV/py/ysp_live/。
+     * 与 lab.json 同一套 md5 跟踪策略：用户改过就保留，没改过则随版本升级一次。
+     * 手机版 assets 里没有该脚本，读取失败即静默跳过（只影响电视版）。
+     */
+    private void seedPyScripts() {
+        File root = new File(templateRoot(), "py/ysp_live");
+        seedBuiltin("ysp_live_watcher.py", new File(root, "ysp_live_watcher.py"), KEY_PY_YSPLIVE_MD5);
+    }
+
+    private void seedBuiltin(String assetName, File target, String md5Key) {
+        try {
+            String asset = readAsset(assetName);
+            if (asset == null) return;
+            String assetMd5 = md5Of(asset);
+            if (target.getParentFile() != null) target.getParentFile().mkdirs();
+            if (!target.exists()) {
+                writeText(target, asset);
+                sp().edit().putString(md5Key, assetMd5).apply();
+                return;
+            }
+            String localMd5 = md5Of(readAllText(target));
+            if (localMd5.equals(assetMd5)) {
+                sp().edit().putString(md5Key, assetMd5).apply();
+                return;
+            }
+            String last = sp().getString(md5Key, "");
+            if (!TextUtils.isEmpty(last) && !last.equals(localMd5)) return;
+            copyFile(target, new File(target.getParentFile(), target.getName() + ".bak"));
+            writeText(target, asset);
+            sp().edit().putString(md5Key, assetMd5).apply();
+        } catch (Exception ignored) {
+        }
+    }
+
+    private String readAsset(String name) {
+        try (InputStream in = App.get().getAssets().open(name)) {
+            return readAll(in);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /**
      * 首次使用本地配置且一个候选位置都没有 lab.json 时，把内置模板写到磁盘。
      * 写出来的是普通文件，用户可以直接改或替换——不同于"内置配置源"那种改不动的隐式来源。
      */
@@ -268,15 +376,76 @@ public final class LabConfig {
         if (!TextUtils.isEmpty(getLocalPath())) return;
         try {
             File target = new File(templateRoot(), "lab.json");
-            if (target.exists()) return;
             for (String candidate : localCandidates()) {
-                if (new File(candidate).exists()) return;
+                File file = new File(candidate);
+                if (!file.getAbsolutePath().equals(target.getAbsolutePath()) && file.exists()) return;
             }
+            String asset = readAssetTemplate();
+            if (asset == null) return;
+            String assetMd5 = md5Of(asset);
             if (target.getParentFile() != null) target.getParentFile().mkdirs();
-            try (InputStream in = App.get().getAssets().open("lab_template.json")) {
-                Path.copy(in, target);
+            if (!target.exists()) {
+                writeText(target, asset);
+                sp().edit().putString(KEY_TEMPLATE_MD5, assetMd5).apply();
+                return;
             }
+            String localMd5 = md5Of(readAllText(target));
+            if (localMd5.equals(assetMd5)) {
+                sp().edit().putString(KEY_TEMPLATE_MD5, assetMd5).apply();
+                return;
+            }
+            String last = sp().getString(KEY_TEMPLATE_MD5, "");
+            // 记录过 md5 又对不上 → 用户自己改过，保留；老版本没记录过 → 当作释放出来的副本，升级一次
+            if (!TextUtils.isEmpty(last) && !last.equals(localMd5)) return;
+            copyFile(target, new File(target.getParentFile(), "lab.json.bak"));
+            writeText(target, asset);
+            sp().edit().putString(KEY_TEMPLATE_MD5, assetMd5).apply();
+            File cache = configCacheFile();
+            if (cache.exists()) cache.delete();
         } catch (Exception ignored) {
+        }
+    }
+
+    private String readAssetTemplate() {
+        try (InputStream in = App.get().getAssets().open("lab_template.json")) {
+            return readAll(in);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private static String readAllText(File file) {
+        try (InputStream in = new FileInputStream(file)) {
+            return readAll(in);
+        } catch (Exception e) {
+            return "";
+        }
+    }
+
+    private static void writeText(File file, String text) {
+        try (FileOutputStream out = new FileOutputStream(file)) {
+            out.write(text.getBytes(StandardCharsets.UTF_8));
+        } catch (Exception ignored) {
+        }
+    }
+
+    private static void copyFile(File from, File to) {
+        try (InputStream in = new FileInputStream(from); FileOutputStream out = new FileOutputStream(to)) {
+            byte[] buf = new byte[8192];
+            int n;
+            while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+        } catch (Exception ignored) {
+        }
+    }
+
+    private static String md5Of(String text) {
+        try {
+            byte[] bytes = MessageDigest.getInstance("MD5").digest(text.getBytes(StandardCharsets.UTF_8));
+            StringBuilder sb = new StringBuilder();
+            for (byte b : bytes) sb.append(String.format("%02x", b));
+            return sb.toString();
+        } catch (Exception e) {
+            return "";
         }
     }
 
@@ -285,7 +454,7 @@ public final class LabConfig {
      * 这样用户在文件管理器里能直接找到并编辑它。
      */
     private File templateRoot() {
-        String override = getRootOverride();
+        String override = getValidRootOverride();
         return new File(TextUtils.isEmpty(override) ? TEMPLATE_ROOT : override);
     }
 
@@ -354,7 +523,9 @@ public final class LabConfig {
         for (String json : importedMap().values()) {
             try {
                 LabModels.Item item = gson.fromJson(json, LabModels.Item.class);
-                if (item != null && item.name != null) list.add(item);
+                if (item == null || item.name == null) continue;
+                normalizeItem(item, list.size());
+                list.add(item);
             } catch (Exception ignored) {
             }
         }
@@ -390,6 +561,7 @@ public final class LabConfig {
     }
 
     public void saveCommandOverride(String pkg, String id, String commandJson) {
+        if (pkg == null || pkg.isEmpty() || id == null || id.isEmpty()) return;
         Map<String, String> map = commandOverrides(pkg);
         map.put(id, commandJson);
         sp().edit().putString("cmd_overrides_" + pkg, gson.toJson(map)).apply();
@@ -461,12 +633,25 @@ public final class LabConfig {
     }
 
     public void saveCommandCache(String pkg, String id, Map<String, String> values, String expandedCommand) {
+        // 包名/命令 id 为空直接跳过：Gson 的 LinkedTreeMap.put(null, ...) 会抛 NullPointerException，
+        // 表现为「命令面板一关就崩」（配置里某条命令漏写 id 时触发）。
+        if (pkg == null || pkg.isEmpty() || id == null || id.isEmpty()) return;
         Map<String, String> map = commandCaches(pkg);
         com.google.gson.JsonObject cache = new com.google.gson.JsonObject();
         cache.addProperty("command", expandedCommand == null ? "" : expandedCommand);
-        cache.add("values", gson.toJsonTree(values == null ? new java.util.HashMap<String, String>() : values));
+        cache.add("values", gson.toJsonTree(sanitizeValues(values)));
         map.put(id, cache.toString());
         sp().edit().putString("cmd_cache_" + pkg, gson.toJson(map)).apply();
+    }
+
+    /** 变量名为 null 的项会让序列化时的 LinkedTreeMap.put 抛异常，这里先过滤掉。 */
+    private static Map<String, String> sanitizeValues(Map<String, String> values) {
+        Map<String, String> safe = new java.util.HashMap<>();
+        if (values == null) return safe;
+        for (Map.Entry<String, String> entry : values.entrySet()) {
+            if (entry.getKey() != null) safe.put(entry.getKey(), entry.getValue());
+        }
+        return safe;
     }
 
     public void clearCommandCache(String pkg) {
@@ -498,9 +683,31 @@ public final class LabConfig {
         if (json == null) throw new IllegalArgumentException("配置解析失败");
         LabModels.LabRoot parsed = gson.fromJson(json, LabModels.LabRoot.class);
         if (parsed == null || parsed.lists == null) throw new IllegalArgumentException("配置解析失败");
+        normalizeIds(parsed);
         if (parsed.root != null && !parsed.root.isEmpty()) configRoot = parsed.root;
         else detectRoot(parsed);
         return parsed;
+    }
+
+    /**
+     * 给配置里漏写 id 的命令补一个确定性标识。
+     * 面板拿 command.id 当缓存键（cmd_cache_ / cmd_overrides_）、输出窗键和 LabRunner 订阅键，
+     * 为 null 时 Gson 的 LinkedTreeMap 会在 put 时抛 NullPointerException —— 即「面板一关就崩」。
+     */
+    private static void normalizeIds(LabModels.LabRoot parsed) {
+        if (parsed == null || parsed.lists == null) return;
+        for (int i = 0; i < parsed.lists.size(); i++) {
+            normalizeItem(parsed.lists.get(i), i);
+        }
+    }
+
+    private static void normalizeItem(LabModels.Item item, int index) {
+        if (item == null || item.commands == null) return;
+        for (int j = 0; j < item.commands.size(); j++) {
+            LabModels.Command command = item.commands.get(j);
+            if (command == null) continue;
+            if (command.id == null || command.id.isEmpty()) command.id = "auto_" + index + "_" + j;
+        }
     }
 
     private static String extractJson(String text) {
@@ -606,3 +813,4 @@ public final class LabConfig {
         return out.toString(StandardCharsets.UTF_8.name());
     }
 }
+

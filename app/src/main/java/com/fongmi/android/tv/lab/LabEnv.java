@@ -92,7 +92,7 @@ public final class LabEnv {
      * 刚解出来的发行版 rootfs 缺 DNS 配置，apt 会以"Temporary failure resolving"之类
      * 难以定位的方式失败，所以这里补上 resolv.conf / hosts，并预建 proot 要绑定的挂载点。
      */
-    private static void prepareRootfs(File rootfs) {
+    static void prepareRootfs(File rootfs) {
         try {
             File etc = new File(rootfs, "etc");
             etc.mkdirs();
@@ -104,10 +104,136 @@ public final class LabEnv {
             if (!hosts.exists() || hosts.length() == 0) {
                 writeSmall(hosts, "127.0.0.1 localhost\n::1 localhost\n");
             }
-            for (String dir : new String[]{"dev", "proc", "sys", "root", "tmp"}) {
+            for (String dir : new String[]{"dev", "proc", "sys", "root", "tmp", "run", "var/tmp", "etc/ssl/certs"}) {
                 new File(rootfs, dir).mkdirs();
             }
+            // /tmp 必须是 1777：apt / dpkg / debconf 都靠它放锁文件和临时脚本
+            chmodMode(new File(rootfs, "tmp"), 01777);
+            chmodMode(new File(rootfs, "var/tmp"), 01777);
+            ensureGroupNames(rootfs);
         } catch (Exception ignored) {
+        }
+    }
+
+    /**
+     * 安卓的补充组被 proot 原样带进容器，而 Ubuntu 的 {@code /etc/group} 里没有这些编号，
+     * 于是每个碰组名的地方（{@code groups} / 登录脚本）都会刷一串
+     * "groups: cannot find name for group ID 3003"（联网 inet、媒体、存储、app 专属…）。
+     *
+     * <p>纯警告、功能与权限照旧（判定按数字走），但看着脏。这里读**宿主自己**的组编号，
+     * 把 rootfs {@code /etc/group} 里缺的补上名字：
+     * <ul>
+     *   <li>幂等——补过的编号第二次直接跳过；</li>
+     *   <li>每次起 proot 前都会跑（prepareRootfs 是自愈入口）→ 老 rootfs 不用重装也能消；</li>
+     *   <li>编号取自 {@code /proc/self/status}，换设备/换系统版本带来的新组编号自动跟上。</li>
+     * </ul>
+     */
+    private static void ensureGroupNames(File rootfs) {
+        try {
+            File group = new File(rootfs, "etc/group");
+            if (!group.exists() || !group.canWrite()) return;
+            java.util.Set<Integer> hostGids = hostGroupIds();
+            if (hostGids.isEmpty()) return;
+            String content = readSmall(group);
+            java.util.Set<Integer> known = new java.util.HashSet<>();
+            for (String line : content.split("\n")) {
+                String[] parts = line.trim().split(":");
+                // group(5) 格式：名称:口令:GID:成员列表；GID 在第 3 段
+                if (parts.length < 3) continue;
+                try {
+                    known.add(Integer.parseInt(parts[2].trim()));
+                } catch (Exception ignored) {
+                }
+            }
+            StringBuilder append = new StringBuilder();
+            for (Integer gid : hostGids) {
+                if (gid == null || known.contains(gid)) continue;
+                append.append("aid_").append(gid).append(":x:").append(gid).append(":\n");
+            }
+            if (append.length() == 0) return;
+            // 原文件末尾没有换行时先补一个，避免把新行拼到原有行尾巴上
+            if (content.length() > 0 && !content.endsWith("\n")) append.insert(0, "\n");
+            try (FileOutputStream out = new FileOutputStream(group, true)) {
+                out.write(append.toString().getBytes(StandardCharsets.UTF_8));
+            }
+        } catch (Exception ignored) {
+        }
+    }
+
+    /**
+     * 宿主进程的补充组编号（{@code /proc/self/status} 的 {@code Groups:} 行）。
+     * proot 不调用 setgroups，所以容器里看到的就是这一批 —— 也是要补名字的那一批。
+     */
+    private static java.util.Set<Integer> hostGroupIds() {
+        java.util.Set<Integer> gids = new java.util.HashSet<>();
+        try {
+            for (String line : readSmall(new File("/proc/self/status")).split("\n")) {
+                if (!line.startsWith("Groups:")) continue;
+                for (String part : line.substring("Groups:".length()).trim().split("\\s+")) {
+                    try {
+                        gids.add(Integer.parseInt(part));
+                    } catch (Exception ignored) {
+                    }
+                }
+                break;
+            }
+        } catch (Exception ignored) {
+        }
+        return gids;
+    }
+
+    /** 把 rootfs 内某个目录设成指定权限（proot 内 uid0，宿主侧就是 app 自己，能改）。 */
+    static void chmodMode(File file, int mode) {
+        try {
+            if (file.exists()) android.system.Os.chmod(file.getAbsolutePath(), mode);
+        } catch (Exception ignored) {
+        }
+    }
+
+    /**
+     * Ubuntu Base 是精简镜像，**不带 CA 证书**（{@code /etc/ssl/certs/ca-certificates.crt} 缺失），
+     * 于是 apt / curl / git 走 https 源全部 "certificate verification failed"，
+     * 表现为「装 php/python/nodejs 装不上、exit=100」。
+     *
+     * <p>这里把 APK 内置的 CA bundle 写进容器；已存在则跳过（幂等）。
+     * 每次起 proot 前都会调用，所以**老 rootfs 不用重装也能自愈**。
+     */
+    public static void ensureCaBundle(Context context, File rootfs) {
+        try {
+            File dest = new File(rootfs, "etc/ssl/certs/ca-certificates.crt");
+            File parent = dest.getParentFile();
+            if (parent != null) parent.mkdirs();
+            if (dest.exists() && dest.length() > 1024) return;
+            copyAsset(context, "lab/ca-certificates.crt", dest);
+            chmodMode(dest, 0644);
+        } catch (Exception ignored) {
+        }
+    }
+
+    /**
+     * proot 的 bind 要求容器内目标目录**已存在**，否则 proot 直接报错起不来。
+     * 这里把同路径绑定的目标（私目录 / lab 目录 / 共享存储）在 rootfs 里预先建好。
+     */
+    public static void ensureBindTargets(Context context, File rootfs) {
+        java.util.List<String> paths = new java.util.ArrayList<>();
+        try {
+            paths.add(context.getFilesDir().getAbsolutePath());
+            paths.add(context.getCacheDir().getAbsolutePath());
+            paths.add(localRoot().getAbsolutePath());
+            File external = android.os.Environment.getExternalStorageDirectory();
+            if (external != null) {
+                paths.add(external.getAbsolutePath());
+                paths.add("/sdcard");
+            }
+            paths.add("/lab");
+        } catch (Exception ignored) {
+        }
+        for (String path : paths) {
+            if (TextUtils.isEmpty(path) || !path.startsWith("/")) continue;
+            try {
+                new File(rootfs, path).mkdirs();
+            } catch (Exception ignored) {
+            }
         }
     }
 
@@ -154,7 +280,15 @@ public final class LabEnv {
         env.put("PROOT_LOADER", new File(dir, "loader").getAbsolutePath());
         File loader32 = new File(dir, "loader32");
         if (loader32.exists()) env.put("PROOT_LOADER_32", loader32.getAbsolutePath());
-        env.put("PROOT_TMP_DIR", context.getCacheDir().getAbsolutePath());
+        // proot 自己的临时目录：放私目录里（cache 可能被系统清掉，清掉后 proot 起不来）
+        File tmp = new File(context.getFilesDir(), "lab/tmp");
+        try {
+            tmp.mkdirs();
+        } catch (Exception ignored) {
+        }
+        String tmpPath = tmp.isDirectory() ? tmp.getAbsolutePath() : context.getCacheDir().getAbsolutePath();
+        env.put("PROOT_TMP_DIR", tmpPath);
+        env.put("TMPDIR", tmpPath);
         return env;
     }
 
@@ -191,6 +325,23 @@ public final class LabEnv {
         return dir;
     }
 
+    /**
+     * 条目的工作目录（对应 lab.json 里的 {package_dir}）。
+     *
+     * <p>ubuntu 条目必须落在共享存储：proot 只把共享存储按原路径挂进容器
+     * （-b /storage/emulated/0:/storage/emulated/0），而 install 命令里的
+     * {@code touch {package_dir}/.installed} 是在容器内执行、安装状态检测在宿主侧读，
+     * 只有共享存储这条路径容器内外都能读写。android 条目沿用私目录。
+     */
+    public static File packageDir(Context context, LabModels.Item item) {
+        if (item != null && item.isUbuntu()) {
+            File dir = new File(new File(localRoot(), "lab"), item.name);
+            if (!dir.exists()) dir.mkdirs();
+            return dir;
+        }
+        return packageRoot(context, item);
+    }
+
     public static File localRoot() {
         return new File(LabConfig.get().getRoot());
     }
@@ -203,9 +354,23 @@ public final class LabEnv {
         }
     }
 
-    public static void syncVodPlusAssets(Context context) {
-        syncAssets(context, "VodPlus", new File(LabConfig.get().getRoot()), false);
+    public static void syncWebhtvAssets(Context context) {
+        syncAssets(context, "WebHTV", new File(LabConfig.get().getRoot()), false);
+        syncDanmuAssets(context);
     }
+
+    /** 内置弹幕组件：首次运行释放到 {root}/danmu/，本地已有就不覆盖（用户自己改的以本地为准）。
+     *  aapt 打包会丢弃点开头的文件，所以 assets 里用 danmu/config/env 占位，落地后补回 .env。 */
+    private static void syncDanmuAssets(Context context) {
+        File dir = new File(LabConfig.get().getRoot(), "danmu");
+        syncAssets(context, "danmu", dir, false);
+        File alias = new File(dir, "config/env");
+        File real = new File(dir, "config/.env");
+        if (!alias.isFile()) return;
+        if (!real.isFile()) alias.renameTo(real);
+        else alias.delete();
+    }
+
 
     private static void syncAssets(Context context, String assetPath, File dest, boolean overwrite) {
         try {
@@ -266,9 +431,54 @@ public final class LabEnv {
         return name.equals("ubuntu") || name.startsWith("ubuntu-") || name.startsWith("ubuntu_");
     }
 
+    /**
+     * 这个条目是否"必须先装"（装了才有命令可跑）。
+     *
+     * <p>只有 rootfs 包、带 install 脚本的条目、显式 install_required 的条目才需要；
+     * 纯命令条目（终端 / 二进制 / 直跑脚本）没有"未安装"这个概念——以前一刀切用
+     * {@code installed()} 当门槛，导致这些条目运行按钮永远是灰的。
+     */
+    public static boolean needsInstall(LabModels.Item item) {
+        if (item == null) return false;
+        if (item.install_required) return true;
+        return item.hasInstall() || isRootfs(item);
+    }
+
+    /** 能不能跑：需要安装的看安装状态，不需要安装的直接放行。 */
+    public static boolean ready(Context context, LabModels.Item item) {
+        return !needsInstall(item) || installed(context, item);
+    }
+
+    /**
+     * 纯命令条目：没有 install 段、也没有可下载产物（downloads / binary_path / cmd_name 全空）。
+     *
+     * <p>这类条目（例如 IPTV、tgsou 这种「命令本身就是全部」的写法）压根不存在"装没装"这件事，
+     * 拿宿主目录里有没有 bin 去判它必然为假 —— 卡片就永远挂着「未安装」。它们的可用性只取决于
+     * 所在运行环境：ubuntu 条目跑在共享容器里（容器装好就能用），其它 runtime 直接在本机跑。
+     */
+    public static boolean commandOnly(LabModels.Item item) {
+        if (item == null) return false;
+        if (item.install_required || item.hasInstall() || isRootfs(item)) return false;
+        if (item.downloads != null && !item.downloads.isEmpty()) return false;
+        return TextUtils.isEmpty(item.binary_path) && TextUtils.isEmpty(item.cmd_name);
+    }
+
     public static boolean installed(Context context, LabModels.Item item) {
         if (isRootfs(item)) {
             return nonEmpty(new File(packageRoot(context, item), "rootfs"));
+        }
+        if (commandOnly(item)) {
+            return !item.isUbuntu() || LabUbuntu.installed(context);
+        }
+        if (item != null && item.isUbuntu()) {
+            // ubuntu 条目的环境装在 rootfs 内，宿主侧看不到任何二进制：
+            // 1) 主判据：rootfs 内有没有这个可执行文件（apt 真装上了就算装上了）
+            String bin = ubuntuBinary(item);
+            if (!TextUtils.isEmpty(bin) && rootfsHasBinary(LabUbuntu.rootfsDir(context), bin)) return true;
+            // 2) 兜底：install 阶段写的标记文件（lab.json 约定 {package_dir}/.installed）。
+            //    这里只查不建 —— 状态检测不该在共享存储里创建 {root}/lab 目录。
+            File entryDir = new File(new File(localRoot(), "lab"), item.name);
+            return new File(entryDir, ".installed").exists();
         }
         File bin = binary(context, item);
         if (bin != null && bin.exists()) return true;
@@ -276,6 +486,37 @@ public final class LabEnv {
         File binDir = new File(packageDir, "bin");
         File runnerDir = new File(packageDir, "runner");
         return nonEmpty(binDir) || nonEmpty(runnerDir) || nonEmpty(new File(packageDir, "rootfs"));
+    }
+
+    /** 从 install.check_command 的 `command -v xxx` 里取目标程序名（php / python3 / node …）。 */
+    private static String ubuntuBinary(LabModels.Item item) {
+        if (item == null || item.install == null || TextUtils.isEmpty(item.install.check_command)) return "";
+        java.util.regex.Matcher matcher = java.util.regex.Pattern
+                .compile("command\\s+-v\\s+([A-Za-z0-9_.\\-]+)")
+                .matcher(item.install.check_command);
+        return matcher.find() ? matcher.group(1) : "";
+    }
+
+    /**
+     * rootfs 内是否装了某个可执行文件。
+     *
+     * <p>不能只用 {@code File.exists()}：Debian/Ubuntu 的 php 由 update-alternatives 管理，
+     * {@code /usr/bin/php} 是指向绝对路径 {@code /etc/alternatives/php} 的符号链接，宿主侧
+     * exists() 会顺着这条绝对链跑到安卓自己的 /etc/alternatives（压根没有）→ 明明装好了却
+     * 判成「未安装」。所以这里额外认「该路径本身是个符号链接」= 包已经把它链出来了。
+     */
+    private static boolean rootfsHasBinary(File rootfs, String bin) {
+        if (rootfs == null || TextUtils.isEmpty(bin)) return false;
+        for (String dir : new String[]{"usr/bin/", "usr/sbin/", "usr/local/bin/", "bin/", "sbin/"}) {
+            File candidate = new File(rootfs, dir + bin);
+            if (candidate.exists()) return true;
+            try {
+                android.system.StructStat stat = android.system.Os.lstat(candidate.getAbsolutePath());
+                if (stat != null && android.system.OsConstants.S_ISLNK(stat.st_mode)) return true;
+            } catch (Exception ignored) {
+            }
+        }
+        return false;
     }
 
     private static boolean nonEmpty(File dir) {
@@ -653,11 +894,11 @@ public final class LabEnv {
         return cleaned.isEmpty() ? "archive" : cleaned;
     }
 
-    private static void download(String url, File target) throws IOException {
+    static void download(String url, File target) throws IOException {
         download(url, target, null, null);
     }
 
-    private static void download(String url, File target, InstallCallback callback, String fileName) throws IOException {
+    static void download(String url, File target, InstallCallback callback, String fileName) throws IOException {
         HttpURLConnection conn = (HttpURLConnection) new URL(url).openConnection();
         conn.setConnectTimeout(15000);
         conn.setReadTimeout(120000);
@@ -695,11 +936,11 @@ public final class LabEnv {
         return String.format(Locale.US, "%.1f %s", bytes / Math.pow(1024, idx + 1), units[idx]);
     }
 
-    private static void extract(File archive, File root) throws IOException {
+    static void extract(File archive, File root) throws IOException {
         extract(archive, root, null);
     }
 
-    private static void extract(File archive, File root, ExtractProgress cb) throws IOException {
+    static void extract(File archive, File root, ExtractProgress cb) throws IOException {
         extract(archive, root, null, cb);
     }
 
@@ -707,7 +948,7 @@ public final class LabEnv {
      * @param singleName 裸 gzip（整个包就是一个压缩过的可执行文件，如 mihomo 官方 release）解压后的落地文件名；
      *                   传 null 时回落到压缩包自身的名字。
      */
-    private static void extract(File archive, File root, String singleName, ExtractProgress cb) throws IOException {
+    static void extract(File archive, File root, String singleName, ExtractProgress cb) throws IOException {
         long total = cb != null ? measure(archive) : 0;
         if (tryExtractByMagic(archive, root, singleName, total, cb)) return;
         String name = archive.getName().toLowerCase(Locale.ROOT);

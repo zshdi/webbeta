@@ -4,7 +4,9 @@ import android.content.Context;
 import android.content.Intent;
 import android.graphics.Color;
 import android.os.Bundle;
+import android.view.KeyEvent;
 import android.view.Menu;
+import androidx.recyclerview.widget.RecyclerView;
 import android.view.MenuItem;
 import android.view.View;
 import android.widget.EditText;
@@ -21,6 +23,7 @@ import com.fongmi.android.tv.databinding.ActivityLabDetailBinding;
 import com.fongmi.android.tv.setting.Setting;
 import com.fongmi.android.tv.theme.WebHtvAlertDialogBuilder;
 import com.fongmi.android.tv.utils.Notify;
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.materialswitch.MaterialSwitch;
 import com.google.android.material.textfield.MaterialAutoCompleteTextView;
 import com.google.android.material.textfield.TextInputLayout;
@@ -38,11 +41,17 @@ public class LabDetailActivity extends AppCompatActivity implements LabCommandAd
     private LabCommandAdapter commandAdapter;
     private LabModels.Item item;
     private String itemName;
+    /** check_command 轮询结果：命令 id → 是否在跑（容器条目跨进程重启也能亮状态）。 */
+    private final Map<String, Boolean> checkState = new HashMap<>();
+    private boolean checkBusy = false;
+    /** 容器条目的“环境已装好”状态（install.check_command 通过）。 */
+    private boolean installDone = false;
     private final android.os.Handler mRefreshHandler = new android.os.Handler(android.os.Looper.getMainLooper());
     private final Runnable mRefreshRunnable = new Runnable() {
         @Override
         public void run() {
             if (item != null) updateButtons();
+            pollCheckState();
             mRefreshHandler.postDelayed(this, 2000);
         }
     };
@@ -72,12 +81,12 @@ public class LabDetailActivity extends AppCompatActivity implements LabCommandAd
         mBinding.toolbar.setNavigationOnClickListener(v -> finish());
         mBinding.btnDownload.setOnClickListener(v -> onDownload());
         mBinding.btnUninstall.setOnClickListener(v -> onUninstall());
-        mBinding.btnTerminal.setOnClickListener(v -> {
-            String name = item == null ? itemName : item.name;
-            LabTerminalActivity.start(this, name, name);
-        });
+        mBinding.btnTerminal.setOnClickListener(v -> openTerminal());
         mBinding.btnAddCommand.setOnClickListener(v -> LabCommandEditDialog.show(this, item, null, this::reload));
         mBinding.btnRefreshCommand.setOnClickListener(v -> onRefreshCommands());
+        // TV（遥控器）：工具栏三个图标 + 底部「下载 / 卸载」都要能被选中并高亮
+        LabFocus.toolbarButton(mBinding.btnTerminal, mBinding.btnAddCommand, mBinding.btnRefreshCommand);
+        LabFocus.enable(mBinding.btnDownload, mBinding.btnUninstall);
         commandAdapter = new LabCommandAdapter(this, this);
         mBinding.commandRecycler.setLayoutManager(new androidx.recyclerview.widget.LinearLayoutManager(this));
         mBinding.commandRecycler.setAdapter(commandAdapter);
@@ -121,12 +130,32 @@ public class LabDetailActivity extends AppCompatActivity implements LabCommandAd
         if (item.icon != null && !item.icon.isEmpty()) {
             Glide.with(mBinding.icon).load(item.icon).placeholder(R.drawable.ic_logo).error(R.drawable.ic_logo).into(mBinding.icon);
         }
+        // 重建列表（setItem → notifyDataSetChanged）会把遥控器焦点打飞，所以在重建前先记下
+        // 「焦点在第几行、在卡片列还是按钮列」，重建后原地放回；只有首次进入（本来就没焦点）才走默认落焦。
+        final int keptPosition = focusedCommandPosition();
+        final boolean keptAction = actionFocused();
         commandAdapter.setItem(item);
         boolean hasCommands = commandAdapter.getItemCount() > 0;
         mBinding.emptyCommand.setVisibility(hasCommands ? View.GONE : View.VISIBLE);
         mBinding.commandRecycler.setVisibility(hasCommands ? View.VISIBLE : View.GONE);
         invalidateOptionsMenu();
         updateButtons();
+        // TV：默认焦点落在主操作按钮（安装/更新/卸载）上，取不到再回退到终端按钮
+        if (LabFocus.tv()) {
+            if (keptPosition >= 0 && keptPosition < commandAdapter.getItemCount()) {
+                mBinding.commandRecycler.post(() -> restoreCommandFocus(keptPosition, keptAction));
+            } else {
+                mBinding.btnDownload.post(() -> LabFocus.firstShown(mBinding.btnDownload, mBinding.btnUninstall, mBinding.btnTerminal));
+            }
+        }
+        // 「终端」类条目（terminal_auto_open）：进详情页即附着容器终端，不在中间页停留
+        if (item.terminal_auto_open && item.isUbuntu() && LabUbuntu.installed(this)) {
+            String shell = LabUbuntu.shellCommand(this);
+            if (shell != null && !shell.isEmpty()) {
+                LabTerminalActivity.start(this, item.name, item.name, shell);
+                finish();
+            }
+        }
     }
 
     private String displayVersion() {
@@ -137,24 +166,51 @@ public class LabDetailActivity extends AppCompatActivity implements LabCommandAd
      * 刷新详情页状态。命令列表只能走 {@link LabCommandAdapter#refreshStates()} 的差异刷新：
      * 这个方法被 2 秒轮询调用，整表 {@code notifyDataSetChanged()} 会把遥控焦点踢回工具栏。
      */
+    /** 上一次刷新按钮/状态条时的状态指纹（见 updateButtons 内的说明）。 */
+    private String lastButtonState;
+
     private void updateButtons() {
+        if (item == null) return;
+        // 安装状态一律以 LabEnv.installed() 为准（ubuntu 看标记 + rootfs 内二进制），
+        // 不再叠加 installDone：那条走 proot 检测，proot 有个风吹草动就会误判成"已装好"。
         boolean installed = LabEnv.installed(this, item);
         boolean running = anyRunning();
         boolean update = installed && hasNewVersion();
-        mBinding.btnDownload.setText(update ? "更新" : "下载安装");
-        mBinding.btnDownload.setVisibility(installed && !update ? View.GONE : View.VISIBLE);
-        mBinding.btnUninstall.setVisibility(installed ? View.VISIBLE : View.GONE);
-        if (running) {
-            mBinding.status.setText(R.string.lab_running);
-            mBinding.status.setBackgroundResource(R.drawable.shape_lab_running_tag);
-        } else if (installed) {
-            mBinding.status.setText(R.string.lab_installed);
-            mBinding.status.setBackgroundResource(R.drawable.shape_lab_installed);
-        } else {
-            mBinding.status.setText(R.string.lab_not_installed);
-            mBinding.status.setBackgroundResource(R.drawable.shape_lab_not_installed);
+        // 只有"需要安装"的条目才谈安装状态；纯命令条目（终端/二进制/直跑）不显示未安装
+        boolean needsInstall = LabEnv.needsInstall(item);
+        boolean plainUbuntu = !needsInstall;
+        boolean showDownload = !(plainUbuntu || (installed && !update));
+        boolean showUninstall = installed && needsInstall;
+        // 状态位：0=运行中 1=已安装 2=未安装 3=不显示
+        int statusMode = running ? 0 : (!needsInstall ? 3 : (installed ? 1 : 2));
+        String signature = installed + "|" + running + "|" + update + "|" + needsInstall + "|"
+                + showDownload + "|" + showUninstall + "|" + statusMode;
+        // 这个方法由 2 秒一次的轮询在调，原来每轮都 notifyDataSetChanged()：重建列表会把遥控器
+        // 正在选中的那一行拆掉，焦点被框架丢回工具栏的返回箭头。状态没变就一个控件都不碰，
+        // 每个命令行的运行标记由 refreshRunningStates() 就地刷新（不动焦点）。
+        if (!signature.equals(lastButtonState)) {
+            lastButtonState = signature;
+            mBinding.btnDownload.setText(item.isUbuntu() && needsInstall ? "安装环境" : (update ? "更新" : "下载安装"));
+            mBinding.btnDownload.setVisibility(showDownload ? View.VISIBLE : View.GONE);
+            mBinding.btnUninstall.setVisibility(showUninstall ? View.VISIBLE : View.GONE);
+            if (statusMode == 0) {
+                mBinding.status.setText(R.string.lab_running);
+                mBinding.status.setBackgroundResource(R.drawable.shape_lab_running_tag);
+                mBinding.status.setVisibility(View.VISIBLE);
+            } else if (statusMode == 3) {
+                // 无需安装的条目：状态位对用户没有意义，直接收起
+                mBinding.status.setVisibility(View.GONE);
+            } else if (statusMode == 1) {
+                mBinding.status.setText(R.string.lab_installed);
+                mBinding.status.setBackgroundResource(R.drawable.shape_lab_installed);
+                mBinding.status.setVisibility(View.VISIBLE);
+            } else {
+                mBinding.status.setText(R.string.lab_not_installed);
+                mBinding.status.setBackgroundResource(R.drawable.shape_lab_not_installed);
+                mBinding.status.setVisibility(View.VISIBLE);
+            }
         }
-        commandAdapter.refreshStates();
+        commandAdapter.refreshRunningStates();
     }
 
     private boolean hasNewVersion() {
@@ -162,10 +218,43 @@ public class LabDetailActivity extends AppCompatActivity implements LabCommandAd
         return !installed.isEmpty() && LabEnv.compareVersions(displayVersion(), installed) > 0;
     }
 
+    /**
+     * 后台跑 check_command 摸运行状态。只查“带停止命令”的（即常驻服务），
+     * 避免一个条目几十条检测命令把手机拖住。
+     */
+    private void pollCheckState() {
+        final LabModels.Item target = item;
+        if (target == null || checkBusy) return;
+        final java.util.List<LabModels.Command> pending = new java.util.ArrayList<>();
+        if (target.commands != null) {
+            for (LabModels.Command command : target.commands) {
+                if (command != null && command.hasCheck() && command.hasStop()) pending.add(command);
+            }
+        }
+        final boolean wantInstall = target.isUbuntu() && target.hasInstall();
+        if (pending.isEmpty() && !wantInstall) return;
+        checkBusy = true;
+        new Thread(() -> {
+            final Map<String, Boolean> result = new HashMap<>();
+            for (LabModels.Command command : pending) {
+                result.put(command.id, LabRunner.checkRunning(LabDetailActivity.this, target, command));
+            }
+            final boolean done = wantInstall && LabRunner.installDone(LabDetailActivity.this, target);
+            App.post(() -> {
+                checkState.clear();
+                checkState.putAll(result);
+                if (wantInstall) installDone = done;
+                checkBusy = false;
+                if (item != null) updateButtons();
+            });
+        }).start();
+    }
+
     private boolean anyRunning() {
         if (item.commands != null) {
             for (LabModels.Command command : item.commands) {
                 if (LabRunner.isRunning(item.name + "/" + command.id)) return true;
+                if (Boolean.TRUE.equals(checkState.get(command.id))) return true;
             }
         }
         for (LabCustomCommands.CustomCommand custom : LabCustomCommands.list(item.name)) {
@@ -175,6 +264,10 @@ public class LabDetailActivity extends AppCompatActivity implements LabCommandAd
     }
 
     private void onDownload() {
+        if (item.isUbuntu()) {
+            onContainerInstall();
+            return;
+        }
         if (!item.available) {
             Toast.makeText(this, "该包暂未上线", Toast.LENGTH_SHORT).show();
             return;
@@ -192,6 +285,10 @@ public class LabDetailActivity extends AppCompatActivity implements LabCommandAd
     }
 
     private void onUninstall() {
+        if (item.isUbuntu()) {
+            onContainerUninstall();
+            return;
+        }
         new WebHtvAlertDialogBuilder(this, R.style.Theme_App_Lab_Dialog)
                 .setTitle("确认卸载")
                 .setMessage("确定要卸载 " + item.name + " 吗？这将停止所有运行中的命令。")
@@ -200,6 +297,151 @@ public class LabDetailActivity extends AppCompatActivity implements LabCommandAd
                     LabActions.uninstall(this, item, this::updateButtons);
                 })
                 .show();
+    }
+
+    /**
+     * 打开终端：ubuntu 条目必须开进 proot 容器（本机 shell 里跑不了 apt/php/python3），
+     * android 条目保持原来的本机 shell。
+     */
+    private void openTerminal() {
+        String name = item == null ? itemName : item.name;
+        if (item != null && item.isUbuntu()) {
+            if (!LabUbuntu.installed(this)) {
+                Toast.makeText(this, "请先在实验室设置里装好 Ubuntu 环境", Toast.LENGTH_LONG).show();
+                return;
+            }
+            String shell = LabUbuntu.shellCommand(this);
+            if (shell == null || shell.isEmpty()) {
+                Toast.makeText(this, "proot 未就绪", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            LabTerminalActivity.start(this, name, name, shell);
+            return;
+        }
+        LabTerminalActivity.start(this, name, name);
+    }
+
+    /** 容器条目的环境安装：在容器终端里跑 install.command（apt 输出看得见）。 */
+    private void onContainerInstall() {
+        if (!item.hasInstall()) {
+            // 「终端」这类条目本来就不装环境：直接附着容器终端，别静默无反应
+            if (item.isUbuntu() && item.terminal_auto_open) {
+                openTerminal();
+            } else {
+                Toast.makeText(this, "该条目无需安装环境", Toast.LENGTH_SHORT).show();
+            }
+            return;
+        }
+        if (!LabUbuntu.installed(this)) {
+            Toast.makeText(this, "请先在实验室设置里装好 Ubuntu 环境", Toast.LENGTH_LONG).show();
+            return;
+        }
+        // install.command 里带 {package_dir} 等占位符，必须先展开再进容器，
+        // 否则 touch {package_dir}/.installed 会写成字面路径，安装状态永远点不亮。
+        String expanded = LabRunner.expand(this, item, item.install.command, null);
+        String cmd = LabUbuntu.prootTerminalCommand(this, wrapInstall(item, expanded, LabEnv.packageDir(this, item)));
+        if (cmd == null || cmd.isEmpty()) {
+            Toast.makeText(this, "proot 未就绪", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        LabTerminalActivity.start(this, item.name + " 安装", item.name, cmd);
+    }
+
+    /**
+     * 给 install.command 套壳：分三段跑，每段都打进终端（谁在干什么一眼看清）。
+     *
+     * <p>1/3 清 apt/dpkg 残留锁；2/3 有中断残留就修（先 dpkg -f install，修不动才清**本环境自己**的包）；
+     * 3/3 安装。跑完按**真实退出码**决定是否写安装标记，退出码与标记路径都打出来。
+     *
+     * <p>json 里的 install.command 是 `apt-get ... && touch '{package_dir}/.installed'`
+     * 这种长 && 链，中间任何一步非 0 都会让 touch 永不执行、终端里还看不出失败在哪。
+     */
+    private String wrapInstall(LabModels.Item item, String command, java.io.File packageDir) {
+        String dir = packageDir.getAbsolutePath().replace("'", "'\\''");
+        String name = item == null || item.name == null ? "env" : item.name;
+        String reset = item != null && item.install != null && item.install.hasReset()
+                ? LabRunner.expand(this, item, item.install.reset_command, null) : "";
+        StringBuilder sb = new StringBuilder();
+        sb.append("export DEBIAN_FRONTEND=noninteractive; ");
+        sb.append("echo \"[lab] ===== ").append(name).append(" 安装（独立终端） =====\"; ");
+        sb.append(LOCK_CLEANUP);
+        sb.append("echo \"[lab] 1/3 残留锁已清；2/3 检查上次中断残留\"; ");
+        sb.append("if ! apt-get check >/dev/null 2>&1 || [ -n \"$(dpkg --audit 2>/dev/null)\" ]; then ");
+        sb.append("echo \"[lab] 检测到 dpkg 残留，先修复（可能顺带处理其它环境遗留的半装包，三个环境共用同一套 apt/dpkg 库，属正常）...\"; ");
+        sb.append("dpkg --configure -a; apt-get -f install -y; ");
+        if (reset.isEmpty()) {
+            sb.append("echo \"[lab] 残留处理完毕\"; ");
+        } else {
+            sb.append("if [ -n \"$(dpkg --audit 2>/dev/null)\" ]; then ");
+            sb.append("echo \"[lab] 残留仍未清干净，先卸载本环境自己的包再重装...\"; { ").append(reset).append(" ; } ; ");
+            sb.append("else echo \"[lab] 残留已修复\"; fi; ");
+        }
+        sb.append("else echo \"[lab] 无残留，直接安装\"; fi; ");
+        sb.append("echo \"[lab] 3/3 安装 ").append(name).append("\"; ");
+        sb.append("{ ").append(command).append(" ; } ; __lab_ec=$?; ");
+        sb.append("echo \"[lab] install exit=$__lab_ec\"; ");
+        sb.append("if [ $__lab_ec -eq 0 ]; then mkdir -p '").append(dir).append("' && touch '").append(dir)
+                .append("/.installed' && echo \"[lab] 标记已写入: ").append(dir).append("/.installed\"; ");
+        sb.append("else echo \"[lab] 安装失败（exit=$__lab_ec），未写标记\"; fi; ");
+        sb.append("exit $__lab_ec");
+        return sb.toString();
+    }
+
+    /** 清掉 apt/dpkg 的几把残留锁（上次装到一半被杀留下的锁会挡住后面所有安装，幂等）。 */
+    private static final String LOCK_CLEANUP =
+            "for __lab_lock in /var/lib/dpkg/lock-frontend /var/lib/dpkg/lock "
+                    + "/var/lib/apt/lists/lock /var/cache/apt/archives/lock; do "
+                    + "[ -e \"$__lab_lock\" ] && rm -f \"$__lab_lock\"; done; ";
+
+    private void onContainerUninstall() {
+        if (item.install == null || !item.install.hasUninstall()) {
+            Toast.makeText(this, "该条目没有配置卸载命令", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        new MaterialAlertDialogBuilder(this, R.style.Theme_App_Lab_Dialog)
+                .setTitle("卸载 " + item.name)
+                .setMessage("将从 Ubuntu 环境里【真实卸载】 " + item.name + " 本体（apt purge 本环境自己的包），"
+                        + "并先停掉它所有运行中的命令。\n共用目录（如 wwwroot）与其它环境不受影响。")
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton("卸载", (d, w) -> runContainerUninstall())
+                .show();
+    }
+
+    private void runContainerUninstall() {
+        // 卸载前先停掉该条目所有运行中的命令（否则 php -S / node 这些还在占用文件与端口）
+        LabActions.stopItem(item);
+        String expanded = LabRunner.expand(this, item, item.install.uninstall_command, null);
+        String cmd = LabUbuntu.prootTerminalCommand(this, wrapUninstall(item, expanded, LabEnv.packageDir(this, item)));
+        if (cmd == null || cmd.isEmpty()) {
+            Toast.makeText(this, "proot 未就绪", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        LabTerminalActivity.start(this, item.name + " 卸载", item.name, cmd);
+    }
+
+    /**
+     * 给 uninstall_command 套壳：清锁 → 修 dpkg 残留 → **真卸本体** → 打退出码。
+     * 退出码为 0 时由引擎兜底再删一次安装标记（json 里删过也无害，幂等）。
+     */
+    private String wrapUninstall(LabModels.Item item, String command, java.io.File packageDir) {
+        String dir = packageDir.getAbsolutePath().replace("'", "'\\''");
+        String name = item == null || item.name == null ? "env" : item.name;
+        StringBuilder sb = new StringBuilder();
+        sb.append("export DEBIAN_FRONTEND=noninteractive; ");
+        sb.append("echo \"[lab] ===== ").append(name).append(" 卸载（独立终端） =====\"; ");
+        sb.append(LOCK_CLEANUP);
+        sb.append("echo \"[lab] 1/3 残留锁已清；2/3 修复 dpkg 残留（有才修）\"; ");
+        sb.append("if ! apt-get check >/dev/null 2>&1 || [ -n \"$(dpkg --audit 2>/dev/null)\" ]; then ");
+        sb.append("dpkg --configure -a >/dev/null 2>&1; apt-get -f install -y >/dev/null 2>&1; echo \"[lab] 已修复\"; ");
+        sb.append("else echo \"[lab] 无残留\"; fi; ");
+        sb.append("echo \"[lab] 3/3 卸载 ").append(name).append(" 环境本体\"; ");
+        sb.append("{ ").append(command).append(" ; } ; __lab_ec=$?; ");
+        sb.append("echo \"[lab] uninstall exit=$__lab_ec\"; ");
+        sb.append("if [ $__lab_ec -eq 0 ]; then rm -f '").append(dir)
+                .append("/.installed' && echo \"[lab] 标记已移除: ").append(dir).append("/.installed\"; ");
+        sb.append("else echo \"[lab] 卸载未完成（exit=$__lab_ec），安装标记保留\"; fi; ");
+        sb.append("exit $__lab_ec");
+        return sb.toString();
     }
 
     private void onRefreshCommands() {
@@ -217,7 +459,66 @@ public class LabDetailActivity extends AppCompatActivity implements LabCommandAd
                 .show();
     }
 
+    /** TV：命令条之间只用 上/下 切换，左右切到运行/停止按钮；第一条命令按「上」进入工具栏图标 */
     @Override
+    public boolean dispatchKeyEvent(KeyEvent event) {
+        if (LabFocus.tv() && event.getAction() == KeyEvent.ACTION_DOWN) {
+            View focused = getCurrentFocus();
+            if (focused != null && focused.getParent() == mBinding.commandRecycler) {
+                int position = mBinding.commandRecycler.getChildAdapterPosition(focused);
+                // 列表正在重建时焦点控件可能已经是游离状态：这次上/下按键直接吃掉，
+                // 否则 position = -1 会被当成「在第 0 行」，一跳就回到列表顶部。
+                if (position == RecyclerView.NO_POSITION) return true;
+                if (event.getKeyCode() == KeyEvent.KEYCODE_DPAD_UP) {
+                    if (position <= 0) return mBinding.btnTerminal.requestFocus();
+                    return focusCommandRow(position - 1);
+                }
+                if (event.getKeyCode() == KeyEvent.KEYCODE_DPAD_DOWN) {
+                    return focusCommandRow(position + 1);
+                }
+            }
+        }
+        return super.dispatchKeyEvent(event);
+    }
+
+    /** 当前焦点落在命令列表的哪一行（-1 = 焦点不在列表里）。 */
+    private int focusedCommandPosition() {
+        View view = getCurrentFocus();
+        while (view != null) {
+            if (view.getParent() == mBinding.commandRecycler) {
+                return mBinding.commandRecycler.getChildAdapterPosition(view);
+            }
+            view = view.getParent() instanceof View ? (View) view.getParent() : null;
+        }
+        return -1;
+    }
+
+    /** 焦点是否停在某一行右侧的「运行/停止」按钮上（重建列表后要放回同一列）。 */
+    private boolean actionFocused() {
+        View focused = getCurrentFocus();
+        return focused != null && focused.getId() == R.id.btnAction;
+    }
+
+    /** 把焦点放回重建后的第 position 行（action=true 落在右侧的按钮列）。 */
+    private void restoreCommandFocus(int position, boolean action) {
+        RecyclerView.ViewHolder holder = mBinding.commandRecycler.findViewHolderForAdapterPosition(position);
+        if (holder == null) return;
+        View target = action ? holder.itemView.findViewById(R.id.btnAction) : holder.itemView;
+        if (target != null) target.requestFocus();
+    }
+
+    private boolean focusCommandRow(int position) {
+        RecyclerView list = mBinding.commandRecycler;
+        RecyclerView.Adapter<?> adapter = list.getAdapter();
+        if (adapter == null || position < 0 || position >= adapter.getItemCount()) return false;
+        list.scrollToPosition(position);
+        list.post(() -> {
+            RecyclerView.ViewHolder holder = list.findViewHolderForAdapterPosition(position);
+            if (holder != null) holder.itemView.requestFocus();
+        });
+        return true;
+    }
+
     public void onOpen(LabModels.Item item, LabModels.Command command) {
         LabCustomCommands.CustomCommand custom = customCommand(command);
         if (custom != null) {
@@ -234,8 +535,14 @@ public class LabDetailActivity extends AppCompatActivity implements LabCommandAd
     @Override
     public void onAction(LabModels.Item item, LabModels.Command command) {
         String key = item.name + "/" + command.id;
-        if (LabRunner.isRunning(key)) {
-            LabRunner.stop(key);
+        boolean running = LabRunner.isRunning(key) || Boolean.TRUE.equals(checkState.get(command.id));
+        if (running) {
+            if (command.hasStop()) {
+                LabRunner.runStop(this, item, command, command.cachedVariableValues, null);
+                checkState.put(command.id, false);
+            } else {
+                LabRunner.stop(key);
+            }
             Notify.show(R.string.lab_command_stopped);
         } else {
             LabCommandSheet sheet = new LabCommandSheet(this, item, command, this::updateButtons);
@@ -284,7 +591,7 @@ public class LabDetailActivity extends AppCompatActivity implements LabCommandAd
     }
 
     private void exportPackage() {
-        if (!LabEnv.installed(this, item)) {
+        if (LabEnv.needsInstall(item) && !LabEnv.installed(this, item)) {
             Toast.makeText(this, "该包尚未安装", Toast.LENGTH_SHORT).show();
             return;
         }
