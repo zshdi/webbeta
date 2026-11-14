@@ -203,54 +203,10 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:focusable="true"
-                android:nextFocusDown="@id/nodeRow"
+                android:nextFocusDown="@id/killRow"
                 android:nextFocusUp="@id/mihomoSwitch" />
         </LinearLayout>
 
-<LinearLayout
-            android:id="@+id/nodeRow"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:background="?android:attr/selectableItemBackground"
-            android:clickable="true"
-            android:focusable="true"
-            android:gravity="center_vertical"
-            android:nextFocusDown="@id/killRow"
-            android:nextFocusUp="@id/mihomoSwitch"
-            android:orientation="horizontal"
-            android:paddingTop="4dp"
-            android:paddingBottom="4dp">
-
-            <LinearLayout
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:orientation="vertical">
-
-                <TextView
-                    android:id="@+id/nodeTitle"
-                    style="@style/Widget.WebHTV.LightDialog.Label"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="@string/node_manage_title" />
-
-                <TextView
-                    android:id="@+id/nodeHint"
-                    style="@style/Widget.WebHTV.LightDialog.Helper"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="2dp"
-                    android:text="@string/node_manage_hint" />
-            </LinearLayout>
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text=">"
-                android:textColor="@color/lab_panel_text_secondary"
-                android:textSize="18sp" />
-        </LinearLayout>
 
 <LinearLayout
             android:id="@+id/killRow"
@@ -288,7 +244,7 @@
                 android:layout_height="wrap_content"
                 android:focusable="true"
                 android:nextFocusDown="@id/negative"
-                android:nextFocusUp="@id/nodeRow" />
+                android:nextFocusUp="@id/vpnSwitch" />
         </LinearLayout>
 
         <LinearLayout
@@ -307,7 +263,7 @@
                 android:layout_weight="1"
                 android:minHeight="40dp"
                 android:nextFocusRight="@id/positive"
-                android:nextFocusUp="@id/nodeRow"
+                android:nextFocusUp="@id/killRow"
                 android:text="@string/dialog_negative"
                 android:textSize="14sp" />
 
@@ -319,7 +275,7 @@
                 android:layout_weight="1"
                 android:minHeight="40dp"
                 android:nextFocusLeft="@id/negative"
-                android:nextFocusUp="@id/nodeRow"
+                android:nextFocusUp="@id/killRow"
                 android:text="@string/dialog_positive"
                 android:textSize="14sp" />
         </LinearLayout>

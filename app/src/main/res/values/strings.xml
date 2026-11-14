@@ -1021,6 +1021,7 @@
     <string name="setting_ui_scale">Interface size</string>
     <string name="dialog_close">Close</string>
     <string name="setting_doh">DoH</string>
+    <string name="setting_vpn">VPN Proxy</string>
     <string name="setting_proxy">Proxy</string>
     <string name="setting_cache">Cache</string>
     <string name="cache_management_title">Cache management</string>
@@ -3134,18 +3135,6 @@
 <string name="vpn_dialog_hint">Set up mihomo proxy and system-level VPN</string>
 <string name="vpn_scan_title">Scan to push subscription</string>
 <string name="vpn_scan_hint">Scan with phone on LAN, open the page, paste your mihomo subscription URL into the box and submit. It will be filled into the subscription field automatically.</string>
-<string name="node_manage_title">Node Manager</string>
-<string name="node_manage_hint">Browse subscribed nodes and switch manually</string>
-<string name="node_manage_loading">Loading…</string>
-<string name="node_manage_empty">No proxy config found. Make sure mihomo proxy is running (config with external-controller).</string>
-<string name="node_manage_refresh">Refresh</string>
-<string name="node_manage_current">Now</string>
-<string name="node_manage_select_group">Group</string>
-<string name="node_manage_select_node">Node</string>
-<string name="node_manage_switched">Switched: %1$s</string>
-<string name="node_manage_switch_fail">Switch failed: %1$s</string>
-<string name="node_manage_not_running">mihomo proxy is not running</string>
-<string name="node_manage_type_not_select">Group type %1$s cannot be switched manually</string>
 <string name="vpn_mode_required">Turn on Auto mode or Manual mode first</string>
 <string name="vpn_kill_confirm_title">Kill mihomo process</string>
 <string name="vpn_kill_confirm_message">Force-clear the mihomo core? The local proxy stops and leftover mihomo processes are killed (for example one still holding port 7890 after an update).</string>

@@ -21,6 +21,7 @@ import com.fongmi.android.tv.db.AppDatabase;
 import com.fongmi.android.tv.setting.ConfigSyncPolicy;
 import com.fongmi.android.tv.event.ConfigEvent;
 import com.fongmi.android.tv.event.RefreshEvent;
+import com.fongmi.android.tv.event.VpnStateEvent;
 import com.fongmi.android.tv.impl.Callback;
 import com.fongmi.android.tv.impl.ConfigListener;
 import com.fongmi.android.tv.impl.LiveListener;
@@ -35,6 +36,8 @@ import com.fongmi.android.tv.ui.dialog.LiveDialog;
 import com.fongmi.android.tv.ui.dialog.RestoreDialog;
 import com.fongmi.android.tv.ui.dialog.BackupProgressDialog;
 import com.fongmi.android.tv.ui.dialog.SiteDialog;
+import com.fongmi.android.tv.ui.dialog.VpnSettingsDialog;
+import com.fongmi.android.tv.lab.SystemVpnService;
 import com.fongmi.android.tv.utils.AppVersion;
 import com.fongmi.android.tv.cache.CacheCenter;
 import com.fongmi.android.tv.cache.CachePolicyStore;
@@ -92,6 +95,13 @@ public class SettingActivity extends BaseActivity implements ConfigListener, Sit
     private void setOtherText() {
         mBinding.dohText.setText(getDohList()[getDohIndex()]);
         mBinding.incognitoText.setText(getSwitch(Setting.isIncognito()));
+        setVpnText();
+    }
+
+    private int vpnStartingType = 0;
+
+    private void setVpnText() {
+        mBinding.vpnText.setText(SystemVpnService.getModeStateTextRes(vpnStartingType));
     }
 
     private void setCacheText() {
@@ -120,6 +130,7 @@ public class SettingActivity extends BaseActivity implements ConfigListener, Sit
     protected void initEvent() {
         mBinding.vod.setOnClickListener(this::onVod);
         mBinding.doh.setOnClickListener(this::setDoh);
+        mBinding.vpn.setOnClickListener(this::onVpn);
         mBinding.live.setOnClickListener(this::onLive);
         mBinding.wall.setOnClickListener(this::onWall);
         mBinding.cache.setOnClickListener(this::onCacheClear);
@@ -213,6 +224,16 @@ public class SettingActivity extends BaseActivity implements ConfigListener, Sit
 
     private void onVod(View view) {
         HistoryDialog.create().vod().manage().show(this);
+    }
+
+    private void onVpn(View view) {
+        VpnSettingsDialog.show(this);
+    }
+
+    @Override
+    public void onResume() {
+        super.onResume();
+        if (mBinding != null) setVpnText();
     }
 
     private void onLive(View view) {
@@ -426,6 +447,16 @@ public class SettingActivity extends BaseActivity implements ConfigListener, Sit
         if (event.getType() != RefreshEvent.Type.CACHE) return;
         if (mBinding == null || isFinishing() || isDestroyed()) return;
         setCacheText();
+    }
+
+    @Subscribe(threadMode = ThreadMode.MAIN)
+    public void onVpnStateEvent(VpnStateEvent event) {
+        switch (event.type()) {
+            case STARTING_PROXY: vpnStartingType = 1; break;
+            case STARTING_VPN: vpnStartingType = 2; break;
+            default: vpnStartingType = 0; break;
+        }
+        if (mBinding != null) setVpnText();
     }
 
     private void setWallText() {
