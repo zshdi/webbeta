@@ -411,6 +411,7 @@ public class LabActivity extends AppCompatActivity implements LabPackageAdapter.
         View navEntryRow = root.findViewById(R.id.navEntryRow);
         MaterialSwitch navEntry = root.findViewById(R.id.navEntrySwitch);
         View ubuntuRow = root.findViewById(R.id.ubuntuRow);
+        View proxyRow = root.findViewById(R.id.proxyRow);
         TextView ubuntuSummary = root.findViewById(R.id.ubuntuSummary);
         ubuntuSummary.setText(LabUbuntu.summary(this));
         ubuntuRow.setOnClickListener(v -> {
@@ -430,6 +431,10 @@ public class LabActivity extends AppCompatActivity implements LabPackageAdapter.
         folder.setOnClickListener(v -> openLocalPicker());
         urlQr.setOnClickListener(v -> QrPush.show(this, QrPush.SLOT_LAB_URL, "手机扫码后，在网页\"配置\"框里粘贴配置源 URL，点确定即回填", text -> input.setText(text)));
         LabFocus.ring(ubuntuRow, folder);
+        proxyRow.setOnClickListener(v -> {
+            settingsDialog.dismiss();
+            com.fongmi.android.tv.ui.dialog.VpnSettingsDialog.show(this);
+        });
         rootInput.setText(LabConfig.get().getValidRootOverride());
         foreground.setChecked(LabConfig.get().getForeground());
         battery.setChecked(LabConfig.get().getBattery());

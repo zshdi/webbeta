@@ -3106,4 +3106,30 @@
     <string name="plugin_manager_perm_episode_data">剧集数据（plugin.data.episode）</string>
     <string name="plugin_panel_title">插件面板</string>
     <string name="crash_action_failed">操作失败，请重试。</string>
+
+    <!-- phase2: vpn/mihomo -->
+<string name="vpn_state_off">未开启</string>
+<string name="vpn_state_proxy">代理运行中</string>
+<string name="vpn_state_vpn">VPN 运行中</string>
+<string name="vpn_dialog_title">VPN 代理</string>
+<string name="vpn_mode_auto_running">自启动模式代理正在运行</string>
+<string name="vpn_mode_manual_running">手动模式代理正在运行</string>
+<string name="vpn_save_sub">保存订阅</string>
+<string name="vpn_sub_empty">请先填写订阅地址</string>
+<string name="vpn_sub_pulling">正在重新拉取订阅节点…</string>
+<string name="vpn_sub_manual_config">检测到手动 config.yaml，订阅地址已被忽略</string>
+<string name="vpn_sub_save_apply">保存并拉取</string>
+<string name="vpn_sub_saved_ok">订阅已更新：%1$d 个节点</string>
+<string name="vpn_sub_saved_fail">拉取失败（%1$s），已保留原节点</string>
+<string name="vpn_sub_need_save">还没有订阅节点，请先点「保存并拉取」</string>
+<string name="vpn_dialog_hint">配置 mihomo 代理与系统级 VPN</string>
+<string name="vpn_scan_title">扫码推送订阅地址</string>
+<string name="vpn_scan_hint">手机连接同一局域网扫码打开页面，粘贴 mihomo 订阅地址后提交，会自动填入订阅输入框。
+（提示：手机上直接输入不方便时用此方式）</string>
+<string name="vpn_mode_required">请先开启「自启动模式」或「手动模式」</string>
+<string name="vpn_kill_confirm_title">杀死 mihomo 进程</string>
+<string name="vpn_kill_confirm_message">确定要强制清理 mihomo 内核吗？将停掉本机代理，并杀掉残留的 mihomo 进程（例如更新安装后仍占着 7890 的旧进程）。</string>
+<string name="vpn_kill_done">mihomo 内核已停止</string>
+<string name="vpn_force_kill_done">已强制清理 mihomo（杀掉残留进程 %1$d 个）</string>
+<string name="vpn_force_kill_restart">7890 仍被壳内内核占用，正在重启壳子释放…</string>
 </resources>
