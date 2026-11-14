@@ -45,11 +45,6 @@ public final class LabConfig {
     private static final String KEY_FOREGROUND = "foreground";
     private static final String KEY_BATTERY = "battery";
     private static final String KEY_GLOBAL_PROXY = "global_proxy";
-    private static final String KEY_SYSTEM_VPN = "system_vpn";
-    private static final String KEY_MIHOMO = "mihomo";
-    /** v581：mihomo 自启动开关（仅 TV 版使用） */
-    private static final String KEY_MIHOMO_AUTO_START = "mihomo_auto_start";
-    private static final String KEY_SUB_URL = "mihomo_sub_url";
     private static final String KEY_GLOBAL_PROXY_PORT = "global_proxy_port";
     private static final String KEY_GLOBAL_PROXY_NO_PROXY = "global_proxy_no_proxy";
     private static final String KEY_NAV_ENTRY = "nav_entry";
@@ -174,41 +169,6 @@ public final class LabConfig {
 
     public void setGlobalProxy(boolean value) {
         sp().edit().putBoolean(KEY_GLOBAL_PROXY, value).apply();
-    }
-
-    public boolean getSystemVpn() {
-        return sp().getBoolean(KEY_SYSTEM_VPN, false);
-    }
-
-    public void setSystemVpn(boolean value) {
-        sp().edit().putBoolean(KEY_SYSTEM_VPN, value).apply();
-    }
-
-    /** mihomo 代理总开关（系统级 VPN 的前置开关） */
-    public boolean getMihomo() {
-        return sp().getBoolean(KEY_MIHOMO, false);
-    }
-
-    public void setMihomo(boolean value) {
-        sp().edit().putBoolean(KEY_MIHOMO, value).apply();
-    }
-
-    /** v581：mihomo 自启动开关（TV 版）。开启后壳子启动即自动拉起 mihomo 内核，与手动开关互斥。 */
-    public boolean getMihomoAutoStart() {
-        return sp().getBoolean(KEY_MIHOMO_AUTO_START, false);
-    }
-
-    public void setMihomoAutoStart(boolean on) {
-        sp().edit().putBoolean(KEY_MIHOMO_AUTO_START, on).apply();
-    }
-
-    /** mihomo 订阅地址（config.yaml 缺失时用内置模板生成） */
-    public String getSubUrl() {
-        return sp().getString(KEY_SUB_URL, "");
-    }
-
-    public void setSubUrl(String value) {
-        sp().edit().putString(KEY_SUB_URL, value == null ? "" : value.trim()).apply();
     }
 
     public int getGlobalProxyPort() {

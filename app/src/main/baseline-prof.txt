@@ -12835,7 +12835,6 @@ Lcom/fongmi/android/tv/impl/SpeedListener;
 Lcom/fongmi/android/tv/impl/UaListener;
 Lcom/fongmi/android/tv/impl/UpdateListener;
 Lcom/fongmi/android/tv/lab/LabActivity;
-Lcom/fongmi/android/tv/lab/LabAutoStart;
 Lcom/fongmi/android/tv/lab/LabConfig$$ExternalSyntheticLambda0;
 Lcom/fongmi/android/tv/lab/LabConfig$$ExternalSyntheticLambda1;
 Lcom/fongmi/android/tv/lab/LabConfig$$ExternalSyntheticLambda2;
@@ -23672,10 +23671,6 @@ PLcom/fongmi/android/tv/history/HistoryDisplayPolicy;->sort(Ljava/util/List;)Lja
 PLcom/fongmi/android/tv/impl/CustomTarget;-><init>()V
 PLcom/fongmi/android/tv/impl/NewPipeImpl;-><init>()V
 PLcom/fongmi/android/tv/impl/NewPipeImpl;->get()Lcom/fongmi/android/tv/impl/NewPipeImpl;
-PLcom/fongmi/android/tv/lab/LabAutoStart$$ExternalSyntheticLambda0;-><init>(Landroid/content/Context;)V
-PLcom/fongmi/android/tv/lab/LabAutoStart$$ExternalSyntheticLambda0;->run()V
-PLcom/fongmi/android/tv/lab/LabAutoStart;->lambda$start$0(Landroid/content/Context;)V
-PLcom/fongmi/android/tv/lab/LabAutoStart;->start(Landroid/content/Context;)V
 PLcom/fongmi/android/tv/lab/LabConfig;->applyCommandOverrides(Lcom/fongmi/android/tv/lab/LabModels$Item;)V
 PLcom/fongmi/android/tv/lab/LabConfig;->commandCaches(Ljava/lang/String;)Ljava/util/Map;
 PLcom/fongmi/android/tv/lab/LabConfig;->commandOverrides(Ljava/lang/String;)Ljava/util/Map;

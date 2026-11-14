@@ -147,17 +147,6 @@
             android:windowSoftInputMode="adjustResize" />
 
         <activity
-            android:name=".lab.LabVpnActivity"
-            android:exported="false"
-            android:theme="@style/Theme.App.Lab" />
-
-        <service
-            android:name=".lab.SystemVpnService"
-            android:exported="false"
-            android:permission="android.permission.BIND_VPN_SERVICE"
-            android:stopWithTask="false" />
-
-        <activity
             android:name=".ui.activity.PlaybackRecoveryActivity"
             android:exported="false"
             android:excludeFromRecents="true"
