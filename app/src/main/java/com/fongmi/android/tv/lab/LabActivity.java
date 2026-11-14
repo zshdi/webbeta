@@ -45,6 +45,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.IntConsumer;
+import com.fongmi.android.tv.ui.dialog.QrPush;
 
 public class LabActivity extends AppCompatActivity implements LabPackageAdapter.Listener, LabGroupAdapter.Listener {
 
@@ -75,6 +76,7 @@ public class LabActivity extends AppCompatActivity implements LabPackageAdapter.
         super.onCreate(savedInstanceState);
         mBinding = ActivityLabBinding.inflate(getLayoutInflater());
         setContentView(mBinding.getRoot());
+        LabFocus.toolbarMenu(mBinding.toolbar);
         mBinding.toolbar.setTitleTextColor(Color.WHITE);
         mBinding.toolbar.setOnMenuItemClickListener(item -> {
             int id = item.getItemId();
@@ -138,7 +140,7 @@ public class LabActivity extends AppCompatActivity implements LabPackageAdapter.
 
     private void reload() {
         mBinding.progress.setVisibility(View.VISIBLE);
-        LabEnv.syncVodPlusAssets(this);
+        LabEnv.syncWebhtvAssets(this);
         LabConfig.get().reload(new LabConfig.LoadCallback() {
             @Override
             public void onLoaded(LabModels.LabRoot root) {
@@ -217,6 +219,20 @@ public class LabActivity extends AppCompatActivity implements LabPackageAdapter.
 
     @Override
     public void onOpen(LabModels.Item item) {
+        // 容器终端类条目（terminal_auto_open）：点一下直接进 Ubuntu 终端，不摆命令卡片
+        if (item.terminal_auto_open && item.isUbuntu()) {
+            if (!LabUbuntu.installed(this)) {
+                android.widget.Toast.makeText(this, "请先在设置里装好 Ubuntu 环境", android.widget.Toast.LENGTH_LONG).show();
+                return;
+            }
+            String cmd = LabUbuntu.shellCommand(this);
+            if (cmd == null || cmd.isEmpty()) {
+                android.widget.Toast.makeText(this, "proot 未就绪", android.widget.Toast.LENGTH_SHORT).show();
+                return;
+            }
+            LabTerminalActivity.start(this, item.name, item.name, cmd);
+            return;
+        }
         LabDetailActivity.start(this, item.name);
     }
 
@@ -305,9 +321,9 @@ public class LabActivity extends AppCompatActivity implements LabPackageAdapter.
 
     private String decodeImport(String text) {
         if (text == null || text.isEmpty()) return null;
-        if (text.startsWith("VodPlusLabConfig://")) {
+        if (text.startsWith("WebHTVLabConfig://")) {
             try {
-                return new String(Base64.decode(text.substring("VodPlusLabConfig://".length()), Base64.DEFAULT), "UTF-8");
+                return new String(Base64.decode(text.substring("WebHTVLabConfig://".length()), Base64.DEFAULT), "UTF-8");
             } catch (Exception e) {
                 return null;
             }
@@ -318,6 +334,7 @@ public class LabActivity extends AppCompatActivity implements LabPackageAdapter.
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        LabFilePicker.onActivityResult(requestCode, resultCode, data);
         if (requestCode == REQUEST_IMPORT && resultCode == RESULT_OK && data != null && data.getData() != null) {
             importArchive(data.getData());
         } else if (requestCode == REQUEST_LOCAL_CONFIG && resultCode == RESULT_OK && data != null && data.getData() != null) {
@@ -385,6 +402,7 @@ public class LabActivity extends AppCompatActivity implements LabPackageAdapter.
         EditText input = root.findViewById(R.id.input);
         EditText rootInput = root.findViewById(R.id.rootInput);
         View folder = root.findViewById(R.id.folder);
+        View urlQr = root.findViewById(R.id.urlQr);
         MaterialSwitch foreground = root.findViewById(R.id.foregroundSwitch);
         MaterialSwitch battery = root.findViewById(R.id.batterySwitch);
         MaterialSwitch proxy = root.findViewById(R.id.proxySwitch);
@@ -392,6 +410,13 @@ public class LabActivity extends AppCompatActivity implements LabPackageAdapter.
         EditText proxyNoProxy = root.findViewById(R.id.proxyNoProxy);
         View navEntryRow = root.findViewById(R.id.navEntryRow);
         MaterialSwitch navEntry = root.findViewById(R.id.navEntrySwitch);
+        View ubuntuRow = root.findViewById(R.id.ubuntuRow);
+        TextView ubuntuSummary = root.findViewById(R.id.ubuntuSummary);
+        ubuntuSummary.setText(LabUbuntu.summary(this));
+        ubuntuRow.setOnClickListener(v -> {
+            settingsDialog.dismiss();
+            LabUbuntuDialog.show(this);
+        });
         navEntryRow.setVisibility(Util.isMobile() ? View.VISIBLE : View.GONE);
         String[] items = {getString(R.string.lab_source_local), getString(R.string.lab_source_url)};
         // 适配器必须用弹窗主题上下文：ArrayAdapter 用自身 context 解析 item 布局，
@@ -400,20 +425,12 @@ public class LabActivity extends AppCompatActivity implements LabPackageAdapter.
         dropdown.setAdapter(new ArrayAdapter<>(dialogContext, R.layout.item_lab_dropdown, items));
         int source = LabConfig.get().getSource();
         dropdown.setText(items[indexOfSource(source)], false);
-        applySourceFields(input, folder, source);
-        // 触摸点选时 Material 自己更新文本；遥控确认走 escapeVerticalKeys 的落选分支，
-        // 需要自己把文本与可见字段一起切过去，所以两条路径共用同一段逻辑。
-        IntConsumer pick = position -> {
-            dropdown.setText(items[position], false);
-            applySourceFields(input, folder, SOURCE_MODES[position]);
-        };
-        dropdown.setOnItemClickListener((parent, view, position, id) -> pick.accept(position));
-        // 遥控确认键：下拉列表在电视上不可用（见 escapeVerticalKeys 注释），改为直接切换选项。
-        Runnable cycle = () -> pick.accept((Math.max(0, indexOf(items,
-                dropdown.getText() == null ? "" : dropdown.getText().toString())) + 1) % items.length);
-        escapeVerticalKeys(cycle, dropdown, input, rootInput, proxyPort, proxyNoProxy);
+        applySourceFields(root, input, folder, urlQr, source);
+        dropdown.setOnItemClickListener((parent, view, position, id) -> applySourceFields(root, input, folder, urlQr, SOURCE_MODES[position]));
         folder.setOnClickListener(v -> openLocalPicker());
-        rootInput.setText(LabConfig.get().getRootOverride());
+        urlQr.setOnClickListener(v -> QrPush.show(this, QrPush.SLOT_LAB_URL, "手机扫码后，在网页\"配置\"框里粘贴配置源 URL，点确定即回填", text -> input.setText(text)));
+        LabFocus.ring(ubuntuRow, folder);
+        rootInput.setText(LabConfig.get().getValidRootOverride());
         foreground.setChecked(LabConfig.get().getForeground());
         battery.setChecked(LabConfig.get().getBattery());
         navEntry.setChecked(LabConfig.get().getNavEntry());
@@ -437,6 +454,10 @@ public class LabActivity extends AppCompatActivity implements LabPackageAdapter.
                         if (!url.isEmpty()) LabConfig.get().setUrl(url);
                     }
                     String rootText = rootInput.getText() == null ? "" : rootInput.getText().toString().trim();
+                    if (!rootText.isEmpty() && !LabConfig.isValidRoot(rootText)) {
+                        Toast.makeText(this, "根目录得是以 / 开头的绝对路径（如 /storage/emulated/0/WebHTV），已忽略：" + rootText, Toast.LENGTH_LONG).show();
+                        rootText = "";
+                    }
                     LabConfig.get().setRoot(rootText);
                     LabConfig.get().setForeground(foreground.isChecked());
                     LabConfig.get().setBattery(battery.isChecked());
@@ -465,15 +486,42 @@ public class LabActivity extends AppCompatActivity implements LabPackageAdapter.
         settingsDialog.show();
     }
 
-    private void openLocalPicker() {
-        try {
-            Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
-            intent.addCategory(Intent.CATEGORY_OPENABLE);
-            intent.setType("*/*");
-            startActivityForResult(intent, REQUEST_LOCAL_CONFIG);
-        } catch (Exception e) {
-            Notify.show("无法打开文件选择器: " + e.getMessage());
+    /**
+     * TV 遥控器焦点链。
+     * 下拉框(ExposedDropdown)的上下键会被系统拿去开菜单，几何焦点搜索根本轮不到下面的控件，
+     * 表现就是"本地配置时选择本地配置文件按钮选不上，得先跑到取消按钮再往回走"。
+     * 所以这里给每条控件显式指定上下左右邻居。
+     */
+    private void wireSettingsFocus(View root, View input, View folder, View urlQr) {
+        View dropdown = root.findViewById(R.id.sourceDropdown);
+        View rootInput = root.findViewById(R.id.rootInput);
+        if (dropdown == null || input == null || folder == null || rootInput == null) return;
+        boolean url = input.getVisibility() == View.VISIBLE;
+        boolean qr = urlQr != null && urlQr.getVisibility() == View.VISIBLE;
+        dropdown.setNextFocusDownId(url ? (qr ? R.id.urlQr : R.id.input) : R.id.folder);
+        input.setNextFocusUpId(R.id.sourceDropdown);
+        input.setNextFocusDownId(qr ? R.id.urlQr : R.id.rootInput);
+        input.setNextFocusRightId(qr ? R.id.urlQr : View.NO_ID);
+        if (urlQr != null) {
+            urlQr.setNextFocusLeftId(R.id.input);
+            urlQr.setNextFocusUpId(R.id.input);
+            urlQr.setNextFocusDownId(R.id.rootInput);
         }
+        folder.setNextFocusUpId(R.id.sourceDropdown);
+        folder.setNextFocusDownId(R.id.rootInput);
+        rootInput.setNextFocusUpId(url ? (qr ? R.id.urlQr : R.id.input) : R.id.folder);
+    }
+
+    private void openLocalPicker() {
+        // 电视上没有系统文件选择器（ACTION_OPEN_DOCUMENT 直接 ActivityNotFound），
+        // 改走内置目录浏览器：遥控器可上下选择，选到文件即回填；真机（手机）也兼容。
+        LabFilePicker.pick(this, false, "*/*", path -> {
+            if (path == null || path.isEmpty()) return;
+            LabConfig.get().setLocalPath(path);
+            LabConfig.get().setSource(LabConfig.SOURCE_LOCAL);
+            Notify.show("本地配置已选择");
+            reload();
+        });
     }
 
     private int indexOf(String[] items, String value) {
@@ -491,13 +539,21 @@ public class LabActivity extends AppCompatActivity implements LabPackageAdapter.
     }
 
     /** 本地配置用文件选择器填路径（只读输入框），网络 URL 用手输。 */
-    private void applySourceFields(EditText input, View folder, int source) {
+    private void applySourceFields(View root, EditText input, View folder, View urlQr, int source) {
         boolean url = source == LabConfig.SOURCE_URL;
         input.setVisibility(url ? View.VISIBLE : View.GONE);
         folder.setVisibility(url ? View.GONE : View.VISIBLE);
         input.setText(url ? LabConfig.get().getUrl() : LabConfig.get().getLocalPath());
         input.setFocusable(url);
         input.setFocusableInTouchMode(url);
+        // TV 遥控器：URL 模式露出扫码推送图标；本地模式确保"选择本地配置文件"能落焦
+        urlQr.setVisibility(url ? View.VISIBLE : View.GONE);
+        urlQr.setFocusable(url);
+        urlQr.setFocusableInTouchMode(url);
+        folder.setFocusable(true);
+        folder.setFocusableInTouchMode(true);
+        wireSettingsFocus(root, input, folder, urlQr);
+
     }
 
     /**
@@ -552,3 +608,4 @@ public class LabActivity extends AppCompatActivity implements LabPackageAdapter.
         }
     }
 }
+

@@ -22,11 +22,8 @@ import com.google.android.material.textfield.MaterialAutoCompleteTextView;
 import com.google.android.material.textfield.TextInputLayout;
 
 import java.util.HashMap;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 public final class LabCommandSheet implements LabRunner.OutputListener {
 
@@ -138,11 +135,23 @@ public final class LabCommandSheet implements LabRunner.OutputListener {
         }
         dialog.setOnDismissListener(d -> {
             mStateHandler.removeCallbacks(mStateRunnable);
+            // 面板关掉就退订输出流（日志由各命令自己的终端窗继续收，互不影响）
+            LabRunner.removeListener(key(), this);
             if (running) return;
             saveCached();
             if (callback != null) callback.onChanged();
         });
         dialog.show();
+        try {
+            dialog.getBehavior().setSkipCollapsed(true);
+            dialog.getBehavior().setDraggable(true);
+            dialog.getBehavior().setState(com.google.android.material.bottomsheet.BottomSheetBehavior.STATE_EXPANDED);
+        } catch (Throwable ignored) {
+        }
+        LabFocus.capHeight(dialog.findViewById(R.id.sheetRoot), 96);
+        // TV（遥控器）：面板里四个按钮 + 下载地址输入框都要能选中并高亮，进面板默认焦点落在「执行」上
+        LabFocus.enable(sheetBtnEdit, sheetBtnStop, sheetBtnRun, sheetBtnOutput, sheetDownloadUrl);
+        if (LabFocus.tv()) sheetBtnRun.post(() -> LabFocus.firstShown(sheetBtnRun, sheetBtnStop, sheetBtnOutput, sheetBtnEdit));
         mStateHandler.post(mStateRunnable);
         loaded = true;
         running = LabRunner.isRunning(key());
@@ -305,7 +314,9 @@ public final class LabCommandSheet implements LabRunner.OutputListener {
 
     private void updatePreview() {
         if (sheetCommandPreview == null) return;
-        sheetCommandPreview.setText("$ " + LabRunner.expand(activity, item, command.command, vars));
+        // 预览里带上"这条命令实际走什么代理"，省得用户猜（优先级：命令变量 > 全局开关）
+        sheetCommandPreview.setText("$ " + LabRunner.expand(activity, item, command.command, vars)
+                + "\n\n# 生效代理: " + LabProxy.describe(vars));
     }
 
     private String expand(String value) {
@@ -321,7 +332,7 @@ public final class LabCommandSheet implements LabRunner.OutputListener {
             syncRunning();
             return;
         }
-        if (!LabEnv.installed(activity, item)) {
+        if (!LabEnv.ready(activity, item)) {
             Toast.makeText(activity, "请先安装 " + item.name, Toast.LENGTH_SHORT).show();
             return;
         }
@@ -338,39 +349,16 @@ public final class LabCommandSheet implements LabRunner.OutputListener {
                 }
             }
         }
-        List<String> special = Arrays.asList("serverPort", "tvPath", "dataPath", "cachePath", "envRootPath", "wwwroot", "sdcard");
-        List<LabModels.Variable> missing = new java.util.ArrayList<>();
-        Matcher matcher = Pattern.compile("\\{([a-zA-Z0-9_]+)\\}").matcher(command.command);
-        while (matcher.find()) {
-            if (matcher.start() > 0 && command.command.charAt(matcher.start() - 1) == '$') continue;
-            String key = matcher.group(1);
-            if (special.contains(key) || vars.containsKey(key) || containsVariable(key)) continue;
-            LabModels.Variable variable = new LabModels.Variable();
-            variable.key = key;
-            variable.name = key;
-            variable.type = "text";
-            variable.required = true;
-            missing.add(variable);
-        }
-        if (!missing.isEmpty()) {
-            LabVariableDialog.show(activity, "命令参数", missing, filled -> {
-                vars.putAll(filled);
-                run();
-            });
-            return;
-        }
+        // 这里**不做**「扫描命令原文里的 {xxx} 让用户补参数」：
+        // 命令里嵌的 Python/awk/JSON 片段（如 f"{h}p"、f"parse failed: {e}"、
+        // f"{base}?ref={BRANCH}"）都会被误判成待填参数，跟预期行为不一致——
+        // 只对「声明过的变量」给出输入入口，未声明的占位符原样透传。
+        // 声明过的变量在卡片上本来就有输入框（renderVariables），未声明的一律不动。
         if (command.download != null && LabEnv.dependencyNeeded(command.download)) {
             downloadDependency(() -> startRun());
         } else {
             startRun();
         }
-    }
-
-    private boolean containsVariable(String key) {
-        for (LabModels.Variable variable : command.getVariables()) {
-            if (key.equals(variable.key)) return true;
-        }
-        return false;
     }
 
     private void downloadDependency(Runnable next) {
@@ -411,7 +399,8 @@ public final class LabCommandSheet implements LabRunner.OutputListener {
         running = true;
         syncRunning();
         if (!command.isShowOutput()) {
-            Toast.makeText(activity, "已在后台运行: " + command.name, Toast.LENGTH_SHORT).show();
+            // 后台命令照样有自己的终端窗，这里只提示一句日志去哪看
+            Toast.makeText(activity, "已在终端窗口运行: " + command.name, Toast.LENGTH_SHORT).show();
         }
         if (dialog != null && dialog.isShowing()) dialog.dismiss();
         if (callback != null) callback.onChanged();
@@ -429,11 +418,12 @@ public final class LabCommandSheet implements LabRunner.OutputListener {
         sheetRunningTag.setVisibility(running ? View.VISIBLE : View.GONE);
         sheetBtnRun.setVisibility(running ? View.GONE : View.VISIBLE);
         sheetBtnStop.setVisibility(running ? View.VISIBLE : View.GONE);
-        sheetBtnOutput.setVisibility(running ? View.VISIBLE : View.GONE);
-        boolean installed = LabEnv.installed(activity, item);
+        // 「终端/日志」入口常驻：命令跑完也能随时点开回看历史日志
+        sheetBtnOutput.setVisibility(View.VISIBLE);
+        boolean ready = LabEnv.ready(activity, item);
         boolean supported = command.isSupported(LabEnv.appVersionCode(activity));
-        sheetBtnRun.setEnabled(installed && supported);
-        sheetBtnRun.setAlpha(installed && supported ? 1.0f : 0.5f);
+        sheetBtnRun.setEnabled(ready && supported);
+        sheetBtnRun.setAlpha(ready && supported ? 1.0f : 0.5f);
     }
 
     private void saveCached() {
@@ -443,13 +433,12 @@ public final class LabCommandSheet implements LabRunner.OutputListener {
 
     @Override
     public void onOutput(String text) {
-        LabOutputActivity.appendGlobal(text);
+        // 输出由各命令自己的终端窗接收（多窗口并存）；面板不再转发到单例窗口
     }
 
     @Override
     public void onExit(int code) {
         running = false;
-        LabOutputActivity.onExitGlobal(code);
         App.post(() -> {
             syncRunning();
             if (callback != null) callback.onChanged();

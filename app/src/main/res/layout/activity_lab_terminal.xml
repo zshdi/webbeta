@@ -34,14 +34,32 @@
             android:fontFamily="monospace"
             android:layout_marginStart="2dp"/>
         <ImageView
+            android:id="@+id/btnAutoScroll"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:padding="6dp"
+            android:layout_width="32dp"
+            android:layout_height="32dp"
+            android:src="@drawable/ic_terminal_autoscroll"
+            android:contentDescription="自动滚动已开启"
+            app:tint="#FF8A65"/>
+        <ImageView
+            android:id="@+id/btnAutoWrap"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:padding="6dp"
+            android:layout_width="32dp"
+            android:layout_height="32dp"
+            android:src="@drawable/ic_terminal_wrap"
+            android:contentDescription="自动换行已开启"
+            app:tint="#FF8A65"/>
+        <ImageView
             android:id="@+id/btnClear"
             android:background="?attr/selectableItemBackgroundBorderless"
             android:padding="5dp"
             android:layout_width="32dp"
             android:layout_height="32dp"
             android:src="@drawable/ic_action_delete"
-            android:contentDescription="清屏"
-            app:tint="?attr/colorOnSurfaceVariant"/>
+            android:contentDescription="清除终端日志"
+            app:tint="#FF8A65"/>
     </LinearLayout>
     <ScrollView
         android:id="@+id/termScroll"
@@ -50,19 +68,25 @@
         android:layout_height="0dp"
         android:fillViewport="true"
         android:layout_weight="1">
-        <TextView
-            android:textSize="12sp"
-            android:textColor="@color/webhtv_color_success"
-            android:id="@+id/termOutput"
-            android:paddingTop="6dp"
-            android:paddingBottom="6dp"
+        <com.fongmi.android.tv.lab.LabTerminalScrollView
+            android:id="@+id/termHScroll"
+            android:scrollbars="none"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:lineSpacingExtra="2dp"
-            android:textIsSelectable="true"
-            android:fontFamily="monospace"
-            android:paddingStart="8dp"
-            android:paddingEnd="8dp"/>
+            android:layout_height="wrap_content">
+            <TextView
+                android:textSize="12sp"
+                android:textColor="#aaffaa"
+                android:id="@+id/termOutput"
+                android:paddingTop="6dp"
+                android:paddingBottom="6dp"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:lineSpacingExtra="2dp"
+                android:textIsSelectable="true"
+                android:fontFamily="monospace"
+                android:paddingStart="8dp"
+                android:paddingEnd="8dp"/>
+        </com.fongmi.android.tv.lab.LabTerminalScrollView>
     </ScrollView>
     <HorizontalScrollView
         android:id="@+id/historyScroll"
@@ -119,8 +143,8 @@
             android:fontFamily="monospace"/>
         <EditText
             android:textSize="13sp"
-            android:textColor="?attr/colorOnSurface"
-            android:textColorHint="?attr/colorOutlineVariant"
+            android:textColor="#eeeeee"
+            android:textColorHint="#6b6b6b"
             android:id="@+id/termInput"
             android:background="@android:color/transparent"
             android:layout_width="0dp"

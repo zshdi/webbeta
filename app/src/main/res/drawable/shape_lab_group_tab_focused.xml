@@ -1,6 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
     实验室分组标签的遥控聚焦态。
+<?xml version="1.0" encoding="utf-8"?>
+<ripple xmlns:android="http://schemas.android.com/apk/res/android" android:color="@color/white_20">
+    <item>
+        <shape android:shape="rectangle">
+            <solid android:color="#332F6FED"/>
+            <corners android:radius="28dp"/>
+            <stroke android:width="2.5dp" android:color="#2F6FED"/>
+        </shape>
+    </item>
+</ripple>
 
     内边距与 shape_lab_group_tab_normal / _activated 完全一致：
     background 里的 padding 会变成 View 的 padding，改数值会让聚焦时标签尺寸跳动。
