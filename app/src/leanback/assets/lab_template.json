@@ -1,21 +1,237 @@
 {
-    "version": "1.0",
-    "root": "/storage/emulated/0/WebHTV",
-    "groups": [
-        {
-            "id": "terminal",
-            "name": "终端",
-            "order": 1
-        },
-        {
-            "id": "runtime",
-            "name": "ubuntu环境",
-            "order": 3
-        }
-    ],
-    "lists": [
-        {
-            "name": "php",
+	"version": "1.0",
+	"root": "/storage/emulated/0/WebHTV",
+	"groups":[{"id":"runtime","name":"运行环境","order":1},{"id":"network","name":"网络工具","order":2},{"id":"u26","name":"Ubuntu容器","order":3}],
+	"lists":[
+		{
+			"name": "node",
+			"group": "runtime",
+			"version": "26.10.0",
+			"icon": "https://developer.qcloudimg.com/http-save/12275559/ba201f9993b09e1b4cef522f7fc5b46c.png",
+			"auto_install": false,
+			"install_required": true,
+			"available": true,
+			"show": true,
+			"info": "arm64/arm32 双架构，含ICU/\\p{}正则支持。",
+			"binary_path": "bin/node",
+			"var_path": {
+				"mdataDir": "/storage/emulated/0/WebHTV/iptv/data",
+				"mport": "1905",
+				"PUPPETEER_SKIP_DOWNLOAD": "true",
+				"LD_LIBRARY_PATH": "lib",
+				"OPENSSL_CONF": "/dev/null",
+				"NODE_PATH": "lib/npm-cli/node_modules"
+			},
+			"commands":[
+				{
+					"id": "server",
+					"name": "🖥启动 iPTV",
+					"description": "运行 iPTV 直播源聚合服务，默认端口 1905。",
+					"command": "cd /storage/emulated/0/WebHTV/iptv && node app.js",
+					"auto_execute": false,
+					"background": true,
+					"show_output": false,
+					"clicks":[{"title":"🌐 打开管理页面","action":"webview","style":"dialog","value":"http://localhost:1905/admin"},{"title":"📋 复制播放地址","action":"copy","value":"http://127.0.0.1:1905/txt"}]
+				},
+				{
+					"id": "run-php",
+					"name": "安装IPTV",
+					"description": "完整iptv文件",
+					"command": "php {sdcard}/WebHTV/wwwroot/iptv.php",
+					"auto_execute": false,
+					"show_output": true
+				},
+				{
+					"id": "deps",
+					"name": "iPTV安装依赖",
+					"description": "重装 node_modules。",
+					"command": "php {sdcard}/WebHTV/wwwroot/iptvA.php",
+					"auto_execute": false,
+					"show_output": true
+				},
+				{
+					"id": "danmu_server",
+					"name": "📝启动弹幕服务",
+					"description": "运行 danmu_api，主服务9321，代理5321。",
+					"command": "cd /storage/emulated/0/WebHTV/danmu_api && node server.js",
+					"auto_execute": false,
+					"background": true,
+					"show_output": false,
+					"clicks":[{"title":"🌐 打开弹幕服务","action":"webview","style":"dialog","value":"http://127.0.0.1:9321/admin"},{"title":"📋 复制服务地址","action":"copy","value":"http://127.0.0.1:9321/87654321"}]
+				},
+				{
+				  "id": "danmu_deps",
+				  "name": "安装弹幕依赖",
+				  "description": "重装依赖 node_modules，安装结束自动清理npm缓存目录",
+				  "command": "sh -c 'cd /storage/emulated/0/WebHTV/danmu_api && mkdir -p .npm_cache/_logs .npm_cache/tmp && N=$(dirname \"$NODE_BIN\")/../lib/npm-cli/bin/npm-cli.js && PUPPETEER_SKIP_DOWNLOAD=true && export npm_config_registry=https://registry.npmmirror.com && export npm_config_cache=$(pwd)/.npm_cache && export npm_config_prefix=$(pwd)/.npm_cache && node \"$N\" install --omit=dev --bin-links=false --no-audit --no-fund && rm -rf .npm_cache'",
+				  "auto_execute": false,
+				  "show_output": true
+				},
+			{"id":"ocr_server","name":"⌛️启动 OCR 识别(pp模型)","description":"运行验证码 OCR 服务，默认端口 7788，arm64/armeabi-v7a 通用。","command":"cd /storage/emulated/0/WebHTV/ocr-node && node app.js","auto_execute":false,"background":true,"show_output":false,"clicks":[{"title":"📋 复制服务地址","action":"copy","value":"http://127.0.0.1:7788/captcha/ocr;post;⊕{\"type\":\"text\",\"action\":\"onnx\",\"bg\":\"⊕截取⊕\",\"range\":\"0123456789\"}#源码#json截取:data.code"},{"title":"🌐 健康检查","action":"webview","style":"dialog","value":"http://127.0.0.1:7788/health"}]},
+			{"id":"ocr_server_dddd","name":"⌛️启动 OCR 识别(dddd模型)","description":"ddddocr 模型，端口 7789（灰度 shape + tnc 布局），arm64/armeabi-v7a 通用。","command":"cd /storage/emulated/0/WebHTV/ocr-node && PORT=7789 OCR_MODEL_PATH=models/ocr_dddd.onnx OCR_CHARSET_PATH=models/ocr_dddd.json OCR_SHAPE='[1,64,320]' OCR_CTC_LAYOUT=tnc node --max-old-space-size=1024 --stack-size=2048 app.js","auto_execute":false,"background":true,"show_output":false,"clicks":[{"title":"📋 复制服务地址","action":"copy","value":"http://127.0.0.1:7789/captcha/ocr;post;⊕{\"type\":\"text\",\"action\":\"onnx\",\"bg\":\"⊕截取⊕\",\"range\":\"0123456789\"}#源码#json截取:data.code"},{"title":"🌐 健康检查","action":"webview","style":"dialog","value":"http://127.0.0.1:7789/health"}]},
+				{"auto_execute":false,"background":false,"command":"sh -c 'SCRIPT=\"$1\"; cd \"$(dirname \"$SCRIPT\")\" && node \"$SCRIPT\"' -- {js}","description":"运行 NodeJS 脚本，自动切到脚本所在目录，生成文件保存在脚本同级目录","id":"run_js","name":"选择 JS 脚本","show_output":true,"variables":[{"default":"","filter":"*.js","hint":"请选择要运行的 .js 脚本，产物自动存放在脚本所在文件夹","key":"js","name":"脚本路径","required":true,"type":"file"}]},
+				{"auto_execute":false,"background":false,"command":"mkdir -p ./tmp && cp {binPath} ./tmp/test && chmod +x ./tmp/test && cd ./tmp && ./test {args}","description":"复制二进制到独立临时目录运行，产出文件都保存在tmp文件夹内","id":"run_any_bin_in_dir","name":"运行二进制","show_output":true,"variables":[{"default":"","hint":"选择 {sdcard} 上的二进制文件","key":"binPath","name":"二进制文件","required":true,"type":"file"},{"default":"","hint":"运行参数，示例：-lan -port 1906，不需要可留空","key":"args","name":"运行参数","required":false,"type":"text"}]},
+				{"auto_execute":false,"background":false,"command":"pkill test; rm -rfv ./tmp ../../.npm ../../.cache","description":"终止test进程，删除整个临时目录，所有运行生成文件一并清除","id":"clean_tmp_dir","name":"删除二进制","show_output":true},
+				{"auto_execute":false,"background":false,"command":"rm -rfv ../* /storage/emulated/0/WebHTV/*","description":"删除实验室插件全部目录","id":"clean_lab_dir","name":"删除全部lab目录","show_output":true},
+				{
+					"id": "lab_manager",
+					"name": "📦 Lab 管理工具",
+					"description": "解压/管理/清理 lab 目录，支持 zip 和 7z 格式，自动识别包名",
+					"command": "sh -c '\n  PACKAGE_NAME=$(pm list packages | head -1 | cut -d: -f2)\n  if [ -z \"$PACKAGE_NAME\" ]; then echo \"❌ 无法识别包名\"; exit 1; fi\n  LAB_ROOT=\"/data/data/$PACKAGE_NAME/files/lab\"\n  BIN_DIR=\"/storage/emulated/0/WebHTV/EnvFiles\"\n  cd \"$LAB_ROOT\" 2>/dev/null || { echo \"❌ lab 目录不存在\"; exit 1; }\n  case \"{mode}\" in\n  install_all)\n    echo \"📱 包名: $PACKAGE_NAME\"\n    echo \"📂 lab 路径: $LAB_ROOT\"\n    echo \"\"\n    echo \"📦 开始批量解压...\"\n    echo \"📂 扫描目录: $BIN_DIR\"\n    echo \"\"\n    count=0\n    for archive in \"$BIN_DIR\"/*.zip \"$BIN_DIR\"/*.7z; do\n      [ -f \"$archive\" ] || continue\n      count=$((count + 1))\n      fullname=$(basename \"$archive\")\n      ext=\"${fullname##*.}\"\n      basename_no_ext=\"${fullname%.*}\"\n      target=$(echo \"$basename_no_ext\" | sed -E \"s/[-_].*//\")\n      case \"$target\" in\n        node) target=\"nodejs\";;\n        nodejs) target=\"nodejs\";;\n        mihomo) target=\"Mihomo\";;\n        tgbot) target=\"tgfilebot\";;\n        simple_torrent) target=\"simpletorrent\";;\n        lxserver|lxmusic) target=\"nodejs/lxserver\";;\n      esac\n      echo \"━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\"\n      echo \"📦 [$count] $fullname\"\n      echo \"   🎯 目标: $target\"\n      mkdir -p \"$target\"\n      if [ \"$ext\" = \"zip\" ]; then\n        unzip -o -q \"$archive\" -d \"$target\" 2>/dev/null\n      elif [ \"$ext\" = \"7z\" ]; then\n        7z x -y \"$archive\" -o\"$target\" 2>/dev/null\n      else\n        echo \"   ⚠️ 不支持的格式: $ext\"\n        continue\n      fi\n      [ $? -eq 0 ] && echo \"   ✅ 解压成功\" || echo \"   ⚠️ 解压失败\"\n      chmod -R 755 \"$target\" 2>/dev/null\n      [ -d \"$target/bin\" ] && echo \"   ✅ bin/ 目录存在\" || echo \"   ℹ️ bin/ 目录不存在\"\n    done\n    echo \"━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\"\n    echo \"✅ 全部解压完成！共处理 $count 个文件\"\n    echo \"\"\n    ls -la \"$LAB_ROOT\"\n    ;;\n  install_one)\n    echo \"📱 包名: $PACKAGE_NAME\"\n    echo \"📂 lab 路径: $LAB_ROOT\"\n    echo \"\"\n    ARCHIVE=\"{archive_path}\"\n    if [ -z \"$ARCHIVE\" ] || [ ! -f \"$ARCHIVE\" ]; then\n      echo \"❌ 请选择有效的压缩文件\"\n      exit 1\n    fi\n    fullname=$(basename \"$ARCHIVE\")\n    ext=\"${fullname##*.}\"\n    basename_no_ext=\"${fullname%.*}\"\n    if [ \"{target_mode}\" = \"custom\" ] && [ -n \"{custom_target}\" ]; then\n      TARGET=\"{custom_target}\"\n      echo \"📦 自定义目标: $TARGET\"\n    else\n      TARGET=$(echo \"$basename_no_ext\" | sed -E \"s/[-_].*//\")\n      case \"$TARGET\" in\n        node) TARGET=\"nodejs\";;\n        nodejs) TARGET=\"nodejs\";;\n        mihomo) TARGET=\"Mihomo\";;\n        tgbot) TARGET=\"tgfilebot\";;\n        simple_torrent) TARGET=\"simpletorrent\";;\n        lxserver|lxmusic) TARGET=\"nodejs/lxserver\";;\n      esac\n      echo \"📦 预设目标: $fullname -> $TARGET\"\n    fi\n    mkdir -p \"$TARGET\"\n    if [ \"$ext\" = \"zip\" ]; then\n      unzip -o -q \"$ARCHIVE\" -d \"$TARGET\" 2>/dev/null\n    elif [ \"$ext\" = \"7z\" ]; then\n      7z x -y \"$ARCHIVE\" -o\"$TARGET\" 2>/dev/null\n    else\n      echo \"❌ 不支持的格式: $ext\"\n      exit 1\n    fi\n    [ $? -eq 0 ] && echo \"✅ 解压成功\" || echo \"⚠️ 解压失败\"\n    chmod -R 755 \"$TARGET\" 2>/dev/null\n    echo \"✅ 解压完成: $TARGET\"\n    ls -la \"$TARGET\" | head -15\n    ;;\n  list)\n    echo \"📱 包名: $PACKAGE_NAME\"\n    echo \"📂 lab 路径: $LAB_ROOT\"\n    echo \"\"\n    echo \"📂 lab 目录:\"\n    ls -la \"$LAB_ROOT\"\n    ;;\n  size)\n    echo \"📱 包名: $PACKAGE_NAME\"\n    echo \"📂 lab 路径: $LAB_ROOT\"\n    echo \"\"\n    echo \"📊 目录大小:\"\n    du -sh \"$LAB_ROOT\"/* 2>/dev/null\n    echo \"\"\n    echo \"📊 总大小:\"\n    du -sh \"$LAB_ROOT\" 2>/dev/null\n    ;;\n  delete)\n    TARGET=\"{delete_target}\"\n    if [ -z \"$TARGET\" ]; then\n      echo \"❌ 请指定要删除的文件夹\"\n      exit 1\n    fi\n    if [ -d \"$TARGET\" ]; then\n      rm -rf \"$TARGET\"\n      echo \"✅ 已删除: $TARGET\"\n      ls -la \"$LAB_ROOT\"\n    else\n      echo \"❌ 不存在: $TARGET\"\n    fi\n    ;;\n  delete_all)\n    echo \"🗑️ 删除整个 lab 环境...\"\n    echo \"📱 包名: $PACKAGE_NAME\"\n    echo \"📂 路径: $LAB_ROOT\"\n    echo \"📊 大小: $(du -sh \"$LAB_ROOT\" 2>/dev/null | cut -f1)\"\n    cd / && rm -rf \"$LAB_ROOT\"\n    echo \"✅ 已删除整个 lab 环境\"\n    ;;\n  *)\n    echo \"支持操作: install_all, install_one, list, size, delete, delete_all\"\n    ;;\n  esac\n'",
+					"auto_execute": false,
+					"background": true,
+					"show_output": false,
+					"variables":[{"key":"mode","name":"📌 操作模式","type":"select","default":"list","required":true,"options":[{"label":"📦 一键全部解压","value":"install_all"},{"label":"📦 单个解压","value":"install_one"},{"label":"📂 查看目录","value":"list"},{"label":"📊 查看大小","value":"size"},{"label":"🗑️ 删除单个文件夹","value":"delete"},{"label":"🗑️ 删除整个 lab 环境","value":"delete_all"}]},{"key":"target_mode","name":"📌 目标名称模式（单个解压用）","type":"select","default":"auto","required":false,"options":[{"label":"🤖 预设（从文件名自动提取）","value":"auto"},{"label":"✏️ 自定义（手动输入）","value":"custom"}]},{"key":"archive_path","name":"📦 选择压缩包","type":"file","default":"/storage/emulated/0/WebHTV/EnvFiles/","hint":"选择要解压的 zip 或 7z 文件","required":false,"filter":"*.zip,*.7z"},{"key":"custom_target","name":"🎯 自定义目标文件夹","type":"text","default":"","hint":"如: nodejs、python、nodejs/lxserver","required":false},{"key":"delete_target","name":"🎯 删除目标文件夹","type":"text","default":"","hint":"输入要删除的文件夹名，如: nodejs、python","required":false}]
+				},
+				{"id":"version","name":"查看版本","description":"显示 Node 版本与架构","command":"node -e \"console.log(process.version, process.arch)\"","auto_execute":false,"show_output":true}
+			],
+			"downloads":[{"arch":"arm64-v8a","version":"26.10.0","url":"http://127.0.0.1:{serverPort}/file/WebHTV/EnvFiles/node_arm64.zip","size":"27.67 MB"},{"arch":"armeabi-v7a","version":"26.10.0","url":"http://127.0.0.1:{serverPort}/file/WebHTV/EnvFiles/node_armv7.zip","size":"26.60 MB"}],
+			"cmd_name": "node"
+		},
+		{
+			"name": "python",
+			"group": "runtime",
+			"version": "3.13",
+			"icon": "https://cdn-visitor-eo.7moor-fs2.com/im/1cf621c0-5c37-11e9-9460-658dbd81beae/2026-10-09-16:23:14/1791534194803/67a0583d-dbd6-4ba9-b068-03941a95b9ad.png",
+			"auto_install": false,
+			"install_required": true,
+			"available": true,
+			"show": true,
+			"info": "arm64-v8a / armeabi-v7a 双架构，含 OpenSSL 3.5.9 的 _ssl/HTTPS、sqlite3、ctypes、lzma）。首次使用先执行 初始化pip。",
+			"binary_path": "bin/python3",
+			"var_path": {
+				"PATH": "bin",
+				"LD_LIBRARY_PATH": "lib",
+				"PYTHONHOME": ".",
+				"PYTHONPATH": "lib/python3.13/site-packages",
+				"SSL_CERT_FILE": "lib/cacert.pem"
+			},
+			"commands":[
+				{"auto_execute":false,"background":false,"command":"python3 -m ensurepip && python3 -m pip install --upgrade pip","description":"初始化 pip 并升级到最新版","id":"ensurepip","name":"初始化pip","show_output":true},
+				{"auto_execute":false,"background":false,"command":"python3 -m pip install {package} -i https://mirrors.aliyun.com/pypi/simple --trusted-host mirrors.aliyun.com --no-cache-dir --timeout 120","description":"使用 pip 安装 Python 模块（阿里源）","id":"pip_install","name":"安装模块","show_output":true,"variables":[{"default":"flask flask-cors requests httpx","hint":"多个包用空格隔开，例：flask flask-cors requests","key":"package","name":"模块名称","required":true,"type":"text"}]},
+				{
+					"id": "server1",
+					"name": "启动 央视频js",
+					"description": "央视频备用",
+					"command": "cd {sdcard}/WebHTV/py && node ysp.js",
+					"auto_execute": false,
+					"show_output": false
+				},
+				{
+					"id": "server",
+					"name": "🖥启动 央视频",
+					"description": "ysp-live",
+					"command": "python3 /storage/emulated/0/WebHTV/py/ysp.py",
+					"auto_execute": false,
+					"background": false,
+					"show_output": true,
+					"clicks":[{"title":"📋 复制播放地址","action":"copy","value":"http://127.0.0.1:8767/all.m3u"}]
+				},
+				{"id":"douyin_server","name":"抖音视频解析","description":"启动抖音视频解析下载器 Web 服务 (端口 5001)","command":"python3 {script_path}","auto_execute":false,"background":true,"show_output":true,"variables":[{"key":"script_path","name":"📄 主程序路径","type":"file","default":"/storage/emulated/0/WebHTV/py/抖音工具.py","hint":"选择 抖音工具.py 文件","required":true,"filter":"*.py"}],"clicks":[{"title":"🌐 打开解析页面","action":"webview","style":"dialog","value":"http://127.0.0.1:5001"},{"title":"📋 复制服务地址","action":"copy","value":"http://127.0.0.1:5001"},{"title":"📱 生成二维码","action":"qrcode","value":"http://127.0.0.1:5001"},{"title":"🔍 健康检查","action":"webview","style":"dialog","value":"http://127.0.0.1:5001/api/health"}]},
+				{"auto_execute":false,"background":false,"command":"sh -c 'SCRIPT=\"$1\"; cd \"$(dirname \"$SCRIPT\")\" && python3 \"$SCRIPT\"' -- {py}","description":"运行 Python 脚本，自动切到脚本所在目录，生成文件保存在脚本同级目录","id":"run_script","name":"运行 py 脚本","show_output":true,"variables":[{"default":"","filter":"*.py","hint":"请选择要运行的 .py 脚本，产物自动存放在脚本所在文件夹","key":"py","name":"脚本路径","required":true,"type":"file"}]},
+				{"auto_execute":false,"background":false,"command":"python3 -m pip list","description":"列出已安装的第三方模块","id":"pip_list","name":"查看模块","show_output":true},
+				{"auto_execute":false,"background":false,"command":"python3 -m pip uninstall {package} -y","description":"使用 pip 卸载的 Python 模块","id":"pip_uninstall","name":"卸载模块","show_output":true,"variables":[{"default":"","hint":"请输入要卸载的模块名称","key":"package","name":"名称","required":true,"type":"text"}]},
+				{"auto_execute":false,"background":false,"command":"python3 -m pip install --upgrade {package}","description":"升级的 Python 模块到最新版本","id":"pip_upgrade","name":"升级模块","show_output":true,"variables":[{"default":"pip","hint":"请输入要升级的模块名称，默认升级 pip 自身","key":"package","name":"名称","required":true,"type":"text"}]},
+				{"auto_execute":false,"background":true,"command":"python3 -m http.server {port} --directory {root_dir}","description":"启动一个临时的 HTTP 文件服务器","id":"http_server","name":"HTTP 文件服务器","show_output":true,"variables":[{"default":"8080","hint":"HTTP 服务器监听端口","key":"port","max":65535,"min":1024,"name":"端口号","required":true,"type":"number"},{"default":"/storage/emulated/0/","hint":"要共享的根目录","key":"root_dir","name":"根目录","required":true,"type":"directory"}]},
+				{"auto_execute":false,"background":false,"command":"python3 --version","description":"显示 Python 版本信息","id":"version","name":"查看版本","show_output":true}
+			],
+			"downloads":[{"arch":"arm64-v8a","url":"http://127.0.0.1:{serverPort}/file/WebHTV/EnvFiles/python_arm64.zip","size":"13.4 MB","version":"3.13"},{"arch":"armeabi-v7a","url":"http://127.0.0.1:{serverPort}/file/WebHTV/EnvFiles/python_armv7.zip","size":"12.3 MB","version":"3.13"}]
+		},
+    {
+			"name": "ocr",
+			"group": "runtime",
+			"version": "1.1.2",
+			"icon": "https://image.18touch.com/bdgame/202212/28/28150820ged9.png",
+			"auto_install": false,
+			"install_required": true,
+			"available": true,
+			"show": true,
+			"info": "验证码识别服务 默认端口pp :7788 / dddd :7789 / 自定义端口 全依赖路径内联",
+			"var_path": {},
+			"commands":[
+				{
+					"id": "server_pp",
+					"name": "⌛️启动pp识别服务",
+					"description": "pp 模型，监听 0.0.0.0:7788",
+					"command": "sh -c 'M=\"$PWD/models\"; B=\"$PWD/bin/ocr\"; PORT=7788 DETECT_MODEL_PATH=\"$M/detect.onnx\" OCR_MODEL_PATH=\"$M/ocr_pp.onnx\" OCR_CHARSET_PATH=\"$M/ocr_pp.json\" ROTATE_MODEL_PATH=\"$M/rotate.onnx\" \"$B\" server'",
+					"auto_execute": false,
+					"background": true,
+					"show_output": true,
+					"clicks":[{"title":"📋 复制服务地址","action":"copy","value":"http://127.0.0.1:7788/captcha/ocr;post;⊕{\"type\":\"text\",\"action\":\"onnx\",\"bg\":\"⊕截取⊕\",\"range\":\"0123456789\"}#源码#json截取:data.code"},{"title":"🌐 健康检查","action":"webview","style":"dialog","value":"http://127.0.0.1:7788/health"}]
+				},
+				{
+					"id": "server_dddd",
+					"name": "⌛️启动dddd识别服务",
+					"description": "dddd 模型 + CTC布局/shape，监听 0.0.0.0:7789",
+					"command": "sh -c 'M=\"$PWD/models\"; B=\"$PWD/bin/ocr\"; PORT=7789 DETECT_MODEL_PATH=\"$M/detect.onnx\" OCR_MODEL_PATH=\"$M/ocr_dddd.onnx\" OCR_CHARSET_PATH=\"$M/ocr_dddd.json\" ROTATE_MODEL_PATH=\"$M/rotate.onnx\" OCR_CTC_LAYOUT=tnc OCR_SHAPE=\"[1,64,0]\" OPENAPI_ENABLE=true \"$B\" server'",
+					"auto_execute": false,
+					"background": true,
+					"show_output": true,
+					"clicks":[{"title":"📋 复制地址(数字)","action":"copy","value":"http://127.0.0.1:7789/captcha/ocr;post;⊕{\"type\":\"text\",\"action\":\"onnx\",\"bg\":\"⊕截取⊕\",\"range\":\"0123456789\"}#源码#json截取:data.code"},{"title":"📋 复制地址(数字+小写)","action":"copy","value":"http://127.0.0.1:7789/captcha/ocr;post;⊕{\"type\":\"text\",\"action\":\"onnx\",\"bg\":\"⊕截取⊕\",\"range\":\"0123456789abcdefghijklmnopqrstuvwxyz\"}#源码#json截取:data.code"},{"title":"🌐 打开文档","action":"webview","style":"dialog","value":"http://127.0.0.1:7789/docs"}]
+				},
+				{
+					"id": "server_port",
+					"name": "⏳启动服务(自定义端口+引擎)",
+					"description": "选引擎+端口，路径内部反推，引擎分派在shell内完成",
+					"command": "sh -c 'M=\"$PWD/models\"; B=\"$PWD/bin/ocr\"; C=ocr_pp; set -- env; case \"{engine}\" in dddd) C=ocr_dddd; set -- \"$@\" OCR_CTC_LAYOUT=tnc OCR_SHAPE=[1,64,0];; esac; \"$@\" PORT={port} DETECT_MODEL_PATH=\"$M/detect.onnx\" OCR_MODEL_PATH=\"$M/$C.onnx\" OCR_CHARSET_PATH=\"$M/$C.json\" ROTATE_MODEL_PATH=\"$M/rotate.onnx\" \"$B\" server'",
+					"auto_execute": false,
+					"background": true,
+					"show_output": false,
+					"variables":[{"key":"port","name":"端口号","type":"number","default":"18899","hint":"监听端口","required":true,"min":1024,"max":65535},{"key":"engine","name":"模型引擎","type":"select","default":"pp","required":true,"options":[{"label":"pp 模型","value":"pp"},{"label":"dddd 模型","value":"dddd"}]}],
+					"clicks":[{"title":"📋 复制服务地址(数字)","action":"copy","value":"http://127.0.0.1:{port}/captcha/ocr;post;⊕{\"type\":\"text\",\"action\":\"onnx\",\"bg\":\"⊕截取⊕\",\"range\":\"0123456789\"}#源码#json截取:data.code"},{"title":"📋 复制服务地址(数字+小写)","action":"copy","value":"http://127.0.0.1:{port}/captcha/ocr;post;⊕{\"type\":\"text\",\"action\":\"onnx\",\"bg\":\"⊕截取⊕\",\"range\":\"0123456789abcdefghijklmnopqrstuvwxyz\"}#源码#json截取:data.code"},{"title":"🌐 健康检查","action":"webview","style":"dialog","value":"http://127.0.0.1:{port}/health"}]
+				}
+			],
+			"downloads":[{"arch":"arm64-v8a","version":"1.1.2","size":"210.59 MB","url":"http://127.0.0.1:{serverPort}/file/WebHTV/EnvFiles/ocr.zip"}],
+			"cmd_name": "ocr"
+		},
+		{
+			"name": "php",
+			"group": "runtime",
+			"version": "7.3",
+			"icon": "https://bkimg.cdn.bcebos.com/pic/1f178a82b9014a90f603a87fb9252e12b31bb15140ec",
+			"auto_install": true,
+			"install_required": true,
+			"available": true,
+			"show": true,
+			"info": "arm64-v8a / armeabi-v7a 双架构适合低版本安卓和性能较差的设备，此运行时强制静默无感安装。",
+			"binary_path": "bin/php",
+			"var_path": {
+				"LD_LIBRARY_PATH": "bin"
+			},
+			"commands":[
+				{
+					"id": "server",
+					"name": "轻量服务器",
+					"description": "php内置服务器，可以跑任何php脚本。",
+					"command": "php -S 0.0.0.0:{port} -t {root_dir} -d error_log={sdcard}/WebHTV/logs/php_error.log",
+					"auto_execute": true,
+					"show_output": false,
+					"variables":[{"key":"port","name":"端口号","type":"number","default":"8901","hint":"服务器监听端口","required":true,"min":1024,"max":65535},{"key":"root_dir","name":"根目录","type":"directory","default":"{sdcard}/WebHTV/wwwroot","hint":"Web 服务器根目录","required":true}]
+				},
+				{"auto_execute":false,"background":false,"command":"php {php}","description":"运行 php 脚本","id":"run_php","name":"选择 php 脚本","show_output":true,"variables":[{"default":"","hint":"请选择要运行的 .php 脚本","key":"php","name":"脚本路径","required":true,"type":"file"}]},
+				{"id":"phpr","name":"查看版本","description":"查看已加载的 PHP 版本","command":"php -r \"echo 'PHP版本: ' . PHP_VERSION . PHP_EOL; echo 'PHP编译平台: ' . PHP_OS . PHP_EOL; echo 'CPU: ' . (PHP_INT_SIZE===8?'64位':'32位') . PHP_EOL;\"","auto_execute":false,"show_output":true},
+				{"id":"modules","name":"查看模块","description":"查看已加载的 PHP 模块","command":"php -m","auto_execute":false,"show_output":true}
+			],
+			"downloads":[{"arch":"arm64-v8a","version":"7.3.22","url":"http://127.0.0.1:{serverPort}/file/WebHTV/EnvFiles/php_v8.zip","size":"8.51 MB"},{"arch":"armeabi-v7a","version":"7.3.3","url":"http://127.0.0.1:{serverPort}/file/WebHTV/EnvFiles/php_v7.zip","size":"6.31 MB"}]
+		},
+		{
+			"name": "mihomo",
+			"group": "network",
+			"version": "1.19.10",
+			"icon": "https://cdn-visitor-eo.7moor-fs2.com/im/1cf621c0-5c37-11e9-9460-658dbd81beae/2026-10-09-16:23:25/1791534205995/29cc5af7-f9ed-437a-a66e-e02a6d4bd8ed.png",
+			"auto_install": true,
+			"install_required": true,
+			"mkdir": "{sdcard}/WebHTV/mihomo",
+			"available": true,
+			"show": true,
+			"info": "arm64-v8a / armeabi-v7a 双架构一个多协议的代理工具，支持多种代理协议。",
+			"binary_path": "bin/mihomo",
+			"commands":[{"id":"run_config","name":"🪜启动代理","description":"使用指定配置文件启动代理","command":"mihomo -f {config_path} -ext-ctl {ui_host} -secret {secret}","auto_execute":true,"show_output":false,"min_version":110,"download":{"title":"订阅地址","url":"","save_to":"{sdcard}/WebHTV/mihomo/config.yaml","check_file":"config.yaml","size":""},"variables":[{"key":"config_path","name":"配置文件","type":"file","default":"{sdcard}/WebHTV/mihomo/config.yaml","hint":"选择 Mihomo 配置文件","required":true,"filter":"*.yaml,*.yml"},{"key":"ui_host","name":"外部服务","type":"text","default":"0.0.0.0:9090","hint":"webUI的ip和端口","required":true},{"key":"secret","name":"服务密码","type":"text","default":"123456","hint":"webUI的登录密码","required":true}],"clicks":[{"title":"🌏YACD面板","action":"webview","style":"dialog","value":"https://yacd.metacubex.one/?hostname=127.0.0.1&port=9090&secret=123456"}]},{"id":"version","name":"查看版本","description":"显示 Mihomo 版本信息","command":"mihomo -v","auto_execute":false,"show_output":true},{"id":"help","name":"查看帮助","description":"显示 Mihomo 帮助信息","command":"mihomo -h","auto_execute":false,"show_output":true}],
+			"downloads":[{"arch":"arm64-v8a","version":"1.19.10","size":"11.12 MB","url":"http://127.0.0.1:{serverPort}/file/WebHTV/EnvFiles/mihomo_arm64.zip"},{"arch":"armeabi-v7a","version":"1.19.10","size":"11.26 MB","url":"http://127.0.0.1:{serverPort}/file/WebHTV/EnvFiles/mihomo_armv7.zip"}],
+			"cmd_name": "mihomo"
+		},
+{
+            "name": "php(ubuntu)",
             "runtime": "ubuntu",
             "group": "runtime",
             "icon": "https://img.icons8.com/?size=240&id=121463&format=png&color=000000",
@@ -32,51 +248,10 @@
                 "uninstall_command": "export DEBIAN_FRONTEND=noninteractive; __p=$(dpkg -l 2>/dev/null | awk '$1 ~ /^i/ || $1==\"rc\" {print $2}' | grep -E '^php' | tr '\\n' ' '); echo \"[lab] 待卸载 php 包: ${__p:-（无）}\"; [ -n \"$__p\" ] && apt-get purge -y $__p; apt-get autoremove -y; rm -f '/storage/emulated/0/WebHTV/wwwroot/index.php'; rm -f '{package_dir}/.installed'; if command -v php >/dev/null 2>&1; then echo '[lab] php 仍在 rootfs，卸载未完成'; false; else echo '[lab] php 已从 rootfs 移除'; true; fi",
                 "reset_command": "export DEBIAN_FRONTEND=noninteractive; __p=$(dpkg -l 2>/dev/null | awk '$1 ~ /^i/ || $1==\"rc\" {print $2}' | grep -E '^php' | tr '\\n' ' '); [ -n \"$__p\" ] && apt-get purge -y $__p; apt-get autoremove -y >/dev/null 2>&1; rm -f '{package_dir}/.installed'; true"
             },
-            "commands": [
-                {
-                    "id": "php_server",
-                    "name": "启动 PHP Web服务",
-                    "auto_execute": true,
-                    "background": true,
-                    "show_output": true,
-                    "check_command": "pgrep -f '[p]hp -S 0.0.0.0:{port}'",
-                    "command": "php -S 0.0.0.0:{port} -t {www_dir} -d memory_limit={memory_limit}M",
-                    "stop_command": "pkill -f '[p]hp -S 0.0.0.0:{port}' 2>/dev/null; fuser -k {port}/tcp 2>/dev/null; exit 0",
-                    "variables": [
-                        {
-                            "key": "port",
-                            "name": "端口号",
-                            "type": "number",
-                            "default": 8901,
-                            "hint": "服务器监听端口",
-                            "required": true,
-                            "min": 1024,
-                            "max": 65535
-                        },
-                        {
-                            "key": "www_dir",
-                            "name": "Web根目录",
-                            "type": "directory",
-                            "default": "/storage/emulated/0/WebHTV/wwwroot",
-                            "hint": "php文件目录",
-                            "required": true
-                        },
-                        {
-                            "key": "memory_limit",
-                            "name": "内存占用大小",
-                            "type": "number",
-                            "default": 1024,
-                            "hint": "内存限制(MB)",
-                            "required": true,
-                            "min": 8,
-                            "max": 2048
-                        }
-                    ]
-                }
-            ]
+            "commands": [{"id":"php_server","name":"启动 PHP Web服务","auto_execute":true,"background":true,"show_output":true,"check_command":"pgrep -f '[p]hp -S 0.0.0.0:{port}'","command":"php -S 0.0.0.0:{port} -t {www_dir} -d memory_limit={memory_limit}M","stop_command":"pkill -f '[p]hp -S 0.0.0.0:{port}' 2>/dev/null; fuser -k {port}/tcp 2>/dev/null; exit 0","variables":[{"key":"port","name":"端口号","type":"number","default":8901,"hint":"服务器监听端口","required":true,"min":1024,"max":65535},{"key":"www_dir","name":"Web根目录","type":"directory","default":"/storage/emulated/0/WebHTV/wwwroot","hint":"php文件目录","required":true},{"key":"memory_limit","name":"内存占用大小","type":"number","default":1024,"hint":"内存限制(MB)","required":true,"min":8,"max":2048}]},{"id":"stop_php","name":"⭕️ 停止所有PHP服务","command":"pkill -f 'php -S'","auto_execute":false,"show_output":true},{"id":"php_version","name":"查看 PHP 版本","auto_execute":false,"command":"php -v","show_output":true}]
         },
         {
-            "name": "python3",
+            "name": "python3(ubuntu)",
             "group": "runtime",
             "runtime": "ubuntu",
             "icon": "https://img.icons8.com/?size=240&id=13441&format=png&color=000000",
@@ -93,225 +268,27 @@
                 "uninstall_command": "export DEBIAN_FRONTEND=noninteractive; __p=$(dpkg -l 2>/dev/null | awk '$1 ~ /^i/ || $1==\"rc\" {print $2}' | grep -E '^python3' | tr '\\n' ' '); echo \"[lab] 待卸载 python3 包: ${__p:-（无）}\"; [ -n \"$__p\" ] && apt-get purge -y $__p; apt-get autoremove -y; rm -rf /usr/local/lib/python3* /usr/local/bin/pip /usr/local/bin/pip3* /root/.cache/pip; rm -f '/storage/emulated/0/WebHTV/wwwroot/index.html'; rm -f '{package_dir}/.installed'; if command -v python3 >/dev/null 2>&1; then echo '[lab] python3 仍在 rootfs，卸载未完成'; false; else echo '[lab] python3 已从 rootfs 移除'; true; fi",
                 "reset_command": "export DEBIAN_FRONTEND=noninteractive; __p=$(dpkg -l 2>/dev/null | awk '$1 ~ /^i/ || $1==\"rc\" {print $2}' | grep -E '^python3' | tr '\\n' ' '); [ -n \"$__p\" ] && apt-get purge -y $__p; apt-get autoremove -y >/dev/null 2>&1; rm -f '{package_dir}/.installed'; true"
             },
-            "commands": [
-                {
-                    "id": "ysp_live_watcher",
-                    "name": "🔄 ysp-live 检测更新",
-                    "description": "常驻后台，定时检测上游 ysp-live.py 是否有新版；有则自动下载到本地目录（仅走我们自己的 Cloudflare 代理，永久忽略实验室环境代理，不做直连兜底）。代理前缀、下载目录、轮询间隔均可配置。",
-                    "command": "python3 '{watcher_path}' --save-dir '{save_dir}' --proxy '{proxy}' --interval {interval}",
-                    "check_command": "pgrep -f '[y]sp_live_watcher.py'",
-                    "stop_command": "pkill -f '[y]sp_live_watcher.py' 2>/dev/null; exit 0",
-                    "auto_execute": true,
-                    "background": true,
-                    "show_output": true,
-                    "variables": [
-                        {
-                            "key": "watcher_path",
-                            "name": "监控脚本路径",
-                            "type": "file",
-                            "filter": "*.py",
-                            "default": "/storage/emulated/0/WebHTV/py/ysp_live/ysp_live_watcher.py",
-                            "hint": "选择共享存储中的 ysp_live_watcher.py",
-                            "required": true
-                        },
-                        {
-                            "key": "save_dir",
-                            "name": "下载目录",
-                            "type": "directory",
-                            "default": "/storage/emulated/0/WebHTV/py/ysp_live",
-                            "hint": "ysp-live.py 下载保存目录（建议与监控脚本同目录）",
-                            "required": true
-                        },
-                        {
-                            "key": "proxy",
-                            "name": "代理前缀",
-                            "type": "text",
-                            "default": "https://proxy.yydf2.de5.net/?url=",
-                            "hint": "代理地址前缀（唯一通道）；清空将无可用通道，脚本只走此 Cloudflare 代理",
-                            "required": false
-                        },
-                        {
-                            "key": "interval",
-                            "name": "轮询间隔(秒)",
-                            "type": "number",
-                            "default": 1800,
-                            "hint": "多久检测一次，默认 1800 秒 = 30 分钟",
-                            "required": true,
-                            "min": 60,
-                            "max": 86400
-                        }
-                    ]
-                },
-                {
-                    "id": "ysp_live_server",
-                    "name": "📺 ysp-live 央视频直播",
-                    "description": "本地运行 ysp-live.py，提供央视频全频道直播代理服务（主协议 JCE 时移转直播，备用 bkliveinfo）。播放器直连央视 CDN，本机只下发清单，不跑视频流量。",
-                    "command": "python3 '{script_path}' {port}",
-                    "check_command": "pgrep -f '[y]sp-live.py'",
-                    "stop_command": "pkill -f '[y]sp-live.py' 2>/dev/null; fuser -k {port}/tcp 2>/dev/null; exit 0",
-                    "auto_execute": true,
-                    "background": true,
-                    "show_output": true,
-                    "variables": [
-                        {
-                            "key": "script_path",
-                            "name": "脚本路径",
-                            "type": "file",
-                            "filter": "*.py",
-                            "default": "/storage/emulated/0/WebHTV/py/ysp_live/ysp-live.py",
-                            "hint": "选择共享存储中的 ysp-live.py",
-                            "required": true
-                        },
-                        {
-                            "key": "port",
-                            "name": "端口号",
-                            "type": "number",
-                            "default": 8766,
-                            "hint": "服务器监听端口",
-                            "required": true,
-                            "min": 1024,
-                            "max": 65535
-                        }
-                    ],
-                    "clicks": [
-                        {
-                            "title": "打开服务",
-                            "action": "open",
-                            "value": "http://127.0.0.1:8766/"
-                        },
-                        {
-                            "title": "聚合订阅",
-                            "action": "open",
-                            "value": "http://127.0.0.1:8766/all.m3u"
-                        }
-                    ]
-                }
-            ]
+            "commands": [{"id":"python_server","name":"启动 Python3 Web服务","auto_execute":false,"background":true,"check_command":"pgrep -f '[p]ython3 -m http.server {server}'","command":"ulimit -v $(({memory_limit} * 1024)) && exec python3 -m http.server {server} --bind 0.0.0.0 --directory '{www_dir}'","show_output":true,"stop_command":"pkill -f '[p]ython3 -m http.server {server}' 2>/dev/null; fuser -k {server}/tcp 2>/dev/null; exit 0","variables":[{"key":"server","name":"端口号","type":"number","default":8902,"hint":"服务器监听端口","required":true,"min":1024,"max":65535},{"key":"www_dir","name":"Web根目录","type":"directory","default":"/storage/emulated/0/WebHTV/wwwroot","hint":"php文件目录","required":true},{"key":"memory_limit","name":"内存占用大小","type":"number","default":1024,"hint":"内存限制(MB)","required":true,"min":8,"max":2048}]},{"id":"python_version","name":"查看 Python3 版本","auto_execute":false,"command":"python3 --version","show_output":true}]
         },
         {
-            "name": "nodejs",
+            "name": "nodejs(ubuntu)",
             "runtime": "ubuntu",
             "group": "runtime",
             "icon": "https://img.icons8.com/?size=240&id=hsPbhkOH4FMe&format=png&color=000000",
-            "info": "在 Ubuntu Rootfs 中独立安装并运行 Node.js。 ｜ arm64/amd64 → NodeSource 官方源 (Node 24)；32 位 ARM（armv7/armhf）→ 官方 armv7l 二进制 (Node 22 LTS)，已内置 libatomic1 依赖 + npm 兜底 + 安装后自检",
+            "info": "在 Ubuntu Rootfs 中独立安装并运行 Node.js（版本 24.x LTS）。",
             "show": true,
             "version": "24.19.0",
             "auto_install": false,
             "available": true,
             "downloads": [],
             "install": {
-                "check_command": "test -f '{package_dir}/.installed' && command -v node >/dev/null 2>&1 && node -e 'process.exit(0)'",
-                "command": "export DEBIAN_FRONTEND=noninteractive; ARCH=$(dpkg --print-architecture); echo \"[lab] 架构: $ARCH\"; mkdir -p /tmp && chmod 1777 /tmp; apt-get update; apt-get install -y curl ca-certificates xz-utils gnupg libatomic1 libstdc++6; if [ \"$ARCH\" = \"arm64\" ] || [ \"$ARCH\" = \"amd64\" ]; then echo \"[lab] $ARCH: 走 NodeSource 官方源 (Node 24)\"; curl -fsSL https://deb.nodesource.com/setup_24.x | bash - && apt-get install -y nodejs; else echo \"[lab] $ARCH: NodeSource 不提供 32 位 ARM 包，改用官方 armv7l 二进制 (Node 22 LTS)\"; F=$(curl -fsSL https://mirrors.huaweicloud.com/nodejs/latest-v22.x/ | grep -oE 'node-v[0-9.]+-linux-armv7l\\.tar\\.xz' | sort -V | tail -1); case \"$F\" in ''|*[!A-Za-z0-9._-]*) F=node-v22.22.3-linux-armv7l.tar.xz;; esac; echo \"[lab] 下载 $F\"; (curl -fL --retry 3 -o /tmp/node.tar.xz \"https://mirrors.huaweicloud.com/nodejs/latest-v22.x/$F\" || curl -fL --retry 3 -o /tmp/node.tar.xz \"https://registry.npmmirror.com/-/binary/node/latest-v22.x/$F\") && tar -xJf /tmp/node.tar.xz -C /usr/local --strip-components=1 && rm -f /tmp/node.tar.xz; command -v ldconfig >/dev/null 2>&1 && ldconfig >/dev/null 2>&1; fi; if ! command -v npm >/dev/null 2>&1 && command -v node >/dev/null 2>&1; then ln -sf /usr/local/lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm 2>/dev/null; ln -sf /usr/local/lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx 2>/dev/null; fi; if command -v npm >/dev/null 2>&1; then npm config set registry https://registry.npmmirror.com >/dev/null 2>&1; npm install -g npm@latest >/dev/null 2>&1 || echo \"[lab] ⚠️ npm 升级失败（不影响使用）\"; npm config set registry https://registry.npmmirror.com >/dev/null 2>&1; fi; echo \"===== nodejs 环境自检 =====\"; command -v node >/dev/null 2>&1 || { echo \"[lab] ❌ node 未安装到 PATH\"; exit 1; }; echo \"[lab] node 路径: $(command -v node)\"; node --version || { echo \"[lab] ❌ node 无法运行（armv7l 常见原因：缺 libatomic1，执行 apt-get install -y libatomic1）\"; exit 1; }; if command -v npm >/dev/null 2>&1; then echo \"[lab] npm 路径: $(command -v npm)\"; npm --version; else echo \"[lab] ⚠️ npm 不可用\"; fi; node -e 'console.log(\"[lab] node 自检 OK\")'; touch '{package_dir}/.installed'; echo \"[lab] ✅ nodejs 环境就绪\"",
+                "check_command": "test -f '{package_dir}/.installed' && command -v node >/dev/null 2>&1",
+                "command": "export DEBIAN_FRONTEND=noninteractive; apt-get update && apt-get install -y curl && curl -fsSL https://deb.nodesource.com/setup_24.x | bash - && apt-get install -y nodejs && npm install -g npm@latest && touch '{package_dir}/.installed'",
                 "mode": "terminal",
                 "uninstall_command": "export DEBIAN_FRONTEND=noninteractive; __p=$(dpkg -l 2>/dev/null | awk '$1 ~ /^i/ || $1==\"rc\" {print $2}' | grep -E '^node' | tr '\\n' ' '); echo \"[lab] 待卸载 node 包: ${__p:-（无）}\"; [ -n \"$__p\" ] && apt-get purge -y $__p; apt-get autoremove -y; rm -f /etc/apt/sources.list.d/nodesource.list /etc/apt/sources.list.d/nodesource.sources /etc/apt/keyrings/nodesource.gpg /usr/share/keyrings/nodesource.gpg; rm -rf /usr/lib/node_modules /usr/local/lib/node_modules /root/.npm /root/.node-gyp; rm -f '{package_dir}/.installed'; if command -v node >/dev/null 2>&1; then echo '[lab] node 仍在 rootfs，卸载未完成'; false; else echo '[lab] node 已从 rootfs 移除'; true; fi",
                 "reset_command": "export DEBIAN_FRONTEND=noninteractive; __p=$(dpkg -l 2>/dev/null | awk '$1 ~ /^i/ || $1==\"rc\" {print $2}' | grep -E '^node' | tr '\\n' ' '); [ -n \"$__p\" ] && apt-get purge -y $__p; apt-get autoremove -y >/dev/null 2>&1; rm -f '{package_dir}/.installed'; true"
             },
-            "commands": [
-                {
-                    "id": "danmu_api_local",
-                    "name": "🅿️ 弹幕 |本地单文件版",
-                    "description": "本地弹幕服务单文件版，不需要考虑安装依赖！",
-                    "command": "cd /storage/emulated/0/WebHTV/danmu/danmu_api && node danmu_api.js",
-                    "check_command": "pgrep -f '[d]anmu_api.js'",
-                    "stop_command": "pkill -f '[d]anmu_api.js' 2>/dev/null; exit 0",
-                    "auto_execute": true,
-                    "background": true,
-                    "show_output": false,
-                    "clicks": [
-                        {
-                            "title": "打开服务",
-                            "action": "open",
-                            "value": "http://127.0.0.1:9321/938944"
-                        },
-                        {
-                            "title": "管理后台",
-                            "action": "open",
-                            "value": "http://127.0.0.1:9321/yyff"
-                        },
-                        {
-                            "title": "复制API",
-                            "action": "copy",
-                            "value": "http://127.0.0.1:9321/938944/danmaku"
-                        }
-                    ]
-                },
-                {
-                    "id": "node_script1",
-                    "name": "运行道长DS",
-                    "auto_execute": true,
-                    "command": "node '{script_path}'",
-                    "background": true,
-                    "check_command": "pgrep -f '[d]rpy-node/index.js'",
-                    "stop_command": "pkill -f '[d]rpy-node/index.js' 2>/dev/null; fuser -k 5757/tcp 2>/dev/null; exit 0",
-                    "description": "需要先在 Ubuntu 设置中开启共享存储映射。",
-                    "show_output": true,
-                    "variables": [
-                        {
-                            "default": "/storage/emulated/0/WebHTV/drpy-node/index.js",
-                            "filter": "*.js",
-                            "hint": "选择共享存储中的 JavaScript 文件",
-                            "key": "script_path",
-                            "name": "脚本路径",
-                            "required": true,
-                            "type": "file"
-                        }
-                    ],
-                    "clicks": [
-                        {
-                            "title": "本机访问服务",
-                            "action": "open",
-                            "value": "http://127.0.0.1:5757"
-                        },
-                        {
-                            "title": "复制API代理",
-                            "action": "copy",
-                            "value": "http://127.0.0.1:5757"
-                        },
-                        {
-                            "title": "本地订阅地址",
-                            "action": "open",
-                            "value": "http://127.0.0.1:5757/config?healthy=1&pwd="
-                        },
-                        {
-                            "title": "Admin管理面板",
-                            "action": "open",
-                            "value": "http://127.0.0.1:5757/apps/admin/"
-                        },
-                        {
-                            "title": "本地包下载中心",
-                            "action": "open",
-                            "value": "http://127.0.0.1:5757/admin/download"
-                        },
-                        {
-                            "title": "内置订阅地址",
-                            "action": "open",
-                            "value": "http://127.0.0.1:5757/docs/sub.md"
-                        }
-                    ]
-                },
-                {
-                    "id": "lx-music-sync-server",
-                    "name": "🎵落雪音乐 启动服务",
-                    "command": "cd /storage/emulated/0/WebHTV/lx-music-sync-server && env HOME=/storage/emulated/0/WebHTV/lx-music-sync-server node '{script_path}'",
-                    "check_command": "pgrep -f '[l]x-music-sync-server/index.js'",
-                    "stop_command": "pkill -f '[l]x-music-sync-server/index.js' 2>/dev/null; fuser -k 9527/tcp 2>/dev/null; exit 0",
-                    "description": "启动服务，洛雪 LX Sync Server 本机版（网页播放器）。\n依赖：先安装 nodejs 运行时。\n安装后点「启动洛雪」，等约 3～5 秒再「打开播放器」。\n本机：http://127.0.0.1:9527/music\n局域网：同一 WiFi 下用「查看局域网地址」得到 http://局域网IP:9527/music\n网页管理登录：只需密码 123456（管理页没有用户名框）\n同步用户名 admin / 密码 123456（给洛雪客户端同步用，不是网页登录账号）\n若打不开：点「查看启动日志」。\n注意：不自带音源，需在网页后台自行导入自定义源。",
-                    "auto_execute": true,
-                    "background": true,
-                    "show_output": false,
-                    "variables": [
-                        {
-                            "default": "/storage/emulated/0/WebHTV/lx-music-sync-server/index.js",
-                            "filter": "*.js",
-                            "hint": "选择共享存储中的 JavaScript 文件",
-                            "key": "script_path",
-                            "name": "脚本路径",
-                            "required": true,
-                            "type": "file"
-                        }
-                    ]
-                }
-            ]
+            "commands": [{"id":"node_server","name":"启动 Node.js Web服务","auto_execute":false,"background":true,"show_output":true,"check_command":"pgrep -f '[n]ode_server.js'","command":"node {www_dir}/node_server.js --port {server} --root '{www_dir}' --max-old-space-size {memory_limit}","stop_command":"pkill -f '[n]ode_server.js' 2>/dev/null; fuser -k {server}/tcp 2>/dev/null; exit 0","variables":[{"key":"server","name":"端口号","type":"number","default":8903,"hint":"服务器监听端口","required":true,"min":1024,"max":65535},{"key":"www_dir","name":"Web根目录","type":"directory","default":"/storage/emulated/0/WebHTV/wwwroot","hint":"静态文件目录","required":true},{"key":"memory_limit","name":"内存占用大小","type":"number","default":1024,"hint":"内存限制(MB)","required":true,"min":8,"max":2048}]},{"id":"node_script1","name":"运行道长DS","auto_execute":false,"command":"node '{script_path}'","background":true,"check_command":"pgrep -f '[d]rpy-node/index.js'","stop_command":"pkill -f '[d]rpy-node/index.js' 2>/dev/null; fuser -k 5757/tcp 2>/dev/null; exit 0","description":"需要先在 Ubuntu 设置中开启共享存储映射。","show_output":true,"variables":[{"default":"/storage/emulated/0/WebHTV/drpy-node/index.js","filter":"*.js","hint":"选择共享存储中的 JavaScript 文件","key":"script_path","name":"脚本路径","required":true,"type":"file"}],"clicks":[{"title":"本机访问服务","action":"open","value":"http://127.0.0.1:5757"},{"title":"复制API代理","action":"copy","value":"http://127.0.0.1:5757"},{"title":"本地订阅地址","action":"open","value":"http://127.0.0.1:5757/config?healthy=1&pwd="},{"title":"Admin管理面板","action":"open","value":"http://127.0.0.1:5757/apps/admin/"},{"title":"本地包下载中心","action":"open","value":"http://127.0.0.1:5757/admin/download"},{"title":"内置订阅地址","action":"open","value":"http://127.0.0.1:5757/docs/sub.md"}]},{"id":"node_version","name":"查看 Node.js 版本","auto_execute":false,"command":"node --version && npm --version","show_output":true}]
         },
         {
             "name": "Ubuntu终端",
@@ -327,6 +304,60 @@
             "available": true,
             "commands": [],
             "downloads": []
+        },
+        {
+            "name": "alist(ubuntu)",
+            "runtime": "ubuntu",
+            "group": "tools",
+            "version": "3.63.0",
+            "icon": "https://wsrv.nl/?url=https://alist.nn.ci/logo.svg&w=240&h=240&output=png",
+            "info": "一个支持多种存储的文件列表程序，支持阿里云盘、百度网盘、OneDrive等",
+            "auto_install": false,
+            "install_required": false,
+            "show": true,
+            "available": true,
+            "downloads": [],
+            "commands": [{"id":"init_server","name":"第一步：初始化(必须)","description":"创建 /boot/alist/目录并拷贝alist二进制到私目录/alist/，给予可执行权限，为后续运行做准备！","command":"mkdir -p /boot/alist/ && cp {src_path} /boot/alist/alist && cd /boot/alist/ && chmod +x alist","auto_execute":false,"show_output":true,"variables":[{"key":"src_path","name":"alist文件路径","type":"file","default":"/storage/emulated/0/WebHTV/EnvFiles/alist","hint":"选择 alist 二进制文件","required":true,"filter":"*"}]},{"id":"server","name":"第二步：启动服务","description":"启动 AList 文件服务器","command":"cd /boot/alist/ && ./alist server --data {data_dir}","check_command":"pgrep -f '[a]list server'","stop_command":"pkill -f '[a]list server' 2>/dev/null; fuser -k 5244/tcp 2>/dev/null; exit 0","auto_execute":false,"show_output":false,"background":true,"variables":[{"key":"data_dir","name":"数据目录","type":"directory","default":"/storage/emulated/0/WebHTV/EnvFiles/config/alist/","hint":"AList 数据存储目录","required":true}],"clicks":[{"title":"浏览首页","action":"webview","value":"http://127.0.0.1:5244","style":"dialog"},{"title":"后台管理","action":"webview","value":"http://127.0.0.1:5244/@manage","style":"dialog"},{"title":"复制地址","action":"copy","value":"http://127.0.0.1:5244"}]},{"id":"admin","name":"设置管理员密码","description":"设置管理员密码","command":"/boot/alist/alist admin set {password} --data {data_dir}","auto_execute":false,"show_output":true,"variables":[{"key":"password","name":"管理员密码","type":"text","default":"admin123","hint":"设置管理员登录密码","required":true},{"key":"data_dir","name":"数据目录","type":"directory","default":"/storage/emulated/0/WebHTV/EnvFiles/config/alist/","hint":"AList 数据存储目录","required":true}]},{"id":"random_pwd","name":"随机生成新密码","description":"生成随机管理员密码","command":"/boot/alist/alist admin random --data {data_dir}","auto_execute":false,"show_output":true,"variables":[{"key":"data_dir","name":"数据目录","type":"directory","default":"/storage/emulated/0/WebHTV/EnvFiles/config/alist/","hint":"AList 数据存储目录","required":true}]},{"id":"config_port","name":"修改配置端口(vi命令)","description":"修改 AList 配置文件config.json里的端口：\n\"scheme\": {\n    \"address\": \"0.0.0.0\",\n    \"http_port\": 5244,    // ← 就改这个数字}\n修改后操作说明：\n键盘的 方向键（↑↓←→） 移动光标到 \"http_port\": 5244 ，\n保存并退出（最常用） Esc → : → wq → 回车。\n只保存，不退出（继续编辑） Esc → : → w → 回车。\n强制保存并退出（权限不够时用） Esc → : → wq! → 回车。\n放弃修改，强制退出（改乱了想重来） Esc → : → q! → 回车。","command":"vi {data_dir}/config.json","auto_execute":false,"show_output":true,"variables":[{"key":"data_dir","name":"数据目录","type":"directory","default":"/storage/emulated/0/WebHTV/EnvFiles/config/alist/","hint":"AList 数据存储目录","required":true}]},{"id":"config_port2","name":"修改配置端口(nano命令)","description":"修改 AList 配置文件config.json里的端口：\n\"scheme\": {\n    \"address\": \"0.0.0.0\",\n    \"http_port\": 5244,    // ← 就改这个数字}\n修改后操作说明：\n键盘的 方向键（↑↓←→） 移动光标到 \"http_port\": 5244 ，\n这里保存并退出（最常用）: Ctrl+O → 回车 → Ctrl+X，\n直接退出（不保存） Ctrl+X → 屏幕提示是否保存时，按 N（No），\n搜索某个关键词 Ctrl+W，输入关键词（如 http_port），按回车跳转","command":"nano {data_dir}/config.json","auto_execute":false,"show_output":true,"variables":[{"key":"data_dir","name":"数据目录","type":"directory","default":"/storage/emulated/0/WebHTV/EnvFiles/config/alist/","hint":"AList 数据存储目录","required":true}]},{"id":"stop_alist","name":"停止 Alist 服务","description":"停止所有正在运行的 Alist 进程","command":"pkill -f '[a]list' 2>/dev/null && echo '✅ Alist 已停止' || echo '❌ 没有运行的 Alist 进程'; exit 0","auto_execute":false,"show_output":true},{"id":"version","name":"查看版本","description":"显示 AList 版本信息","command":"/boot/alist/alist version","auto_execute":false,"show_output":true},{"id":"help","name":"查看帮助","description":"显示 AList 帮助信息","command":"/boot/alist/alist help","auto_execute":false,"show_output":true}]
+        },
+        {
+            "name": "aria2(ubuntu)",
+            "group": "network",
+            "runtime": "ubuntu",
+            "version": "1.37.0",
+            "icon": "https://wsrv.nl/?url=https://store-images.s-microsoft.com/image/apps.11619.14635839640377203.9a7358e8-a286-4e0f-964a-606f3d488405.9df10642-71e6-4181-98b9-e96899a98b92&w=240&h=240&output=png",
+            "info": "在 Ubuntu Rootfs 中用 apt 安装的下载器 aria2c：支持 HTTP/HTTPS、FTP、SFTP、BitTorrent、Metalink，可开 RPC 远程下载、断点续传。",
+            "show": true,
+            "auto_install": false,
+            "available": true,
+            "downloads": [],
+            "install": {
+                "check_command": "command -v aria2c >/dev/null 2>&1",
+                "command": "export DEBIAN_FRONTEND=noninteractive; apt-get update && apt-get install -y aria2 curl ca-certificates && mkdir -p '{sdcard}/WebHTV/aria2' && command -v aria2c >/dev/null 2>&1 && echo \"[lab] aria2c 已就位：$(aria2c --version | head -1)\"",
+                "mode": "terminal",
+                "uninstall_command": "export DEBIAN_FRONTEND=noninteractive; __p=$(dpkg -l 2>/dev/null | awk '$1 ~ /^i/ || $1==\"rc\" {print $2}' | grep -E '^aria2$|^libaria2' | tr '\\n' ' '); echo \"[lab] 待卸载 aria2 包: ${__p:-（无）}\"; [ -n \"$__p\" ] && apt-get purge -y $__p; apt-get autoremove -y; rm -f '{package_dir}/.installed'; if command -v aria2c >/dev/null 2>&1; then echo '[lab] aria2c 仍在 rootfs，卸载未完成'; false; else echo '[lab] aria2c 已从 rootfs 移除'; true; fi",
+                "reset_command": "export DEBIAN_FRONTEND=noninteractive; __p=$(dpkg -l 2>/dev/null | awk '$1 ~ /^i/ || $1==\"rc\" {print $2}' | grep -E '^aria2$|^libaria2' | tr '\\n' ' '); [ -n \"$__p\" ] && apt-get purge -y $__p; apt-get autoremove -y >/dev/null 2>&1; rm -f '{package_dir}/.installed'; true"
+            },
+            "commands": [{"id":"aria2_rpc","name":"启动 RPC 服务","description":"后台常驻，端口/密钥/目录可改；停止按钮一键收工","auto_execute":false,"background":true,"check_command":"pgrep -f '[a]ria2c --enable-rpc'","command":"exec aria2c --enable-rpc --rpc-listen-all=true --rpc-listen-port={port} --rpc-secret={secret} --continue=true --max-concurrent-downloads={max_jobs} -d '{download_dir}'","show_output":true,"stop_command":"pkill -f '[a]ria2c --enable-rpc' 2>/dev/null; fuser -k {port}/tcp 2>/dev/null; exit 0","variables":[{"key":"port","name":"RPC端口","type":"number","default":6800,"hint":"RPC 监听端口","required":true,"min":1024,"max":65535},{"key":"secret","name":"RPC密钥","type":"text","default":"aria2secret","hint":"RPC 访问密钥（token）","required":false},{"key":"download_dir","name":"下载目录","type":"directory","default":"/storage/emulated/0/Download","hint":"文件下载保存目录","required":true},{"key":"max_jobs","name":"最大并发数","type":"number","default":5,"hint":"同时下载任务数","required":true,"min":1,"max":16}]},{"id":"aria2_download","name":"下载文件","description":"文件名按链接自动识别","auto_execute":false,"command":"aria2c -d '{download_dir}' --continue=true {url}","show_output":true,"variables":[{"key":"url","name":"下载链接","type":"text","default":"","hint":"http/https/磁力链均可","required":true},{"key":"download_dir","name":"下载目录","type":"directory","default":"/storage/emulated/0/Download","hint":"文件下载保存目录","required":true}]},{"id":"aria2_download_as","name":"下载文件（指定文件名）","auto_execute":false,"command":"aria2c -d '{download_dir}' -o {filename} --continue=true {url}","show_output":true,"variables":[{"key":"url","name":"下载链接","type":"text","default":"","hint":"http/https/磁力链均可","required":true},{"key":"filename","name":"文件名","type":"text","default":"","hint":"含扩展名","required":true},{"key":"download_dir","name":"下载目录","type":"directory","default":"/storage/emulated/0/Download","hint":"文件下载保存目录","required":true}]},{"id":"aria2_status","name":"查看下载状态","auto_execute":false,"command":"curl -s http://127.0.0.1:{port}/jsonrpc -H 'Content-Type: application/json' -d '{\"jsonrpc\":\"2.0\",\"id\":\"1\",\"method\":\"aria2.getGlobalStat\",\"params\":[\"token:{secret}\"]}'","show_output":true,"variables":[{"key":"port","name":"RPC端口","type":"number","default":6800,"hint":"RPC 监听端口","required":true,"min":1024,"max":65535},{"key":"secret","name":"RPC密钥","type":"text","default":"aria2secret","hint":"RPC 访问密钥（token）","required":false}]},{"id":"aria2_version","name":"查看版本","auto_execute":false,"command":"aria2c --version","show_output":true}]
+        },
+        {
+            "name": "frp(ubuntu)",
+            "group": "network",
+            "runtime": "ubuntu",
+            "version": "0.71.0",
+            "icon": "https://p2.so.qhimg.com/t02329536615c28bc32.png",
+            "info": "在 Ubuntu Rootfs 中安装的内网穿透客户端 frpc（GitHub 官方 linux_arm64 版）：TCP/UDP/HTTP/HTTPS 穿透，把手机里的服务经公网节点暴露出去。安装时直连 GitHub 失败会自动换加速源（gh-proxy.com / ghfast.top / gh.acmsz.top）。",
+            "show": true,
+            "auto_install": false,
+            "available": true,
+            "downloads": [],
+            "install": {
+                "check_command": "command -v frpc >/dev/null 2>&1",
+                "command": "export DEBIAN_FRONTEND=noninteractive\napt-get update && apt-get install -y curl ca-certificates tar || exit 1\nFRP_V=0.71.0\nFRP_URL=\"https://github.com/fatedier/frp/releases/download/v${FRP_V}/frp_${FRP_V}_linux_arm64.tar.gz\"\nFRP_OK=0\nfor FRP_M in \"\" \"https://gh-proxy.com/\" \"https://ghfast.top/\" \"https://gh.acmsz.top/\"\ndo\n  echo \"[lab] 下载 frp：${FRP_M:-直连}${FRP_URL}\"\n  if curl -fL --retry 2 --connect-timeout 15 --max-time 240 -o /tmp/frp.tar.gz \"${FRP_M}${FRP_URL}\" && tar -tzf /tmp/frp.tar.gz >/dev/null 2>&1\n  then\n    FRP_OK=1\n    echo \"[lab] 下载成功：${FRP_M:-直连（GitHub 官方）}\"\n    break\n  fi\n  echo \"[lab] 该源不可用，自动换下一个加速源\"\ndone\nif [ \"$FRP_OK\" != \"1\" ]; then\n  echo \"[lab] 所有下载源都失败；可先在实验室开「全局代理」再点安装\"\n  exit 1\nfi\nmkdir -p /root/frp /usr/local/bin\ntar -xzf /tmp/frp.tar.gz -C /tmp\ncp -f \"/tmp/frp_${FRP_V}_linux_arm64/frpc\" /root/frp/frpc\nchmod +x /root/frp/frpc\nln -sf /root/frp/frpc /usr/local/bin/frpc\nrm -rf /tmp/frp.tar.gz \"/tmp/frp_${FRP_V}_linux_arm64\"\nif [ ! -x /root/frp/frpc ]; then\n  echo \"[lab] frpc 未就位，安装失败\"\n  exit 1\nfi\nif ! command -v frpc >/dev/null 2>&1; then\n  echo \"[lab] frpc 不在 PATH（软链失败），安装失败\"\n  exit 1\nfi\nif ! /root/frp/frpc -v; then\n  echo \"[lab] frpc 无法运行（架构不符或缺运行库），安装失败\"\n  exit 1\nfi\necho \"[lab] frp 安装完成：直连失败会自动换加速源，卸载请在条目菜单点「卸载」\"",
+                "mode": "terminal",
+                "uninstall_command": "rm -rf /root/frp; rm -f /usr/local/bin/frpc '{package_dir}/.installed'; if command -v frpc >/dev/null 2>&1; then echo '[lab] frpc 仍可执行，卸载未完成'; false; else echo '[lab] frpc 已从 rootfs 移除（curl/tar 属共用包，保留）'; true; fi",
+                "reset_command": "rm -rf /root/frp /tmp/frp_0.71.0_linux_arm64 /tmp/frp.tar.gz; rm -f /usr/local/bin/frpc '{package_dir}/.installed'; true"
+            },
+            "commands": [{"id":"frpc_config","name":"启动客户端（配置文件）","description":"后台常驻；配置文件放共享存储里选","auto_execute":false,"background":true,"check_command":"pgrep -f '[f]rpc -c'","command":"exec frpc -c '{config_path}'","show_output":true,"stop_command":"pkill -f '[f]rpc -c' 2>/dev/null; exit 0","variables":[{"key":"config_path","name":"配置文件","type":"file","default":"{sdcard}/WebHTV/frp/frpc.toml","hint":"选择 FRP 客户端配置文件","required":true,"filter":"*.toml,*.ini"}]},{"id":"frpc_genconfig","name":"生成配置文件模板","description":"在 {sdcard}/WebHTV/frp/frpc.toml 生成带注释的 frpc 模板（serverAddr / auth.token 留空待填）；文件已存在则不覆盖","auto_execute":false,"show_output":true,"command":"FRPC_CFG='{sdcard}/WebHTV/frp/frpc.toml'\nmkdir -p \"$(dirname \"$FRPC_CFG\")\"\nif [ -f \"$FRPC_CFG\" ]; then\n  echo \"[lab] 已存在，未覆盖：$FRPC_CFG\"\nelse\n  cat > \"$FRPC_CFG\" <<'EOF_FRPC_TEMPLATE'\n# frpc 客户端配置（frp 0.71.0 TOML 格式）\n# 改完直接回条目点「启动客户端（配置文件）」；这个文件在手机共享存储里，用任意编辑器都能改\nserverAddr = \"这里填公网服务器 IP 或域名\"\nserverPort = 7000\n\n# 服务端配了 token 才需要这两行，且要和 frps.toml 里的 auth.token 一致；没有就删掉\nauth.method = \"token\"\nauth.token = \"这里填与服务端一致的 token\"\n\n# 示例一：TCP 穿透 —— 把手机 9978 端口暴露到服务器 6000\n[[proxies]]\nname = \"webhtv_tcp\"\ntype = \"tcp\"\nlocalIP = \"127.0.0.1\"\nlocalPort = 9978\nremotePort = 6000\n\n# 示例二：HTTP 穿透 —— 需要服务端配了 vhostHTTPPort 才有效，用时去掉下面注释\n# [[proxies]]\n# name = \"webhtv_http\"\n# type = \"http\"\n# localIP = \"127.0.0.1\"\n# localPort = 8901\n# customDomains = [\"你的域名\"]\nEOF_FRPC_TEMPLATE\n  echo \"[lab] 已生成模板：$FRPC_CFG\"\nfi\necho \"[lab] 用编辑器填好 serverAddr / auth.token 后，回条目点「启动客户端（配置文件）」\"\n"},{"id":"frpc_tcp","name":"快速TCP穿透","auto_execute":false,"command":"frpc tcp -s {server_addr}:{server_port} -t {token} -n {proxy_name} -l {local_port} -r {remote_port}","show_output":true,"variables":[{"key":"server_addr","name":"服务器地址","type":"text","default":"","hint":"FRP 服务器 IP 或域名","required":true},{"key":"server_port","name":"服务器端口","type":"number","default":7000,"hint":"FRP 服务器端口","required":true,"min":1,"max":65535},{"key":"token","name":"连接密钥","type":"text","default":"","hint":"服务器设置的 token（无则与服务端保持一致）","required":true},{"key":"proxy_name","name":"代理名称","type":"text","default":"webhtv_tcp","hint":"代理服务名称","required":true},{"key":"local_port","name":"本地端口","type":"number","default":9978,"hint":"手机里要暴露的端口","required":true,"min":1,"max":65535},{"key":"remote_port","name":"远程端口","type":"number","default":6000,"hint":"服务端映射的端口","required":true,"min":1,"max":65535}]},{"id":"frpc_http","name":"快速HTTP穿透","auto_execute":false,"command":"frpc http -s {server_addr}:{server_port} -t {token} -n {proxy_name} -l {local_port} -d {custom_domain}","show_output":true,"variables":[{"key":"server_addr","name":"服务器地址","type":"text","default":"","hint":"FRP 服务器 IP 或域名","required":true},{"key":"server_port","name":"服务器端口","type":"number","default":7000,"hint":"FRP 服务器端口","required":true,"min":1,"max":65535},{"key":"token","name":"连接密钥","type":"text","default":"","hint":"服务器设置的 token（无则与服务端保持一致）","required":true},{"key":"proxy_name","name":"代理名称","type":"text","default":"webhtv_http","hint":"代理服务名称","required":true},{"key":"local_port","name":"本地端口","type":"number","default":8901,"hint":"手机里要暴露的端口","required":true,"min":1,"max":65535},{"key":"custom_domain","name":"自定义域名","type":"text","default":"","hint":"服务端 vhost 域名；子域名模式填一个名字即可","required":true}]},{"id":"frpc_webhtv","name":"穿透应用服务(9978)","auto_execute":false,"command":"frpc http -s {server_addr}:{server_port} -t {token} -n webhtv_service -l 9978 -d {custom_domain}","show_output":true,"variables":[{"key":"server_addr","name":"服务器地址","type":"text","default":"","hint":"FRP 服务器 IP 或域名","required":true},{"key":"server_port","name":"服务器端口","type":"number","default":7000,"hint":"FRP 服务器端口","required":true,"min":1,"max":65535},{"key":"token","name":"连接密钥","type":"text","default":"","hint":"服务器设置的 token","required":true},{"key":"custom_domain","name":"自定义域名","type":"text","default":"","hint":"服务端 vhost 域名","required":true}]},{"id":"frpc_version","name":"查看版本","auto_execute":false,"command":"frpc -v","show_output":true},{"id":"frpc_help","name":"查看帮助","auto_execute":false,"command":"frpc -h","show_output":true}]
         }
     ]
 }
