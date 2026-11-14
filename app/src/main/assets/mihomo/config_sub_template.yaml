@@ -1,0 +1,130 @@
+# 2026-09-19 修复：GEOIP,CN 规则去掉 no-resolve —— fake-ip 模式下 no-resolve 使域名
+# 永不解析真实 IP，GEOIP 规则恒不命中，未收录进 geosite:cn 的国内站被丢给代理出口。
+# 2026-09-19 优化：log-level info→warning（手机端少写日志）；补 profile.store-selected
+# （记住节点管理 UI 里手动选的节点，内核重启不丢）；fake-ip-filter 补 home.arpa /
+# time.* / *.test 等，避免系统对时、本机测试域名被 fake-ip 拖进代理。
+# WebHTV 内置 mihomo 配置模板 —— 订阅版（config.yaml 缺失时由 App 生成）
+# 规则骨架 + proxy-providers 订阅节点。无节点也能启动（全部直连），
+# 填好订阅后 mihomo 自动拉取节点，域名级分流生效。
+#
+# 2026-09-09 优化：
+#  - external-controller 127.0.0.1:9090 + secret：节点管理 UI（NodeManageDialog）经
+#    mihomo RESTful API 读取 /proxies 并切换手动节点。
+#  - allow-lan: true：允许局域网设备（手机/电脑）把电视 7890 当共享代理。
+#    局域网 IP 段（RFC1918）由 rules 里 GEOSITE,private / GEOIP,lan 直连兜底，
+#    不依赖 fake-ip-filter（它只匹配域名，加不了 IP 网段）。
+#  - 「节点选择」总组：默认=自动选择(url-test 测速)，可在节点管理 UI 切到手动/直连。
+mixed-port: 7890
+socks-port: 7891
+allow-lan: true
+mode: rule
+log-level: warning
+ipv6: false
+geodata-mode: true
+unified-delay: true
+tcp-concurrent: true
+external-controller: 127.0.0.1:9090
+secret: WEBHTV_MIHOMO_2026
+
+# 记住「节点选择/手动选择」里手动切过的节点，内核重启后不再回默认组
+profile:
+  store-selected: true
+  store-fake-ip: false
+
+# DNS（配合 SystemVpnService native 侧 DNSHijack any:53；fake-ip 域名分流）
+dns:
+  enable: true
+  ipv6: false
+  use-hosts: true
+  respect-rules: true
+  default-nameserver:
+    - 223.5.5.5
+    - 119.29.29.29
+  enhanced-mode: fake-ip
+  fake-ip-range: 198.18.0.1/16
+  fake-ip-filter:
+    - "*.lan"
+    - "*.local"
+    - "localhost"
+    - "+.localhost"
+    - "+.home.arpa"
+    - "+.msftconnecttest.com"
+    - "+.msftncsi.com"
+    - "+.mihomo.app"
+    - "+.ntp.org"
+    - "time.*"
+    - "+.time.*"
+    - "*.test"
+    - "*.invalid"
+    - "*.example"
+    - "stun.*.*"
+  nameserver:
+    - 223.5.5.5
+    - 119.29.29.29
+  proxy-server-nameserver:
+    - 223.5.5.5
+    - 119.29.29.29
+  fallback:
+    - 8.8.8.8
+    - 1.1.1.1
+  fallback-filter:
+    geoip: true
+    geoip-code: CN
+    geosite:
+      - gfw
+    ipcidr:
+      - 240.0.0.0/4
+
+# 订阅（用户填写的订阅地址由 App 写入下方 url）
+# 🔴 2026-11-11 改：type http → file
+#  原因：http 型 provider 会被内核按 interval 自己联网重拉、覆盖 providers/sub.yaml，
+#        导致「节点什么时候变的、为什么是旧的」无法掌控；
+#  现在：内核只读本地 ./providers/sub.yaml，永不联网拉订阅。
+#        只有用户在「订阅地址」框点「保存并拉取」时，App 才下载并写入该文件
+#        （见 SubscriptionStore），真正实现「点保存才更新、开开关只启动」。
+proxy-providers:
+  sub:
+    type: file
+    path: ./providers/sub.yaml
+    health-check:
+      enable: true
+      url: https://www.gstatic.com/generate_204
+      interval: 300
+      timeout: 5000
+
+proxy-groups:
+  - name: 节点选择
+    type: select
+    proxies:
+      - 自动选择
+      - 手动选择
+      - DIRECT
+  - name: 自动选择
+    type: url-test
+    url: https://www.gstatic.com/generate_204
+    interval: 300
+    tolerance: 100
+    lazy: true
+    use:
+      - sub
+  - name: 手动选择
+    type: select
+    use:
+      - sub
+  - name: 直连
+    type: select
+    proxies:
+      - DIRECT
+  - name: 广告拦截
+    type: select
+    proxies:
+      - REJECT
+      - DIRECT
+
+rules:
+  - GEOSITE,private,直连
+  - GEOIP,lan,直连,no-resolve
+  - GEOSITE,category-ads-all,广告拦截
+  - GEOSITE,cn,直连
+  - GEOIP,CN,直连
+  - MATCH,节点选择
