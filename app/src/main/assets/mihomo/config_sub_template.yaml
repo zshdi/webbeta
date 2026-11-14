@@ -1,15 +1,14 @@
 # 2026-09-19 修复：GEOIP,CN 规则去掉 no-resolve —— fake-ip 模式下 no-resolve 使域名
 # 永不解析真实 IP，GEOIP 规则恒不命中，未收录进 geosite:cn 的国内站被丢给代理出口。
 # 2026-09-19 优化：log-level info→warning（手机端少写日志）；补 profile.store-selected
-# （记住节点管理 UI 里手动选的节点，内核重启不丢）；fake-ip-filter 补 home.arpa /
+# （记住手动选过的节点，内核重启不丢）；fake-ip-filter 补 home.arpa /
 # time.* / *.test 等，避免系统对时、本机测试域名被 fake-ip 拖进代理。
 # WebHTV 内置 mihomo 配置模板 —— 订阅版（config.yaml 缺失时由 App 生成）
 # 规则骨架 + proxy-providers 订阅节点。无节点也能启动（全部直连），
 # 填好订阅后 mihomo 自动拉取节点，域名级分流生效。
 #
 # 2026-09-09 优化：
-#  - external-controller 127.0.0.1:9090 + secret：节点管理 UI（NodeManageDialog）经
-#    mihomo RESTful API 读取 /proxies 并切换手动节点。
+#  - external-controller 127.0.0.1:9090 + secret：控制口，供内核真身校验使用。
 #  - allow-lan: true：允许局域网设备（手机/电脑）把电视 7890 当共享代理。
 #    局域网 IP 段（RFC1918）由 rules 里 GEOSITE,private / GEOIP,lan 直连兜底，
 #    不依赖 fake-ip-filter（它只匹配域名，加不了 IP 网段）。

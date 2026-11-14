@@ -103,7 +103,6 @@ public class VpnSettingsDialog extends BaseAlertDialog {
         binding.negative.setOnClickListener(this::onNegative);
         binding.qrBtn.setOnClickListener(this::onQr);
         binding.saveSubBtn.setOnClickListener(this::onSaveSub);   // 2026-11-11 手机 + 电视共用
-        binding.nodeRow.setOnClickListener(this::onNode);
         mihomo.setOnCheckedChangeListener((buttonView, isChecked) -> {
             if (syncing) return;
             applyModeMutex();
@@ -155,11 +154,6 @@ public class VpnSettingsDialog extends BaseAlertDialog {
         } else {
             binding.status.setText(SystemVpnService.getStateTextRes(vpnStartingType));
         }
-    }
-
-    /** 节点管理：浏览订阅节点、看延迟、手动切换 select 组 */
-    private void onNode(View view) {
-        NodeManageDialog.show(this);
     }
 
     @Subscribe(threadMode = ThreadMode.MAIN)
@@ -518,7 +512,6 @@ public class VpnSettingsDialog extends BaseAlertDialog {
         LabFocus.rowRing(binding.autoStartRow, binding.autoStartSwitch);
         LabFocus.rowRing(binding.mihomoRow, binding.mihomoSwitch);
         LabFocus.rowRing(binding.vpnRow, binding.vpnSwitch);
-        LabFocus.rowRing(binding.nodeRow);
         LabFocus.rowRing(binding.killRow, binding.killSwitch);
         LabFocus.inputStroke(binding.subUrlLayout, 0xFF2F6FED);
         if (!Util.isLeanback()) return;
@@ -531,12 +524,11 @@ public class VpnSettingsDialog extends BaseAlertDialog {
         binding.autoStartRow.setNextFocusUpId(R.id.subUrl);
         binding.autoStartRow.setNextFocusDownId(R.id.mihomoRow);
         binding.mihomoRow.setNextFocusUpId(R.id.autoStartRow);
-        binding.mihomoRow.setNextFocusDownId(R.id.nodeRow);
-        // v614：杀进程行挪到「节点管理」下方（面板最底部），焦点链跟着换位：
-        // 手动模式 → 节点管理 → 杀进程 → 取消/确定
-        binding.nodeRow.setNextFocusUpId(R.id.mihomoRow);
-        binding.nodeRow.setNextFocusDownId(R.id.killRow);
-        binding.killRow.setNextFocusUpId(R.id.nodeRow);      // 纯动作行，不参与开关互斥
+        binding.mihomoRow.setNextFocusDownId(R.id.vpnRow);
+        // 手动模式 → 系统VPN → 杀进程 → 取消/确定
+        binding.vpnRow.setNextFocusUpId(R.id.mihomoRow);
+        binding.vpnRow.setNextFocusDownId(R.id.killRow);
+        binding.killRow.setNextFocusUpId(R.id.vpnRow);
         binding.killRow.setNextFocusDownId(R.id.negative);
         binding.negative.setNextFocusUpId(R.id.killRow);
         binding.negative.setNextFocusRightId(R.id.positive);

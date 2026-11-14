@@ -972,6 +972,7 @@
     <string name="setting_ui_scale">介面大小</string>
     <string name="dialog_close">關閉</string>
     <string name="setting_doh">DoH</string>
+    <string name="setting_vpn">VPN 代理</string>
     <string name="setting_proxy">Proxy</string>
     <string name="setting_cache">暫存</string>
     <string name="cache_management_title">暫存管理</string>
