@@ -103,6 +103,7 @@ public final class LabAutoStart {
     private static void awaitProxyAndRefresh() {
         long deadline = System.currentTimeMillis() + PROBE_TIMEOUT;
         while (System.currentTimeMillis() < deadline) {
+            if (VodConfig.get().isHomeReady()) return;
             int port = VodConfig.get().getProxyPort();
             if (port > 0 && portOpen(port) && REFRESHED.compareAndSet(false, true)) {
                 App.post(RefreshEvent::home);
