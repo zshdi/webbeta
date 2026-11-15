@@ -64,7 +64,7 @@ public class SiteApi {
         try {
             Result result = homeContentRaw(site);
             SiteHealthStore.recordHome(site, true, result.getList().size(), System.currentTimeMillis() - start, "");
-            if (!result.getList().isEmpty() || !result.getTypes().isEmpty()) VodConfig.get().markHomeReady();
+            if (!result.getList().isEmpty()) VodConfig.get().markHomeReady();
             return result;
         } catch (Exception e) {
             SiteHealthStore.recordHome(site, false, 0, System.currentTimeMillis() - start, e.getMessage());
