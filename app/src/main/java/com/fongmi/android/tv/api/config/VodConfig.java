@@ -58,9 +58,18 @@ public class VodConfig extends BaseConfig {
     private static final Pattern PROXY_PORT = Pattern.compile("(?:127\\.0\\.0\\.1|localhost):(\\d{2,5})");
 
     private volatile int proxyPort;
+    private volatile boolean homeReady;
 
     public int getProxyPort() {
         return proxyPort;
+    }
+
+    public boolean isHomeReady() {
+        return homeReady;
+    }
+
+    public void markHomeReady() {
+        homeReady = true;
     }
 
     private Site home;
@@ -146,6 +155,7 @@ public class VodConfig extends BaseConfig {
 
     public VodConfig clear(String reason) {
         proxyPort = 0;
+        homeReady = false;
         ads = null;
         doh = null;
         home = null;
