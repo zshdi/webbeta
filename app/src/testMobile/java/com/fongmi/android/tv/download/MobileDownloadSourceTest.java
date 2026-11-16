@@ -246,9 +246,12 @@ public class MobileDownloadSourceTest {
         assertTrue("group long-press must remove every member when all selected",
                 activity.contains("if (all) for (DownloadTask task : members) selected.remove(task.id);"));
         assertTrue("group selection state must be visible in multi-select mode",
-                activity.contains("R.string.download_group_selected"));
+                activity.contains("R.string.download_group_selected_expandable"));
+        assertTrue("toggle area must expand/collapse independently in multi-select mode",
+                activity.contains("View.OnClickListener toggleClick = view -> toggleGroup(key);")
+                        && activity.contains("toggle.setOnClickListener(toggleClick);"));
         String strings = read("app/src/mobile/res/values", "", "strings.xml");
-        assertTrue(strings.contains("name=\"download_group_selected\""));
+        assertTrue(strings.contains("name=\"download_group_selected_expandable\""));
     }
 
     @Test
