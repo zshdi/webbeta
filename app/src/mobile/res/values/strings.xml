@@ -44,6 +44,13 @@
     <string name="download_queued">排队中</string>
     <string name="download_list">下载列表 ›</string>
     <string name="download_group_range">%1$d - %2$d</string>
+    <string name="download_group_expand">展开</string>
+    <string name="download_group_collapse">收起</string>
+    <string name="download_group_episode_unit">集</string>
+    <string name="download_group_running">下载中 %1$d</string>
+    <string name="download_group_failed">失败 %1$d</string>
+    <string name="download_group_all_done">已完成</string>
+    <string name="download_group_done">已完成 %1$d/%2$d</string>
 
     <!-- Nav -->
     <string name="nav_vod">Vod</string>

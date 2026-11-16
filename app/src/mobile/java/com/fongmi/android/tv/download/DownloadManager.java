@@ -102,7 +102,7 @@ public final class DownloadManager {
                                               Map<String, String> header, String seriesKey, String episodeName) {
         if (!downloadable(url)) return null;
         tasks();
-        String fileName = DownloadStore.fileName(displayName, url);
+        String fileName = DownloadStore.fileName(displayName, url, seriesKey);
         for (DownloadTask item : tasks) {
             if (item.fileName.equals(fileName) || item.url.equals(url)) return item;
         }
@@ -286,6 +286,7 @@ public final class DownloadManager {
         Call call = null;
         try {
             File part = DownloadStore.part(task);
+            DownloadStore.ensureParent(part);
             long done = part.isFile() ? part.length() : 0;
             if (task.total > 0 && done > task.total) done = 0;
             Map<String, String> headers = new HashMap<>(task.header);
@@ -484,8 +485,9 @@ public final class DownloadManager {
                 File file = new File(dir, name);
                 if (!file.isFile() || file.length() <= 0) throw new IOException("m3u8 分片缺失");
             }
-            String localManifest = HlsPlaylist.localPlaylist(media, names, task.id);
+            String localManifest = HlsPlaylist.localPlaylist(media, names, DownloadStore.segmentPrefix(task));
             File target = DownloadStore.target(task);
+            DownloadStore.ensureParent(target);
             if (target.exists() && !target.delete()) throw new IOException("Unable to replace existing download");
             try (OutputStream out = new FileOutputStream(target, false)) {
                 out.write(localManifest.getBytes(java.nio.charset.StandardCharsets.UTF_8));
@@ -631,7 +633,7 @@ public final class DownloadManager {
         for (DownloadTask task : items) {
             if (task == null || TextUtils.isEmpty(task.id) || TextUtils.isEmpty(task.url)) continue;
             if (task.header == null) task.header = new HashMap<>();
-            if (TextUtils.isEmpty(task.fileName)) task.fileName = DownloadStore.fileName(task.vodName, task.url);
+            if (TextUtils.isEmpty(task.fileName)) task.fileName = DownloadStore.fileName(task.vodName, task.url, task.seriesKey);
             if (DownloadStore.isHls(task.url)) task.hls = true;
             if (task.state == DownloadTask.STATE_RUNNING) task.state = DownloadTask.STATE_PENDING;
             if (task.state == DownloadTask.STATE_DONE && (!DownloadStore.resolveTarget(task).isFile() || DownloadStore.resolveTarget(task).length() <= 0)) {

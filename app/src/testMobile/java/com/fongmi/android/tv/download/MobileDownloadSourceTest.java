@@ -62,7 +62,7 @@ public class MobileDownloadSourceTest {
                         .contains("for (String name : names)"));
         assertTrue("HLS must publish a local m3u8 manifest (no MP4 remux, no single-TS merge)",
                 method(manager, "private void runHls(DownloadTask task, AtomicBoolean cancel)")
-                        .contains("HlsPlaylist.localPlaylist(media, names, task.id)")
+                        .contains("HlsPlaylist.localPlaylist(media, names, DownloadStore.segmentPrefix(task))")
                         && !method(manager, "private void runHls(DownloadTask task, AtomicBoolean cancel)")
                         .contains("HlsMp4Muxer.remux"));
         assertTrue("published manifest must be written to the task target",
@@ -70,12 +70,21 @@ public class MobileDownloadSourceTest {
                         .contains("File target = DownloadStore.target(task)"));
         assertTrue("local manifest variable must not clash with the HlsPlaylist playlist variable",
                 method(manager, "private void runHls(DownloadTask task, AtomicBoolean cancel)")
-                        .contains("String localManifest = HlsPlaylist.localPlaylist(media, names, task.id)"));
+                        .contains("String localManifest = HlsPlaylist.localPlaylist(media, names, DownloadStore.segmentPrefix(task))"));
         assertTrue("downloaded segments must be kept on disk for local playback",
                 !method(manager, "private void runHls(DownloadTask task, AtomicBoolean cancel)")
                         .contains("Path.clear(dir)"));
         String store = read("app/src/mobile/java", PACKAGE, "DownloadStore.java");
         assertTrue("m3u8 output must default to a .m3u8 manifest", store.contains("return base + \".m3u8\";"));
+        assertTrue("series downloads must be stored under a per-series directory",
+                store.contains("dir + \"/\" + leaf"));
+        assertTrue("per-series parent directory must be created before writing",
+                store.contains("public static void ensureParent(@NonNull File file)")
+                        && manager.contains("DownloadStore.ensureParent(part);")
+                        && manager.contains("DownloadStore.ensureParent(target);"));
+        assertTrue("HLS segments must live beside the local manifest",
+                method(store, "public static File segmentDir(@NonNull DownloadTask task)")
+                        .contains("target(task).getParentFile()"));
         String parser = read("app/src/mobile/java", PACKAGE, "HlsPlaylist.java");
         assertTrue(parser.contains("#EXT-X-STREAM-INF"));
         assertTrue(parser.contains("#EXTINF:"));
@@ -86,7 +95,8 @@ public class MobileDownloadSourceTest {
         assertTrue(parser.contains("AES-128"));
         String activity = read("app/src/mobile/java", PACKAGE, "DownloadActivity.java");
         assertTrue("legacy local playlists still get repaired before offline playback",
-                activity.contains("task.hls && DownloadStore.isHls(task.fileName)"));
+                activity.contains("task.hls && DownloadStore.isHls(task.fileName)")
+                        && activity.contains("rewriteHlsUris(text, DownloadStore.segmentPrefix(task))"));
     }
 
     @Test
@@ -127,7 +137,7 @@ public class MobileDownloadSourceTest {
         assertTrue(activity.contains("DownloadManager.get().start(task.id)"));
         assertTrue(activity.contains("DownloadManager.get().retry(task.id)"));
         assertTrue(activity.contains("VideoActivity.startLocalFile(this, current, displayName(task))"));
-        assertTrue(activity.contains("rewriteHlsUris(text, task.id + \"/\")"));
+        assertTrue(activity.contains("rewriteHlsUris(text, DownloadStore.segmentPrefix(task))"));
         assertTrue("downloaded episodes of one series must be sorted together",
                 activity.contains("a.seriesGroupKey().compareTo(b.seriesGroupKey())"));
         assertTrue("HLS (.m3u8) episodes must also join series aggregation",
@@ -135,6 +145,11 @@ public class MobileDownloadSourceTest {
                         .contains("DownloadStore.isHls(item.fileName)"));
         assertTrue("series playback must load all downloaded episodes together",
                 activity.contains("VideoActivity.startLocalSeries(this, series, task)"));
+        assertTrue("download list must collapse series by default",
+                activity.contains("private final Set<String> expanded = new LinkedHashSet<>();"));
+        assertTrue("group row must show episode count without expanding",
+                method(activity, "private String groupStatus(List<DownloadTask> members)")
+                        .contains("members.size()"));
 
         String video = read("app/src/mobile/java", "com/fongmi/android/tv/ui/activity", "VideoActivity.java");
         assertTrue("offline playback must force the direct runtime detail mode",
@@ -178,6 +193,8 @@ public class MobileDownloadSourceTest {
         assertTrue(enqueuer.contains("DownloadManager.get().enqueue"));
         assertTrue("batch download must carry series grouping info",
                 enqueuer.contains("DownloadManager.get().enqueue(name, pic, url, header, seriesKey, epName)"));
+        assertTrue("enqueue must use per-series file paths",
+                manager.contains("DownloadStore.fileName(displayName, url, seriesKey);"));
         assertTrue("series key must encode site+flag+name",
                 enqueuer.contains("String seriesKey = (key == null"));
         String localSeries = read("app/src/main/java", "com/fongmi/android/tv/api", "LocalSeries.java");

@@ -80,6 +80,12 @@ public final class DownloadStore {
         return new File(directory(), task.fileName + ".part");
     }
 
+    /** 写入下载产物前确保其父目录存在；剧集文件的 fileName 带 <剧名>/ 前缀。 */
+    public static void ensureParent(@NonNull File file) {
+        File parent = file.getParentFile();
+        if (parent != null && !parent.exists()) parent.mkdirs();
+    }
+
     public static File target(@NonNull DownloadTask task) {
         return new File(directory(), task.fileName);
     }
@@ -119,11 +125,20 @@ public final class DownloadStore {
         return direct;
     }
 
-    /** m3u8 任务的分片目录：以任务 id 隔离，避免同名剧集互相覆盖。 */
+    /**
+     * m3u8 任务的分片目录：放在清单同级的 <task.id>/ 子目录。
+     * 本地清单里的相对前缀也是 <task.id>/，播放器按清单所在目录解析，天然对齐。
+     */
     public static File segmentDir(@NonNull DownloadTask task) {
-        File dir = new File(directory(), task.id);
+        File parent = target(task).getParentFile();
+        File dir = parent == null ? new File(directory(), task.id) : new File(parent, task.id);
         if (!dir.exists()) dir.mkdirs();
         return dir;
+    }
+
+    /** HLS 本地清单里的分片相对前缀；与 segmentDir() 的目录名保持一致。 */
+    public static String segmentPrefix(@NonNull DownloadTask task) {
+        return task.id == null || task.id.isEmpty() ? "" : task.id + "/";
     }
 
     public static String segmentName(int index, String url) {
@@ -144,7 +159,14 @@ public final class DownloadStore {
                 if (mp4.exists()) mp4.delete();
                 if (!ts.equals(mp4) && ts.exists()) ts.delete();
             }
-            Path.clear(segmentDir(task));
+            File segment = segmentDir(task);
+            if (segment.exists()) Path.clear(segment);
+            if (segment.exists()) segment.delete();
+            File parent = segment.getParentFile();
+            if (parent != null && parent.exists()) {
+                String[] left = parent.list();
+                if (left == null || left.length == 0) parent.delete();
+            }
         } catch (Exception ignored) {
         }
     }
@@ -203,6 +225,42 @@ public final class DownloadStore {
         if (ext.isEmpty()) ext = ".mp4";
         if (!base.toLowerCase(Locale.US).endsWith(ext)) base = base + ext;
         return base;
+    }
+
+    /** 批量剧集下载：文件名带剧目录前缀，文件落到 Download/WebHTV/<剧名>/<集名>.ext。 */
+    public static String fileName(String displayName, String url, String seriesKey) {
+        String dir = seriesDirectory(displayName, seriesKey);
+        String leafName = displayName;
+        String base = seriesBase(seriesKey, displayName);
+        if (!dir.isEmpty() && !base.isEmpty() && leafName != null && leafName.startsWith(base + "-")) {
+            leafName = leafName.substring(base.length() + 1);
+        }
+        String leaf = fileName(leafName, url);
+        return dir.isEmpty() ? leaf : dir + "/" + leaf;
+    }
+
+    private static String seriesBase(String seriesKey, String displayName) {
+        if (seriesKey != null && !seriesKey.isEmpty()) {
+            int last = seriesKey.lastIndexOf('|');
+            return last >= 0 ? seriesKey.substring(last + 1) : seriesKey;
+        }
+        if (displayName == null) return "";
+        int dash = displayName.lastIndexOf('-');
+        return dash > 0 ? displayName.substring(0, dash) : "";
+    }
+
+    private static String seriesDirectory(String displayName, String seriesKey) {
+        String name = "";
+        if (seriesKey != null && !seriesKey.isEmpty()) {
+            int last = seriesKey.lastIndexOf('|');
+            name = last >= 0 ? seriesKey.substring(last + 1) : seriesKey;
+        } else if (displayName != null) {
+            int dash = displayName.lastIndexOf('-');
+            if (dash > 0) name = displayName.substring(0, dash);
+        }
+        String safe = sanitize(name);
+        if (safe.isEmpty()) return "";
+        return safe.length() > 60 ? safe.substring(0, 60) : safe;
     }
 
     private static String sanitize(String value) {
