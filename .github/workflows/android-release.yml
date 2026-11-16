@@ -74,7 +74,29 @@ jobs:
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
         with:
-          packages: platform-tools
+          packages: ""
+          accept-android-sdk-licenses: false
+
+      - name: Accept all Android SDK licenses
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          SDK_MANAGER=""
+          for candidate in \
+            "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" \
+            "$SDK_ROOT/cmdline-tools/16.0/bin/sdkmanager" \
+            /usr/local/lib/android/sdk/cmdline-tools/latest/bin/sdkmanager \
+            /usr/local/lib/android/sdk/cmdline-tools/16.0/bin/sdkmanager; do
+            if [ -x "$candidate" ]; then SDK_MANAGER="$candidate"; break; fi
+          done
+          if [ -z "$SDK_MANAGER" ] && command -v sdkmanager >/dev/null 2>&1; then
+            SDK_MANAGER="$(command -v sdkmanager)"
+          fi
+          test -n "$SDK_MANAGER" || { echo "::error::sdkmanager not found"; exit 1; }
+          echo "Using sdkmanager: $SDK_MANAGER"
+          yes | "$SDK_MANAGER" --licenses > /dev/null
+          echo "All Android SDK licenses accepted"
 
       - name: Install Android packages
         run: |
