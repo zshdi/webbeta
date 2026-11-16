@@ -484,11 +484,11 @@ public final class DownloadManager {
                 File file = new File(dir, name);
                 if (!file.isFile() || file.length() <= 0) throw new IOException("m3u8 分片缺失");
             }
-            String playlist = HlsPlaylist.localPlaylist(media, names, task.id);
+            String localManifest = HlsPlaylist.localPlaylist(media, names, task.id);
             File target = DownloadStore.target(task);
             if (target.exists() && !target.delete()) throw new IOException("Unable to replace existing download");
             try (OutputStream out = new FileOutputStream(target, false)) {
-                out.write(playlist.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                out.write(localManifest.getBytes(java.nio.charset.StandardCharsets.UTF_8));
                 out.flush();
             }
             long totalBytes = 0;
