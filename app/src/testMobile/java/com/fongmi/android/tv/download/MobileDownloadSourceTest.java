@@ -46,7 +46,7 @@ public class MobileDownloadSourceTest {
     }
 
     @Test
-    public void m3u8IsDownloadedAsSegmentsWithLocalPlaylist() throws Exception {
+    public void m3u8SegmentsAreMergedIntoOneTransportStream() throws Exception {
         String manager = read("app/src/mobile/java", PACKAGE, "DownloadManager.java");
         assertTrue("m3u8 must be accepted, not rejected",
                 method(manager, "public static boolean downloadable(String url)")
@@ -55,9 +55,19 @@ public class MobileDownloadSourceTest {
         assertTrue(manager.contains("Task.submitLarge(() -> runHls(task, cancel));"));
         assertTrue(manager.contains("HLS_THREADS = 6"));
         assertTrue(manager.contains("HlsPlaylist.parse(response.body().string(), url)"));
-        assertTrue(manager.contains("HlsPlaylist.localPlaylist(media, names, task.id)"));
         assertTrue(manager.contains("Cipher.getInstance(\"AES/CBC/PKCS5Padding\")"));
         assertTrue(manager.contains("直播 m3u8 不支持下载"));
+        assertTrue("segments must be concatenated in playlist order",
+                method(manager, "private void runHls(DownloadTask task, AtomicBoolean cancel)")
+                        .contains("for (String name : names)"));
+        assertTrue("merged bytes must be published as the only target file",
+                method(manager, "private void runHls(DownloadTask task, AtomicBoolean cancel)")
+                        .contains("merged.renameTo(target)"));
+        assertTrue("temporary segment directory must be removed",
+                method(manager, "private void runHls(DownloadTask task, AtomicBoolean cancel)")
+                        .contains("Path.clear(dir)"));
+        String store = read("app/src/mobile/java", PACKAGE, "DownloadStore.java");
+        assertTrue("m3u8 output must be a single .ts file", store.contains("isHls(url) ? \".ts\" : extension(url)"));
         String parser = read("app/src/mobile/java", PACKAGE, "HlsPlaylist.java");
         assertTrue(parser.contains("#EXT-X-STREAM-INF"));
         assertTrue(parser.contains("#EXTINF:"));
@@ -66,12 +76,9 @@ public class MobileDownloadSourceTest {
         assertTrue(parser.contains("#EXT-X-DISCONTINUITY"));
         assertTrue(parser.contains("UrlUtil.resolve(baseUrl, line)"));
         assertTrue(parser.contains("AES-128"));
-        assertFalse("local playlist must not keep network encryption keys",
-                method(parser, "public static String localPlaylist(HlsPlaylist playlist, List<String> localNames, String taskId)")
-                        .contains("#EXT-X-KEY"));
-        assertTrue("local playlist must point at the task-owned segment directory",
-                method(parser, "public static String localPlaylist(HlsPlaylist playlist, List<String> localNames, String taskId)")
-                        .contains("taskId + \"/\""));
+        String activity = read("app/src/mobile/java", PACKAGE, "DownloadActivity.java");
+        assertTrue("legacy local playlists still get repaired before offline playback",
+                activity.contains("task.hls && DownloadStore.isHls(task.fileName)"));
     }
 
     @Test
@@ -148,6 +155,11 @@ public class MobileDownloadSourceTest {
         String dialog = read("app/src/mobile/java", "com/fongmi/android/tv/ui/dialog", "BatchDownloadDialog.java");
         assertTrue(dialog.contains("setFragmentResult(REQUEST_KEY, bundle)"));
         assertTrue(dialog.contains("submit(Collections.singletonList(item))"));
+        assertTrue(dialog.contains("DownloadActivity.start(activity)"));
+        assertTrue(dialog.contains("GROUP_SIZE = 30"));
+        assertTrue(dialog.contains("new GridLayoutManager(context, 3)"));
+        assertTrue(dialog.contains("R.string.download_list"));
+        assertTrue(dialog.contains("getString(R.string.download_group_range"));
         for (String layout : new String[]{"layout", "layout-land", "layout-sw600dp", "layout-sw600dp-land"}) {
             String xml = read("app/src/mobile/res/" + layout, "", "activity_video.xml");
             assertTrue(layout + " must expose the detail-header download action", xml.contains("@+id/downloadAction"));

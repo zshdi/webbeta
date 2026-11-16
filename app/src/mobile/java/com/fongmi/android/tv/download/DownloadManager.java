@@ -15,7 +15,6 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
@@ -43,11 +42,11 @@ import okhttp3.Response;
  * 手机端内置下载引擎（单例）。
  *
  * <p>两类任务：单文件直链走 OkHttp + Range 断点续传；m3u8 走
- * 「解析清单 → 6 线程并行下载 TS 分片 → AES-128 解密 → 生成本地 m3u8」，
+ * 「解析清单 → 6 线程并行下载 TS 分片 → AES-128 解密 → 按序拼接成单个 TS 文件」，
  * 与 /sdcard/MT2/mcp/手机.apk 的 M3U8VideoDownloadTask 语义一致。</p>
  *
- * <p>本仓库没有 jeffmony/m3u8library 与 libmedia_muxer.so，因此不提供
- * 「合并成单个 MP4」，产出的是本地 m3u8 + 分片目录（可离线播放）。</p>
+ * <p>本仓库没有 jeffmony/m3u8library 与 libmedia_muxer.so，因此不转封装 MP4；
+ * 仅把解密后的 MPEG-TS 分片合并为单文件，产出目录里不再保留分片和本地清单。</p>
  */
 public final class DownloadManager {
 
@@ -471,16 +470,33 @@ public final class DownloadManager {
             }
             if (done.get() < size) throw new IOException("m3u8 分片未全部下载完成");
             File target = DownloadStore.target(task);
-            String local = HlsPlaylist.localPlaylist(media, names, task.id);
-            try (FileOutputStream out = new FileOutputStream(target, false)) {
-                out.write(local.getBytes(StandardCharsets.UTF_8));
+            File merged = DownloadStore.part(task);
+            if (merged.exists() && !merged.delete()) throw new IOException("Unable to reset merged file");
+            long mergedSize = 0;
+            try (OutputStream out = new FileOutputStream(merged, false)) {
+                byte[] buffer = new byte[BUFFER_SIZE];
+                for (String name : names) {
+                    File file = new File(dir, name);
+                    if (!file.isFile() || file.length() <= 0) throw new IOException("m3u8 分片缺失");
+                    try (InputStream in = new java.io.FileInputStream(file)) {
+                        int read;
+                        while ((read = in.read(buffer)) != -1) {
+                            if (cancel.get()) throw new IOException("cancelled");
+                            out.write(buffer, 0, read);
+                            mergedSize += read;
+                        }
+                    }
+                }
                 out.flush();
             }
+            if (target.exists() && !target.delete()) throw new IOException("Unable to replace existing download");
+            if (!merged.renameTo(target)) throw new IOException("Unable to publish merged download");
+            com.github.catvod.utils.Path.clear(dir);
             synchronized (DownloadManager.this) {
                 task.state = DownloadTask.STATE_DONE;
                 task.segmentDone = size;
-                task.downloaded = bytes.get();
-                task.total = bytes.get();
+                task.downloaded = mergedSize;
+                task.total = mergedSize;
                 persist();
             }
             finish(task);
