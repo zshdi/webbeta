@@ -17,6 +17,13 @@
         app:showAsAction="always" />
 
     <item
+        android:id="@+id/downloads"
+        android:icon="@drawable/ic_sync_download"
+        android:title="@string/download_setting_entry"
+        app:iconTint="@color/white"
+        app:showAsAction="always" />
+
+    <item
         android:id="@+id/web_home_fullscreen"
         android:icon="@drawable/ic_control_fullscreen"
         android:title="@string/play_fullscreen"
