@@ -3,6 +3,7 @@ package com.fongmi.android.tv.download;
 import android.media.MediaCodec;
 import android.media.MediaFormat;
 import android.media.MediaMuxer;
+import android.util.Log;
 
 import androidx.annotation.Nullable;
 import androidx.media3.common.C;
@@ -47,13 +48,16 @@ import java.util.List;
  */
 public final class HlsMp4Muxer {
 
+    private static final String TAG = "HlsMp4Muxer";
+
     /** 返回 true 表示转封装成功；失败时输出文件会被删除，调用方应回退 TS。 */
     public static boolean remux(File tsInput, File mp4Output, Cancel cancel) {
         if (tsInput == null || mp4Output == null || !tsInput.isFile() || tsInput.length() <= 0) return false;
         try {
             new Runner(tsInput, mp4Output, cancel).run();
             return mp4Output.isFile() && mp4Output.length() > 0;
-        } catch (Throwable ignored) {
+        } catch (Throwable e) {
+            Log.w(TAG, "remux failed, fallback to TS: " + e, e);
             mp4Output.delete();
             return false;
         }
@@ -246,12 +250,17 @@ public final class HlsMp4Muxer {
             if (track.isVideo() && !track.wroteAny && !sample.key) return;
             long relative = sample.timeUs - baseUs;
             if (relative < 0) relative = 0;
-            // 不强行修正 PTS：含 B 帧的流在解码顺序上 PTS 本就不单调，
-            // MediaMuxer 内部会生成 ctts；若设备实现拒绝则整体回退 TS。
+            // Android MediaMuxer 要求 presentationTimeUs 严格单调递增。含 B 帧的 H.264 在
+            // 解码顺序上 PTS 会回退，这里用正常帧间隔兜底成正序；B 帧的微小显示偏移由此丢失，
+            // 但换来可 seek 的完整 MP4，比回退成不可 seek 的 TS 强得多。
+            if (track.wroteAny && relative <= track.lastUs) relative = track.lastUs + track.stepUs();
+            track.lastUs = relative;
             track.wroteAny = true;
+            // MediaMuxer 的 H264 track 需要 AVCC（每 NAL 4 字节长度前缀）样本，不能直接写 Annex-B。
+            byte[] payload = track.isVideo() ? toAvcc(sample.bytes) : sample.bytes;
             MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();
-            info.set(0, sample.bytes.length, relative, sample.key ? MediaCodec.BUFFER_FLAG_KEY_FRAME : 0);
-            muxer.writeSampleData(track.muxerIndex, ByteBuffer.wrap(sample.bytes), info);
+            info.set(0, payload.length, relative, sample.key ? MediaCodec.BUFFER_FLAG_KEY_FRAME : 0);
+            muxer.writeSampleData(track.muxerIndex, ByteBuffer.wrap(payload), info);
         }
 
         private void stopMuxer() throws IOException {
@@ -281,8 +290,9 @@ public final class HlsMp4Muxer {
             MediaFormat result = MediaFormat.createVideoFormat(format.sampleMimeType, format.width, format.height);
             if (format.frameRate > 0) result.setInteger(MediaFormat.KEY_FRAME_RATE, Math.round(format.frameRate));
             result.setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, 2 * 1024 * 1024);
-            result.setByteBuffer("csd-0", ByteBuffer.wrap(annexB(initialization.get(0))));
-            result.setByteBuffer("csd-1", ByteBuffer.wrap(annexB(initialization.get(1))));
+            // media3 的 SPS/PPS 带 00 00 01 起始码；MediaMuxer 的 csd 要裸 NAL（去掉起始码）。
+            result.setByteBuffer("csd-0", ByteBuffer.wrap(stripStartCode(initialization.get(0))));
+            result.setByteBuffer("csd-1", ByteBuffer.wrap(stripStartCode(initialization.get(1))));
             return result;
         }
 
@@ -299,15 +309,64 @@ public final class HlsMp4Muxer {
             return result;
         }
 
-        /** media3 的 SPS/PPS 已带 3 字节起始码；只有缺失时才补 4 字节起始码。 */
-        private static byte[] annexB(byte[] nal) {
-            if (nal.length >= 3 && nal[0] == 0 && nal[1] == 0 && nal[2] == 1) return nal;
-            if (nal.length >= 4 && nal[0] == 0 && nal[1] == 0 && nal[2] == 0 && nal[3] == 1) return nal;
-            byte[] result = new byte[nal.length + 4];
-            result[2] = 0;
-            result[3] = 1;
-            System.arraycopy(nal, 0, result, 4, nal.length);
+        /** 去掉 00 00 01 / 00 00 00 01 起始码，返回裸 NAL（MediaMuxer csd 需要）。 */
+        private static byte[] stripStartCode(byte[] nal) {
+            int sc = startCodeLength(nal, 0);
+            if (sc == 0) return nal;
+            byte[] result = new byte[nal.length - sc];
+            System.arraycopy(nal, sc, result, 0, result.length);
             return result;
+        }
+
+        /**
+         * Annex-B（00 00 01 / 00 00 00 01 分隔）转 AVCC（每 NAL 前 4 字节长度）。
+         * MediaMuxer 的 H264 track 只接受 AVCC 样本。
+         */
+        private static byte[] toAvcc(byte[] annexB) throws IOException {
+            int nalCount = 0;
+            int i = 0;
+            while (i + 3 <= annexB.length) {
+                int sc = startCodeLength(annexB, i);
+                if (sc > 0) {
+                    nalCount++;
+                    i += sc;
+                } else {
+                    i++;
+                }
+            }
+            if (nalCount == 0) throw new IOException("no annex-b start code found");
+            byte[] result = new byte[annexB.length + nalCount * 4];
+            int out = 0;
+            i = 0;
+            int nalStart = -1;
+            while (i < annexB.length) {
+                int sc = startCodeLength(annexB, i);
+                if (sc > 0) {
+                    if (nalStart >= 0) out = writeLengthPrefix(result, out, annexB, nalStart, i - nalStart);
+                    i += sc;
+                    nalStart = i;
+                } else {
+                    i++;
+                }
+            }
+            if (nalStart >= 0) out = writeLengthPrefix(result, out, annexB, nalStart, annexB.length - nalStart);
+            if (out != result.length) throw new IOException("avcc size mismatch");
+            return result;
+        }
+
+        private static int writeLengthPrefix(byte[] out, int outOffset, byte[] src, int srcOffset, int length) {
+            out[outOffset] = (byte) (length >>> 24);
+            out[outOffset + 1] = (byte) (length >>> 16);
+            out[outOffset + 2] = (byte) (length >>> 8);
+            out[outOffset + 3] = (byte) length;
+            System.arraycopy(src, srcOffset, out, outOffset + 4, length);
+            return outOffset + 4 + length;
+        }
+
+        private static int startCodeLength(byte[] data, int offset) {
+            if (offset + 3 <= data.length && data[offset] == 0 && data[offset + 1] == 0 && data[offset + 2] == 1) return 3;
+            if (offset + 4 <= data.length && data[offset] == 0 && data[offset + 1] == 0 && data[offset + 2] == 0 && data[offset + 3] == 1) return 4;
+            return 0;
         }
 
         private final class Reader implements DataReader {
@@ -349,6 +408,9 @@ public final class HlsMp4Muxer {
         int muxerIndex = -1;
         long pendingBytes;
         boolean wroteAny;
+        long lastUs;
+        /** 正常帧间隔（微秒），用于 B 帧 PTS 回退时兜底递增；默认 25fps=40000us。 */
+        long stepUs = 40000;
         /** format 已确定但编码不受支持/参数缺失：直接丢样本，避免无限堆积。 */
         boolean unmuxable;
         final ByteWindow window = new ByteWindow();
@@ -366,10 +428,17 @@ public final class HlsMp4Muxer {
             return format != null;
         }
 
+        long stepUs() {
+            return stepUs > 0 ? stepUs : 40000;
+        }
+
         @Override
         public void format(Format format) {
             this.format = format;
             this.unmuxable = !isMuxable(format);
+            if (format != null && format.frameRate > 0 && format.frameRate < 1000) {
+                this.stepUs = (long) (1_000_000L / format.frameRate);
+            }
         }
 
         boolean isMuxable(@Nullable Format format) {
