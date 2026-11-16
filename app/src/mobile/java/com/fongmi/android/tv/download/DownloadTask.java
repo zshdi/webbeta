@@ -1,0 +1,90 @@
+package com.fongmi.android.tv.download;
+
+import androidx.annotation.NonNull;
+
+import java.util.HashMap;
+import java.util.Locale;
+import java.util.Map;
+
+/**
+ * 手机端内置下载的一条任务记录。
+ *
+ * <p>用 JSON 文件持久化而不是 Room：本仓库主库 {@code AppDatabase} 有严格的
+ * identity-hash 校验与逐级 migration，新增实体需要注解处理器生成 schema；
+ * 下载清单是独立功能，落一份私有 JSON 可以完全避开主库版本升级的风险。</p>
+ *
+ * <p>字段与 OK影视 5.1.6 的 {@code bean.Download} 对齐：按 url 的 MD5 作为 id，
+ * 保存片名/封面/直链/请求头/创建时间，另外保存落盘文件名与进度状态。</p>
+ */
+public final class DownloadTask {
+
+    /** 状态：等待/下载中/暂停/完成/失败。 */
+    public static final int STATE_PENDING = 0;
+    public static final int STATE_RUNNING = 1;
+    public static final int STATE_PAUSED = 2;
+    public static final int STATE_DONE = 3;
+    public static final int STATE_ERROR = 4;
+
+    @NonNull
+    public String id = "";
+    @NonNull
+    public String vodName = "";
+    public String vodPic = "";
+    @NonNull
+    public String url = "";
+    @NonNull
+    public Map<String, String> header = new HashMap<>();
+    @NonNull
+    public String fileName = "";
+    public long createTime;
+    public long downloaded;
+    public long total;
+    public int state = STATE_PENDING;
+    public String error = "";
+
+    public DownloadTask() {
+    }
+
+    public static DownloadTask of(String id, String vodName, String vodPic, String url,
+                                  Map<String, String> header, String fileName) {
+        DownloadTask task = new DownloadTask();
+        task.id = id == null ? "" : id;
+        task.vodName = vodName == null ? "" : vodName;
+        task.vodPic = vodPic == null ? "" : vodPic;
+        task.url = url == null ? "" : url;
+        task.header = header == null ? new HashMap<>() : new HashMap<>(header);
+        task.fileName = fileName == null ? "" : fileName;
+        task.createTime = System.currentTimeMillis();
+        return task;
+    }
+
+    public boolean finished() {
+        return state == STATE_DONE;
+    }
+
+    public int progress() {
+        if (state == STATE_DONE) return 100;
+        if (total <= 0 || downloaded <= 0) return 0;
+        return (int) Math.min(99L, downloaded * 100L / total);
+    }
+
+    public String statusText() {
+        switch (state) {
+            case STATE_RUNNING:
+                return progress() + "%";
+            case STATE_PAUSED:
+                return "已暂停";
+            case STATE_DONE:
+                return "已完成";
+            case STATE_ERROR:
+                return "失败";
+            default:
+                return "等待中";
+        }
+    }
+
+    public String sizeText() {
+        return String.format(Locale.getDefault(), "%.1f/%.1f MB",
+                downloaded / 1024f / 1024f, total / 1024f / 1024f);
+    }
+}
