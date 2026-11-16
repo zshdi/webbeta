@@ -323,11 +323,17 @@ public final class HlsMp4Muxer {
          * MediaMuxer 的 H264 track 只接受 AVCC 样本。
          */
         private static byte[] toAvcc(byte[] annexB) throws IOException {
+            // 第一遍：记录每个起始码的位置和长度。
+            int capacity = annexB.length / 3 + 2;
+            int[] starts = new int[capacity];
+            int[] scLens = new int[capacity];
             int nalCount = 0;
             int i = 0;
-            while (i + 3 <= annexB.length) {
+            while (i < annexB.length) {
                 int sc = startCodeLength(annexB, i);
                 if (sc > 0) {
+                    starts[nalCount] = i;
+                    scLens[nalCount] = sc;
                     nalCount++;
                     i += sc;
                 } else {
@@ -335,22 +341,20 @@ public final class HlsMp4Muxer {
                 }
             }
             if (nalCount == 0) throw new IOException("no annex-b start code found");
-            byte[] result = new byte[annexB.length + nalCount * 4];
-            int out = 0;
-            i = 0;
-            int nalStart = -1;
-            while (i < annexB.length) {
-                int sc = startCodeLength(annexB, i);
-                if (sc > 0) {
-                    if (nalStart >= 0) out = writeLengthPrefix(result, out, annexB, nalStart, i - nalStart);
-                    i += sc;
-                    nalStart = i;
-                } else {
-                    i++;
-                }
+            // 输出长度 = Σ(4 字节长度前缀 + 去掉起始码后的 NAL 数据)。
+            int total = 0;
+            for (int k = 0; k < nalCount; k++) {
+                int nalEnd = k + 1 < nalCount ? starts[k + 1] : annexB.length;
+                total += 4 + (nalEnd - starts[k] - scLens[k]);
             }
-            if (nalStart >= 0) out = writeLengthPrefix(result, out, annexB, nalStart, annexB.length - nalStart);
-            if (out != result.length) throw new IOException("avcc size mismatch");
+            byte[] result = new byte[total];
+            int out = 0;
+            for (int k = 0; k < nalCount; k++) {
+                int nalStart = starts[k] + scLens[k];
+                int nalEnd = k + 1 < nalCount ? starts[k + 1] : annexB.length;
+                out = writeLengthPrefix(result, out, annexB, nalStart, nalEnd - nalStart);
+            }
+            if (out != total) throw new IOException("avcc size mismatch");
             return result;
         }
 

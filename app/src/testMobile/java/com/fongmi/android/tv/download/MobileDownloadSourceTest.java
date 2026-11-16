@@ -197,6 +197,21 @@ public class MobileDownloadSourceTest {
         assertTrue(task.contains("return \"排队中\";"));
     }
 
+    @Test
+    public void h264ToAvccSubtractsStartCodesAndAllocatesExactSize() throws Exception {
+        String muxer = read("app/src/mobile/java", PACKAGE, "HlsMp4Muxer.java");
+        String toAvcc = method(muxer, "private static byte[] toAvcc(byte[] annexB) throws IOException");
+        // 必须按起始码切分 NAL，且输出长度 = 4 字节前缀 + 去掉起始码后的 NAL 数据。
+        assertTrue(toAvcc.contains("startCodeLength(annexB, i)"));
+        assertTrue("AVCC length must subtract the removed start code, otherwise every sample throws",
+                toAvcc.contains("total += 4 + (nalEnd - starts[k] - scLens[k]);"));
+        assertTrue("AVCC conversion must be driven by the exact total, not annexB.length + nalCount*4",
+                toAvcc.contains("byte[] result = new byte[total];"));
+        // H264 csd 必须是去掉起始码的裸 SPS/PPS，sample 必须是 AVCC。
+        assertTrue(muxer.contains("ByteBuffer.wrap(stripStartCode(initialization.get(0)))"));
+        assertTrue(muxer.contains("track.isVideo() ? toAvcc(sample.bytes) : sample.bytes"));
+    }
+
     private static Path locate(String root, String pkg, String name) {
         Path path = Path.of(root).resolve(Path.of(pkg)).resolve(name);
         return Files.isRegularFile(path) ? path : Path.of("app").resolve(path);
