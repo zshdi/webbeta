@@ -52,6 +52,8 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
         with:
+          repository: ${{ github.repository }}
+          token: ${{ secrets.ACTIONS_TOKEN || github.token }}
           fetch-depth: 0
 
       - name: Set up JDK 21
@@ -293,7 +295,7 @@ jobs:
 
       - name: Create GitHub Release
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ secrets.ACTIONS_TOKEN || github.token }}
           RELEASE_NOTES: ${{ steps.release_notes.outputs.notes }}
         run: |
           PRERELEASE_FLAG=""
@@ -314,7 +316,7 @@ jobs:
 
       - name: Publish update channel manifests
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ secrets.ACTIONS_TOKEN || github.token }}
         run: |
           set -euo pipefail
           rm -rf channel-manifests other-channel-manifests
