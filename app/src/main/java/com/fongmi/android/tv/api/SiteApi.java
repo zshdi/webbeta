@@ -64,7 +64,10 @@ public class SiteApi {
         try {
             Result result = homeContentRaw(site);
             SiteHealthStore.recordHome(site, true, result.getList().size(), System.currentTimeMillis() - start, "");
-            if (!result.getList().isEmpty()) VodConfig.get().markHomeReady();
+            // 短剧/T4 这类源首页只返回分类（types）没有 list，内容在分类接口里。
+            // 只要首页拿到 list 或 types 都算就绪，避免 LabAutoStart 误判「源未就绪」而在
+            // mihomo 代理起来后又补刷一次首页（用户已经看到内容却被重置）。
+            if (!result.getList().isEmpty() || !result.getTypes().isEmpty()) VodConfig.get().markHomeReady();
             return result;
         } catch (Exception e) {
             SiteHealthStore.recordHome(site, false, 0, System.currentTimeMillis() - start, e.getMessage());
@@ -113,6 +116,9 @@ public class SiteApi {
         try {
             Result result = categoryContentRaw(key, tid, page, filter, extend);
             SiteHealthStore.recordCategory(key, true, result.getList().size(), System.currentTimeMillis() - start, "");
+            // py 源（catvod spider）常见「无首页、只有分类」：内容都在 categoryContent 里。
+            // 分类拿到内容即视为源已就绪，避免 LabAutoStart 误判后在 mihomo 代理起来时补刷首页。
+            if (!result.getList().isEmpty()) VodConfig.get().markHomeReady();
             return result;
         } catch (Exception e) {
             SiteHealthStore.recordCategory(key, false, 0, System.currentTimeMillis() - start, e.getMessage());
