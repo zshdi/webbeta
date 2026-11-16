@@ -130,6 +130,9 @@ public class MobileDownloadSourceTest {
         assertTrue(activity.contains("rewriteHlsUris(text, task.id + \"/\")"));
         assertTrue("downloaded episodes of one series must be sorted together",
                 activity.contains("a.seriesGroupKey().compareTo(b.seriesGroupKey())"));
+        assertTrue("HLS (.m3u8) episodes must also join series aggregation",
+                !method(activity, "private List<DownloadTask> collectSeries(DownloadTask task)")
+                        .contains("DownloadStore.isHls(item.fileName)"));
         assertTrue("series playback must load all downloaded episodes together",
                 activity.contains("VideoActivity.startLocalSeries(this, series, task)"));
 
