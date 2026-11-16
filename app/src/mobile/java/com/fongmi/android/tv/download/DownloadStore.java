@@ -186,7 +186,19 @@ public final class DownloadStore {
     /** 生成安全的文件名：保留可读的片名，去掉路径分隔与控制字符，补上扩展名。 */
     public static String fileName(String displayName, String url) {
         String base = sanitize(displayName);
-        String ext = isHls(url) ? ".mp4" : extension(url);
+        if (isHls(url)) {
+            // m3u8 的产物是转封装后的 MP4：先去掉片名里遗留的视频扩展名，避免出现 x.ts.mp4。
+            String lower = base.toLowerCase(Locale.US);
+            for (String ext : new String[]{".m3u8", ".ts", ".mp4", ".mkv", ".flv", ".avi", ".mov", ".webm"}) {
+                if (lower.endsWith(ext)) {
+                    base = base.substring(0, base.length() - ext.length());
+                    break;
+                }
+            }
+            if (base.isEmpty()) base = "webhtv";
+            return base + ".mp4";
+        }
+        String ext = extension(url);
         if (base.isEmpty()) base = "webhtv";
         if (ext.isEmpty()) ext = ".mp4";
         if (!base.toLowerCase(Locale.US).endsWith(ext)) base = base + ext;
