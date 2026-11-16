@@ -193,6 +193,7 @@ public class MobileDownloadSourceTest {
         assertTrue(enqueuer.contains("DownloadManager.get().enqueue"));
         assertTrue("batch download must carry series grouping info",
                 enqueuer.contains("DownloadManager.get().enqueue(name, pic, url, header, seriesKey, epName)"));
+        String manager = read("app/src/mobile/java", PACKAGE, "DownloadManager.java");
         assertTrue("enqueue must use per-series file paths",
                 manager.contains("DownloadStore.fileName(displayName, url, seriesKey);"));
         assertTrue("series key must encode site+flag+name",
