@@ -314,9 +314,9 @@ public final class DownloadActivity extends AppCompatActivity implements Downloa
         String key = task.seriesGroupKey();
         List<DownloadTask> result = new ArrayList<>();
         for (DownloadTask item : DownloadManager.get().tasks()) {
-            // m3u8 清单任务本身内含全部集，不能再当作「一集」参与多文件拼播。
-            if (!item.finished() || !key.equals(item.seriesGroupKey())
-                    || DownloadStore.isHls(item.fileName)) continue;
+            // 方案乙下 HLS 每集是独立的本地 .m3u8 清单，路径走 LocalSeries Base64 编码，
+            // 不再有 '#'/'$' 分隔冲突，可和 MP4 集一样参与剧集聚合与真实集号显示。
+            if (!item.finished() || !key.equals(item.seriesGroupKey())) continue;
             result.add(item);
         }
         Collections.sort(result, (a, b) -> {
