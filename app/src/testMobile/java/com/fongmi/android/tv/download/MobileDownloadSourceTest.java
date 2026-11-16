@@ -62,18 +62,23 @@ public class MobileDownloadSourceTest {
                         .contains("for (String name : names)"));
         assertTrue("merged bytes must be published as the only target file",
                 method(manager, "private void runHls(DownloadTask task, AtomicBoolean cancel)")
+                        .contains("merged.renameTo(tsTarget)")
+                        || method(manager, "private void runHls(DownloadTask task, AtomicBoolean cancel)")
                         .contains("merged.renameTo(target)"));
         assertTrue("HLS output should prefer MP4 remux",
                 method(manager, "private void runHls(DownloadTask task, AtomicBoolean cancel)")
-                        .contains("HlsMp4Muxer.remux(merged, target, remuxCancel::get)"));
-        assertTrue("remux fallback must keep a single TS file",
+                        .contains("HlsMp4Muxer.remux(merged, target, cancel::get)"));
+        assertTrue("remux fallback must keep a single TS file with a .ts name",
                 method(manager, "private void runHls(DownloadTask task, AtomicBoolean cancel)")
-                        .contains("merged.renameTo(target)"));
+                        .contains("DownloadStore.hlsFallbackTarget(task)")
+                        && method(manager, "private void runHls(DownloadTask task, AtomicBoolean cancel)")
+                        .contains("merged.renameTo(tsTarget)"));
         assertTrue("temporary segment directory must be removed",
                 method(manager, "private void runHls(DownloadTask task, AtomicBoolean cancel)")
                         .contains("Path.clear(dir)"));
         String store = read("app/src/mobile/java", PACKAGE, "DownloadStore.java");
-        assertTrue("m3u8 output must be a single .ts file", store.contains("isHls(url) ? \".ts\" : extension(url)"));
+        assertTrue("m3u8 output must default to a single .mp4 file", store.contains("isHls(url) ? \".mp4\" : extension(url)"));
+        assertTrue("HLS fallback must rename the container to .ts", store.contains("return new File(directory(), name + \".ts\");"));
         String parser = read("app/src/mobile/java", PACKAGE, "HlsPlaylist.java");
         assertTrue(parser.contains("#EXT-X-STREAM-INF"));
         assertTrue(parser.contains("#EXTINF:"));

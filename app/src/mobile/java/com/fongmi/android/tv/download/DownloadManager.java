@@ -42,11 +42,8 @@ import okhttp3.Response;
  * 手机端内置下载引擎（单例）。
  *
  * <p>两类任务：单文件直链走 OkHttp + Range 断点续传；m3u8 走
- * 「解析清单 → 6 线程并行下载 TS 分片 → AES-128 解密 → 按序拼接成单个 TS 文件」，
- * 与 /sdcard/MT2/mcp/手机.apk 的 M3U8VideoDownloadTask 语义一致。</p>
- *
- * <p>本仓库没有 jeffmony/m3u8library 与 libmedia_muxer.so，因此不转封装 MP4；
- * 仅把解密后的 MPEG-TS 分片合并为单文件，产出目录里不再保留分片和本地清单。</p>
+ * 「解析清单 → 6 线程并行下载 TS 分片 → AES-128 解密 → 按序拼接 → 转封装为 MP4」。
+ * 转封装只做容器转换（H.264 + AAC），失败时回退发布单个 TS 文件。</p>
  */
 public final class DownloadManager {
 
@@ -308,6 +305,7 @@ public final class DownloadManager {
                 if (target.exists() && !target.delete()) throw new IOException("Unable to replace existing download");
                 if (!part.renameTo(target)) throw new IOException("Unable to publish download");
                 synchronized (DownloadManager.this) {
+                    task.fileName = target.getName();
                     task.state = DownloadTask.STATE_DONE;
                     task.downloaded = target.length();
                     task.total = task.downloaded;
@@ -488,18 +486,23 @@ public final class DownloadManager {
                 }
                 out.flush();
             }
-            File target = DownloadStore.target(task);
+            File target = DownloadStore.hlsMp4Target(task);
             if (cancel.get()) throw new IOException("cancelled");
             // MP4 转封装失败（编码不支持/设备 MPEG4Writer 拒绝等）自动回退 TS 单文件。
-            AtomicBoolean remuxCancel = new AtomicBoolean(false);
-            if (HlsMp4Muxer.remux(merged, target, remuxCancel::get)) {
+            // 回退时必须改用 .ts 扩展名：内容仍是 MPEG-TS，播放器按扩展名选解复用器。
+            if (HlsMp4Muxer.remux(merged, target, cancel::get)) {
                 merged.delete();
             } else {
-                if (target.exists() && !target.delete()) throw new IOException("Unable to replace existing download");
-                if (!merged.renameTo(target)) throw new IOException("Unable to publish merged download");
+                // 用户在转封装期间暂停/取消：不能把半成品当完成品发布。
+                if (cancel.get()) throw new IOException("cancelled");
+                File tsTarget = DownloadStore.hlsFallbackTarget(task);
+                if (tsTarget.exists() && !tsTarget.delete()) throw new IOException("Unable to replace existing download");
+                if (!merged.renameTo(tsTarget)) throw new IOException("Unable to publish merged download");
+                target = tsTarget;
             }
             com.github.catvod.utils.Path.clear(dir);
             synchronized (DownloadManager.this) {
+                task.fileName = target.getName();
                 task.state = DownloadTask.STATE_DONE;
                 task.segmentDone = size;
                 task.downloaded = target.length();
@@ -640,8 +643,7 @@ public final class DownloadManager {
             if (TextUtils.isEmpty(task.fileName)) task.fileName = DownloadStore.fileName(task.vodName, task.url);
             if (DownloadStore.isHls(task.url)) task.hls = true;
             if (task.state == DownloadTask.STATE_RUNNING) task.state = DownloadTask.STATE_PENDING;
-            File target = DownloadStore.target(task);
-            if (task.state == DownloadTask.STATE_DONE && (!target.isFile() || target.length() <= 0)) {
+            if (task.state == DownloadTask.STATE_DONE && (!DownloadStore.resolveTarget(task).isFile() || DownloadStore.resolveTarget(task).length() <= 0)) {
                 task.state = DownloadTask.STATE_PAUSED;
                 task.downloaded = 0;
                 task.segmentDone = 0;
