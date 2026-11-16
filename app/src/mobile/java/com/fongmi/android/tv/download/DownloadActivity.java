@@ -277,7 +277,7 @@ public final class DownloadActivity extends AppCompatActivity implements Downloa
      * 离线本地文件先弹一个需要联网匹配的详情页。</p>
      */
     private void play(DownloadTask task) {
-        File target = DownloadStore.target(task);
+        File target = DownloadStore.resolveTarget(task);
         if (!target.isFile() || target.length() <= 0) {
             Notify.show(R.string.download_play_missing);
             return;

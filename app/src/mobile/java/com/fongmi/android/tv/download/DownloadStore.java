@@ -84,6 +84,41 @@ public final class DownloadStore {
         return new File(directory(), task.fileName);
     }
 
+    /** MP4 转封装失败时的回退文件：内容仍是 MPEG-TS，因此必须用 .ts 扩展名。 */
+    public static File hlsFallbackTarget(@NonNull DownloadTask task) {
+        return hlsTarget(task, ".ts");
+    }
+
+    /** MP4 转封装的目标文件：无论任务当前扩展名是什么（含此前回退成 .ts 的旧任务），都用 .mp4。 */
+    public static File hlsMp4Target(@NonNull DownloadTask task) {
+        return hlsTarget(task, ".mp4");
+    }
+
+    private static File hlsTarget(@NonNull DownloadTask task, String extension) {
+        String name = task.fileName == null ? "" : task.fileName;
+        int dot = name.lastIndexOf('.');
+        if (dot > 0) name = name.substring(0, dot);
+        if (name.isEmpty()) name = "webhtv";
+        return new File(directory(), name + extension);
+    }
+
+    /**
+     * 实际存在的产物：HLS 任务可能因转封装失败而改名成 .ts，或旧任务记录里仍是 .mp4，
+     * 因此逐个探测后再退回 {@link #target(DownloadTask)}。
+     */
+    @NonNull
+    public static File resolveTarget(@NonNull DownloadTask task) {
+        File direct = target(task);
+        if (direct.isFile() && direct.length() > 0) return direct;
+        if (task.hls) {
+            File mp4 = hlsMp4Target(task);
+            if (mp4.isFile() && mp4.length() > 0) return mp4;
+            File ts = hlsFallbackTarget(task);
+            if (ts.isFile() && ts.length() > 0) return ts;
+        }
+        return direct;
+    }
+
     /** m3u8 任务的分片目录：以任务 id 隔离，避免同名剧集互相覆盖。 */
     public static File segmentDir(@NonNull DownloadTask task) {
         File dir = new File(directory(), task.id);
@@ -103,6 +138,12 @@ public final class DownloadStore {
             File target = target(task);
             if (part.exists()) part.delete();
             if (target.exists()) target.delete();
+            if (task.hls) {
+                File mp4 = hlsMp4Target(task);
+                File ts = hlsFallbackTarget(task);
+                if (mp4.exists()) mp4.delete();
+                if (!ts.equals(mp4) && ts.exists()) ts.delete();
+            }
             Path.clear(segmentDir(task));
         } catch (Exception ignored) {
         }
