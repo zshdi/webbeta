@@ -141,12 +141,15 @@ public class MobileDownloadSourceTest {
         assertTrue(manager.contains("public synchronized void delete(Collection<String> ids)"));
 
         String setting = read("app/src/mobile/java", "com/fongmi/android/tv/ui/fragment", "SettingFragment.java");
-        assertTrue(setting.contains("mBinding.downloadEntry.setOnClickListener(this::onDownload);"));
-        assertTrue(setting.contains("DownloadActivity.start(requireContext());"));
+        assertFalse("settings must not expose a downloads entry; home icon is the only entry",
+                setting.contains("downloadEntry") || setting.contains("DownloadActivity"));
         String layout = read("app/src/mobile/res/layout", "", "fragment_setting.xml");
-        assertTrue(layout.contains("android:id=\"@+id/downloadEntry\""));
+        assertFalse("settings layout must not contain the downloads row",
+                layout.contains("android:id=\"@+id/downloadEntry\""));
+        String vod = read("app/src/mobile/java", "com/fongmi/android/tv/ui/fragment", "VodFragment.java");
+        assertTrue("home toolbar must keep the downloads icon entry",
+                vod.contains("R.id.downloads") && vod.contains("DownloadActivity.start(requireActivity());"));
         String strings = read("app/src/mobile/res/values", "", "strings.xml");
-        assertTrue(strings.contains("name=\"download_setting_entry\""));
         assertTrue(strings.contains("name=\"download_play\""));
     }
 
