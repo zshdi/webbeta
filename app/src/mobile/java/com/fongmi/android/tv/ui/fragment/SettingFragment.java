@@ -19,6 +19,7 @@ import com.fongmi.android.tv.bean.Live;
 import com.fongmi.android.tv.bean.Site;
 import com.fongmi.android.tv.databinding.FragmentSettingBinding;
 import com.fongmi.android.tv.db.AppDatabase;
+import com.fongmi.android.tv.download.DownloadActivity;
 import com.fongmi.android.tv.setting.ConfigSyncPolicy;
 import com.fongmi.android.tv.event.ConfigEvent;
 import com.fongmi.android.tv.event.RefreshEvent;
@@ -140,6 +141,7 @@ public class SettingFragment extends BaseFragment implements ConfigListener, Sit
         mBinding.tmdb.setOnClickListener(this::onTmdb);
         mBinding.ai.setOnClickListener(this::onAi);
         mBinding.personal.setOnClickListener(this::onPersonal);
+        mBinding.downloadEntry.setOnClickListener(this::onDownload);
         mBinding.player.setOnClickListener(this::onPlayer);
         mBinding.ad.setOnClickListener(this::onAd);
         mBinding.danmaku.setOnClickListener(this::onDanmaku);
@@ -276,6 +278,10 @@ public class SettingFragment extends BaseFragment implements ConfigListener, Sit
 
     private void onPersonal(View view) {
         getRoot().change(5);
+    }
+
+    private void onDownload(View view) {
+        DownloadActivity.start(requireContext());
     }
 
     private void onAppearance(View view) {

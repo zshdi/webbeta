@@ -22,6 +22,8 @@ public class MobileDownloadSourceTest {
         assertTrue(Files.isRegularFile(locate("app/src/mobile/java", PACKAGE, "DownloadService.java")));
         assertTrue(Files.isRegularFile(locate("app/src/mobile/java", PACKAGE, "DownloadActivity.java")));
         assertTrue(Files.isRegularFile(locate("app/src/mobile/java", PACKAGE, "HlsPlaylist.java")));
+        assertTrue(Files.isRegularFile(locate("app/src/mobile/java", PACKAGE, "DownloadEnqueuer.java")));
+        assertTrue(Files.isRegularFile(locate("app/src/mobile/java", "com/fongmi/android/tv/ui/dialog", "BatchDownloadDialog.java")));
         assertFalse("leanback must not ship any download class",
                 Files.isRegularFile(locate("app/src/leanback/java", PACKAGE, "DownloadManager.java")));
         assertFalse("main must not ship any download class",
@@ -53,7 +55,7 @@ public class MobileDownloadSourceTest {
         assertTrue(manager.contains("Task.submitLarge(() -> runHls(task, cancel));"));
         assertTrue(manager.contains("HLS_THREADS = 6"));
         assertTrue(manager.contains("HlsPlaylist.parse(response.body().string(), url)"));
-        assertTrue(manager.contains("HlsPlaylist.localPlaylist(media, names)"));
+        assertTrue(manager.contains("HlsPlaylist.localPlaylist(media, names, task.id)"));
         assertTrue(manager.contains("Cipher.getInstance(\"AES/CBC/PKCS5Padding\")"));
         assertTrue(manager.contains("直播 m3u8 不支持下载"));
         String parser = read("app/src/mobile/java", PACKAGE, "HlsPlaylist.java");
@@ -65,8 +67,11 @@ public class MobileDownloadSourceTest {
         assertTrue(parser.contains("UrlUtil.resolve(baseUrl, line)"));
         assertTrue(parser.contains("AES-128"));
         assertFalse("local playlist must not keep network encryption keys",
-                method(parser, "public static String localPlaylist(HlsPlaylist playlist, List<String> localNames)")
+                method(parser, "public static String localPlaylist(HlsPlaylist playlist, List<String> localNames, String taskId)")
                         .contains("#EXT-X-KEY"));
+        assertTrue("local playlist must point at the task-owned segment directory",
+                method(parser, "public static String localPlaylist(HlsPlaylist playlist, List<String> localNames, String taskId)")
+                        .contains("taskId + \"/\""));
     }
 
     @Test
@@ -97,18 +102,73 @@ public class MobileDownloadSourceTest {
     }
 
     @Test
-    public void mobileVideoActivityWiresTheDownloadButtonWithoutTouchingSharedCatalog() throws Exception {
+    public void downloadActivityClosesTheManagementAndOfflinePlaybackLoop() throws Exception {
+        String activity = read("app/src/mobile/java", PACKAGE, "DownloadActivity.java");
+        assertTrue(activity.contains("toggleSelectAll()"));
+        assertTrue(activity.contains("confirmDeleteSelected()"));
+        assertTrue(activity.contains("DownloadManager.get().delete(ids)"));
+        assertTrue(activity.contains("case DownloadTask.STATE_RUNNING:"));
+        assertTrue(activity.contains("DownloadManager.get().pause(task.id)"));
+        assertTrue(activity.contains("DownloadManager.get().start(task.id)"));
+        assertTrue(activity.contains("DownloadManager.get().retry(task.id)"));
+        assertTrue(activity.contains("VideoActivity.startLocalFile(this, target.getAbsolutePath(), displayName(task))"));
+        assertTrue(activity.contains("rewriteHlsUris(text, task.id + \"/\")"));
+
         String video = read("app/src/mobile/java", "com/fongmi/android/tv/ui/activity", "VideoActivity.java");
-        assertTrue(video.contains("setupDownloadButton();"));
-        assertTrue(method(video, "private void setupDownloadButton()")
-                .contains("mBinding.control.action.container.addView(button);"));
-        assertTrue(method(video, "private void onDownloadAction()")
-                .contains("DownloadManager.get()\n                .enqueue(name, pic, url, result.getHeader());"));
-        assertTrue(method(video, "private void onDownloadAction()").contains("result.getRealUrl()"));
-        assertFalse("download action must not be added to the shared player-button catalog",
-                method(video, "private void setupDownloadButton()").contains("addActionButton("));
+        assertTrue("offline playback must force the direct runtime detail mode",
+                method(video, "public static void startLocalFile(Activity activity, String path, String name)")
+                        .contains("EXTRA_DETAIL_RUNTIME_MODE, Setting.DETAIL_OPEN_DIRECT"));
+
+        String manager = read("app/src/mobile/java", PACKAGE, "DownloadManager.java");
+        assertTrue(manager.contains("public synchronized void delete(Collection<String> ids)"));
+
+        String setting = read("app/src/mobile/java", "com/fongmi/android/tv/ui/fragment", "SettingFragment.java");
+        assertTrue(setting.contains("mBinding.downloadEntry.setOnClickListener(this::onDownload);"));
+        assertTrue(setting.contains("DownloadActivity.start(requireContext());"));
+        String layout = read("app/src/mobile/res/layout", "", "fragment_setting.xml");
+        assertTrue(layout.contains("android:id=\"@+id/downloadEntry\""));
+        String strings = read("app/src/mobile/res/values", "", "strings.xml");
+        assertTrue(strings.contains("name=\"download_setting_entry\""));
+        assertTrue(strings.contains("name=\"download_play\""));
+    }
+
+    @Test
+    public void detailHeaderDownloadOpensEpisodeSelectionAndBatchEnqueue() throws Exception {
+        String video = read("app/src/mobile/java", "com/fongmi/android/tv/ui/activity", "VideoActivity.java");
+        assertTrue(video.contains("mBinding.downloadAction.setOnClickListener(view -> onDownloadAction());"));
+        assertTrue(video.contains("mBinding.downloadAction.setOnLongClickListener"));
+        assertTrue(video.contains("BatchDownloadDialog.REQUEST_KEY"));
+        assertTrue(method(video, "private void onDownloadAction()").contains("BatchDownloadDialog.create()"));
+        assertTrue(method(video, "private void onEpisodesDownload(ArrayList<Episode> items)")
+                .contains("DownloadEnqueuer.enqueueEpisodes"));
+        assertFalse("old control-bar download button must stay removed", video.contains("setupDownloadButton();"));
+        String enqueuer = read("app/src/mobile/java", PACKAGE, "DownloadEnqueuer.java");
+        assertTrue(enqueuer.contains("SiteApi.playerContentIsolated"));
+        assertTrue(enqueuer.contains("DownloadManager.get().enqueue"));
+        String dialog = read("app/src/mobile/java", "com/fongmi/android/tv/ui/dialog", "BatchDownloadDialog.java");
+        assertTrue(dialog.contains("setFragmentResult(REQUEST_KEY, bundle)"));
+        assertTrue(dialog.contains("submit(Collections.singletonList(item))"));
+        for (String layout : new String[]{"layout", "layout-land", "layout-sw600dp", "layout-sw600dp-land"}) {
+            String xml = read("app/src/mobile/res/" + layout, "", "activity_video.xml");
+            assertTrue(layout + " must expose the detail-header download action", xml.contains("@+id/downloadAction"));
+        }
         String leanback = read("app/src/leanback/java", "com/fongmi/android/tv/ui/activity", "VideoActivity.java");
         assertFalse("leanback VideoActivity must not reference the download feature", leanback.contains("DownloadManager"));
+    }
+
+    @Test
+    public void queueKeepsAtMostThreeRunningAndRefillsAfterEveryTerminalState() throws Exception {
+        String manager = read("app/src/mobile/java", PACKAGE, "DownloadManager.java");
+        assertTrue(manager.contains("MAX_RUNNING = 3"));
+        assertTrue(manager.contains("task.state = DownloadTask.STATE_PENDING"));
+        assertTrue(manager.contains("public synchronized void pumpQueue()"));
+        assertTrue(manager.contains("private void launchLocked(DownloadTask task)"));
+        assertTrue(manager.contains("pumpQueueAsync();"));
+        assertTrue("cold start must requeue interrupted downloads",
+                method(manager, "private static List<DownloadTask> normalize(List<DownloadTask> items)")
+                        .contains("task.state = DownloadTask.STATE_PENDING"));
+        String task = read("app/src/mobile/java", PACKAGE, "DownloadTask.java");
+        assertTrue(task.contains("return \"排队中\";"));
     }
 
     private static Path locate(String root, String pkg, String name) {

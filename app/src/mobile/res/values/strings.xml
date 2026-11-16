@@ -24,6 +24,24 @@
     <string name="download_unsupported">当前地址不支持内置下载</string>
     <string name="download_no_url">播放地址还没准备好</string>
     <string name="download_hls_hint">m3u8 将下载全部分片并生成本地播放清单</string>
+    <string name="download_setting_entry">我的下载</string>
+    <string name="download_play">播放</string>
+    <string name="download_select">多选</string>
+    <string name="download_select_exit">退出多选</string>
+    <string name="download_select_all">全选</string>
+    <string name="download_select_none">取消全选</string>
+    <string name="download_delete_selected">删除选中（%1$d）</string>
+    <string name="download_selected_count">已选 %1$d 项</string>
+    <string name="download_batch_delete_title">删除下载任务</string>
+    <string name="download_batch_delete_confirm">确定删除选中的 %1$d 个下载任务及其本地文件吗？</string>
+    <string name="download_batch_deleted">已删除 %1$d 个下载任务</string>
+    <string name="download_play_missing">下载文件不存在，无法播放</string>
+    <string name="download_play_failed">无法打开本地播放器</string>
+    <string name="download_select_episodes">选集下载 · %1$s</string>
+    <string name="download_download_selected">下载选中（%1$d）</string>
+    <string name="download_batch_added">已加入 %1$d 个下载，跳过 %2$d 个</string>
+    <string name="download_no_episodes">当前线路没有可下载的选集</string>
+    <string name="download_queued">排队中</string>
 
     <!-- Nav -->
     <string name="nav_vod">Vod</string>

@@ -161,6 +161,7 @@ import com.fongmi.android.tv.ui.dialog.CastDialog;
 import com.fongmi.android.tv.ui.dialog.CodecCapabilityDialog;
 import com.fongmi.android.tv.ui.dialog.ControlDialog;
 import com.fongmi.android.tv.ui.dialog.DanmakuDialog;
+import com.fongmi.android.tv.ui.dialog.BatchDownloadDialog;
 import com.fongmi.android.tv.ui.dialog.EpisodeGridDialog;
 import com.fongmi.android.tv.ui.dialog.EpisodeListDialog;
 import com.fongmi.android.tv.ui.dialog.InfoDialog;
@@ -736,6 +737,27 @@ private final Task.Scope mPersonalRecommendationTasks = new Task.Scope(Task.reco
         if (TextUtils.isEmpty(path)) return;
         PushParser.Parsed push = PushParser.of("file://" + path, TextUtils.isEmpty(title) ? new File(path).getName() : title);
         start(activity, SiteApi.PUSH, push.getId(), push.getName());
+    }
+
+    /**
+     * 离线下载文件专用：强制 DIRECT 运行时详情模式并跳过 TMDB 独立详情页。
+     * 断网时不能因为用户开着独立 TMDB 详情而先去联网匹配片名。
+     */
+    public static void startLocalFile(Activity activity, String path, String name) {
+        if (activity == null || TextUtils.isEmpty(path)) return;
+        String title = TextUtils.isEmpty(name) ? new File(path).getName() : name.replace('|', '_');
+        PushParser.Parsed push = PushParser.of("file://" + path, title);
+        Intent intent = new Intent(activity, VideoActivity.class);
+        intent.putExtra("key", SiteApi.PUSH);
+        intent.putExtra("id", push.getId());
+        intent.putExtra("name", title);
+        intent.putExtra("collect", false);
+        intent.putExtra("scan", false);
+        intent.putExtra("cast", false);
+        intent.putExtra("tmdbMode", false);
+        intent.putExtra("detail_mode", Setting.DETAIL_OPEN_DIRECT);
+        intent.putExtra(EXTRA_DETAIL_RUNTIME_MODE, Setting.DETAIL_OPEN_DIRECT);
+        activity.startActivity(intent);
     }
 
     public static void cast(Activity activity, History history) {
@@ -1865,7 +1887,16 @@ private final Task.Scope mPersonalRecommendationTasks = new Task.Scope(Task.reco
         if (mBinding.following != null) mBinding.following.setOnClickListener(view -> onFollowing());
         mBinding.search.setOnClickListener(view -> onSearch());
         mBinding.castAction.setOnClickListener(guarded(this::onCast));
+        mBinding.downloadAction.setOnClickListener(view -> onDownloadAction());
+        mBinding.downloadAction.setOnLongClickListener(view -> {
+            com.fongmi.android.tv.download.DownloadActivity.start(this);
+            return true;
+        });
         mBinding.settingAction.setOnClickListener(view -> onSetting());
+        getSupportFragmentManager().setFragmentResultListener(BatchDownloadDialog.REQUEST_KEY, this, (requestKey, bundle) -> {
+            java.util.ArrayList<Episode> items = bundle.getParcelableArrayList(BatchDownloadDialog.EXTRA_EPISODES);
+            onEpisodesDownload(items);
+        });
         mBinding.actor.setOnClickListener(view -> onActor());
         mBinding.content.setOnClickListener(view -> onContent());
         mBinding.episodeTitle.setOnClickListener(view -> showManualTmdbSeasonDialog());
@@ -2207,7 +2238,6 @@ private final Task.Scope mPersonalRecommendationTasks = new Task.Scope(Task.reco
         addActionButton(PlayerButtonSetting.PREV, mBinding.control.action.prev);
         addActionButton(PlayerButtonSetting.NEXT, mBinding.control.action.next);
         addActionButton(PlayerButtonSetting.EPISODES, mBinding.control.action.episodes);
-        setupDownloadButton();
         applyActionButtonSettings();
         addActionButton(PlayerButtonSetting.CHANGE, mBinding.control.action.change2);
         PlayerButtonSetting.applyOrder(mBinding.control.action.container, mActionButtons);
@@ -2215,46 +2245,28 @@ private final Task.Scope mPersonalRecommendationTasks = new Task.Scope(Task.reco
         setPlayParamsState();
     }
 
-    /** 手机端内置下载入口：程序化挂到动作栏，不改布局 XML，也不进共享的按钮目录（电视端没有此功能）。 */
-    private void setupDownloadButton() {
-        com.google.android.material.textview.MaterialTextView button = new com.google.android.material.textview.MaterialTextView(this);
-        button.setId(View.generateViewId());
-        button.setText(R.string.download_action);
-        button.setTag("mobile_download_action");
-        button.setFocusable(true);
-        button.setTextColor(mBinding.control.action.episodes.getCurrentTextColor());
-        button.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, mBinding.control.action.episodes.getTextSize());
-        int pad = ResUtil.dp2px(8);
-        button.setPadding(pad, pad, pad, pad);
-        button.setBackgroundResource(android.R.color.transparent);
-        mBinding.control.action.container.addView(button);
-        button.setOnClickListener(view -> onDownloadAction());
-        button.setOnLongClickListener(view -> {
-            com.fongmi.android.tv.download.DownloadActivity.start(this);
-            return true;
-        });
+    private void onDownloadAction() {
+        Flag flag = getFlag();
+        List<Episode> episodes = flag == null ? null : flag.getEpisodes();
+        if (episodes == null || episodes.isEmpty()) {
+            Notify.show(R.string.download_no_episodes);
+            return;
+        }
+        BatchDownloadDialog.create().title(downloadTitle()).episodes(new ArrayList<>(episodes)).show(this);
     }
 
-    private void onDownloadAction() {
-        Result result = mAppliedPlayerResult;
-        String url = result == null ? "" : result.getRealUrl();
-        if (TextUtils.isEmpty(url)) {
-            Notify.show(R.string.download_no_url);
-            return;
-        }
-        Episode episode = getEpisode();
-        String name = mHistory == null || TextUtils.isEmpty(mHistory.getVodName()) ? getString(R.string.app_name) : mHistory.getVodName();
-        if (episode != null && !TextUtils.isEmpty(episode.getName())) name = name + "-" + episode.getName();
-        String pic = mHistory == null ? "" : mHistory.getVodPic();
-        com.fongmi.android.tv.download.DownloadTask task = com.fongmi.android.tv.download.DownloadManager.get()
-                .enqueue(name, pic, url, result.getHeader());
-        if (task == null) {
-            Notify.show(R.string.download_unsupported);
-            return;
-        }
-        Notify.show(com.fongmi.android.tv.download.DownloadStore.isHls(url)
-                ? getString(R.string.download_hls_hint)
-                : getString(R.string.download_added, name));
+    private String downloadTitle() {
+        if (mHistory != null && !TextUtils.isEmpty(mHistory.getVodName())) return mHistory.getVodName();
+        if (!TextUtils.isEmpty(getName())) return getName();
+        return getString(R.string.app_name);
+    }
+
+    private void onEpisodesDownload(ArrayList<Episode> items) {
+        if (items == null || items.isEmpty()) return;
+        Flag flag = getFlag();
+        String playFlag = flag == null ? "" : flag.getFlag();
+        String pic = mHistory == null ? getPic() : mHistory.getVodPic();
+        com.fongmi.android.tv.download.DownloadEnqueuer.enqueueEpisodes(getKey(), playFlag, PlayerSetting.getActivePlayer(), downloadTitle(), pic, items);
     }
 
     private void addActionButton(String id, View view) {
