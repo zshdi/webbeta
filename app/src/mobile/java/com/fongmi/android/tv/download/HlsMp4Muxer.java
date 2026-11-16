@@ -242,19 +242,12 @@ public final class HlsMp4Muxer {
         }
 
         private void writeSample(Track track, PendingSample sample) throws IOException {
+            // 首个视频样本必须有关键帧，否则 MP4 从中间开始会花屏；之前的样本丢弃。
             if (track.isVideo() && !track.wroteAny && !sample.key) return;
-            if (baseUs == C.TIME_UNSET) baseUs = sample.timeUs;
             long relative = sample.timeUs - baseUs;
             if (relative < 0) relative = 0;
-            if (track.wroteAny) {
-                long delta = relative - track.lastUs;
-                if (delta <= 0) {
-                    relative = track.lastUs + Math.max(1, track.lastDelta);
-                } else {
-                    track.lastDelta = delta;
-                }
-            }
-            track.lastUs = relative;
+            // 不强行修正 PTS：含 B 帧的流在解码顺序上 PTS 本就不单调，
+            // MediaMuxer 内部会生成 ctts；若设备实现拒绝则整体回退 TS。
             track.wroteAny = true;
             MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();
             info.set(0, sample.bytes.length, relative, sample.key ? MediaCodec.BUFFER_FLAG_KEY_FRAME : 0);
@@ -354,8 +347,6 @@ public final class HlsMp4Muxer {
         @Nullable
         Format format;
         int muxerIndex = -1;
-        long lastUs = 0;
-        long lastDelta = 1;
         long pendingBytes;
         boolean wroteAny;
         /** format 已确定但编码不受支持/参数缺失：直接丢样本，避免无限堆积。 */
