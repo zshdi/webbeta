@@ -315,7 +315,8 @@ public final class DownloadManager {
                 if (target.exists() && !target.delete()) throw new IOException("Unable to replace existing download");
                 if (!part.renameTo(target)) throw new IOException("Unable to publish download");
                 synchronized (DownloadManager.this) {
-                    task.fileName = target.getName();
+                    // 不能把 fileName 改成 target.getName()：剧集文件的 fileName 带 <剧名>/ 前缀，
+                    // 抹掉后播放时 resolveTarget() 会去根目录找裸文件名而报「文件不存在」。
                     task.state = DownloadTask.STATE_DONE;
                     task.downloaded = target.length();
                     task.total = task.downloaded;
@@ -628,12 +629,27 @@ public final class DownloadManager {
         }
     }
 
+    /**
+     * 修复旧版本写坏的任务：单文件下载完成时会把 fileName 回写成裸文件名，丢掉剧集目录前缀，
+     * 导致播放时到根目录找不到文件。这里按入队信息重新推导带前缀的路径，
+     * 只有当新路径下文件真实存在、且旧路径不存在时才回写，避免误伤正常任务。
+     */
+    private static void repairSeriesFileName(DownloadTask task) {
+        if (TextUtils.isEmpty(task.fileName) || task.fileName.contains("/")) return;
+        String expected = DownloadStore.fileName(task.vodName, task.url, task.seriesKey);
+        if (TextUtils.isEmpty(expected) || !expected.contains("/") || expected.equals(task.fileName)) return;
+        if (DownloadStore.target(task).isFile()) return;
+        File recovered = new File(DownloadStore.directory(), expected);
+        if (recovered.isFile() && recovered.length() > 0) task.fileName = expected;
+    }
+
     private static List<DownloadTask> normalize(List<DownloadTask> items) {
         List<DownloadTask> result = new ArrayList<>();
         for (DownloadTask task : items) {
             if (task == null || TextUtils.isEmpty(task.id) || TextUtils.isEmpty(task.url)) continue;
             if (task.header == null) task.header = new HashMap<>();
             if (TextUtils.isEmpty(task.fileName)) task.fileName = DownloadStore.fileName(task.vodName, task.url, task.seriesKey);
+            repairSeriesFileName(task);
             if (DownloadStore.isHls(task.url)) task.hls = true;
             if (task.state == DownloadTask.STATE_RUNNING) task.state = DownloadTask.STATE_PENDING;
             if (task.state == DownloadTask.STATE_DONE && (!DownloadStore.resolveTarget(task).isFile() || DownloadStore.resolveTarget(task).length() <= 0)) {
