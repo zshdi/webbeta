@@ -91,8 +91,8 @@ public final class DownloadTask {
     }
 
     public String sizeText() {
-        if (hls) return segmentDone + "/" + segments + " 分片";
-        return String.format(Locale.getDefault(), "%.1f/%.1f MB",
-                downloaded / 1024f / 1024f, total / 1024f / 1024f);
+        // 已完成的单文件不再展示「N/N 分片」，只显示体积。
+        if (hls && state != STATE_DONE) return segmentDone + "/" + segments + " 分片";
+        return String.format(Locale.getDefault(), "%.1f MB", downloaded / 1024f / 1024f);
     }
 }

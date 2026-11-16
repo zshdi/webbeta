@@ -469,7 +469,6 @@ public final class DownloadManager {
                 return;
             }
             if (done.get() < size) throw new IOException("m3u8 分片未全部下载完成");
-            File target = DownloadStore.target(task);
             File merged = DownloadStore.part(task);
             if (merged.exists() && !merged.delete()) throw new IOException("Unable to reset merged file");
             long mergedSize = 0;
@@ -489,14 +488,22 @@ public final class DownloadManager {
                 }
                 out.flush();
             }
-            if (target.exists() && !target.delete()) throw new IOException("Unable to replace existing download");
-            if (!merged.renameTo(target)) throw new IOException("Unable to publish merged download");
+            File target = DownloadStore.target(task);
+            if (cancel.get()) throw new IOException("cancelled");
+            // MP4 转封装失败（编码不支持/设备 MPEG4Writer 拒绝等）自动回退 TS 单文件。
+            AtomicBoolean remuxCancel = new AtomicBoolean(false);
+            if (HlsMp4Muxer.remux(merged, target, remuxCancel::get)) {
+                merged.delete();
+            } else {
+                if (target.exists() && !target.delete()) throw new IOException("Unable to replace existing download");
+                if (!merged.renameTo(target)) throw new IOException("Unable to publish merged download");
+            }
             com.github.catvod.utils.Path.clear(dir);
             synchronized (DownloadManager.this) {
                 task.state = DownloadTask.STATE_DONE;
                 task.segmentDone = size;
-                task.downloaded = mergedSize;
-                task.total = mergedSize;
+                task.downloaded = target.length();
+                task.total = target.length();
                 persist();
             }
             finish(task);
