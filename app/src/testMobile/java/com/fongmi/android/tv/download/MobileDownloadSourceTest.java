@@ -77,8 +77,8 @@ public class MobileDownloadSourceTest {
                 method(manager, "private void runHls(DownloadTask task, AtomicBoolean cancel)")
                         .contains("Path.clear(dir)"));
         String store = read("app/src/mobile/java", PACKAGE, "DownloadStore.java");
-        assertTrue("m3u8 output must default to a single .mp4 file", store.contains("isHls(url) ? \".mp4\" : extension(url)"));
-        assertTrue("HLS fallback must rename the container to .ts", store.contains("return new File(directory(), name + \".ts\");"));
+        assertTrue("m3u8 output must default to a single .mp4 file", store.contains("return base + \".mp4\";"));
+        assertTrue("HLS fallback must rename the container to .ts", store.contains("return hlsTarget(task, \".ts\");"));
         String parser = read("app/src/mobile/java", PACKAGE, "HlsPlaylist.java");
         assertTrue(parser.contains("#EXT-X-STREAM-INF"));
         assertTrue(parser.contains("#EXTINF:"));
