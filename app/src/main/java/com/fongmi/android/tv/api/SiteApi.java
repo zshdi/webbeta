@@ -150,6 +150,11 @@ public class SiteApi {
     public static Result detailContent(@NonNull String key, @NonNull String id, boolean refresh) throws Exception {
         SpiderDebug.log("detail", "key=%s,id=%s,refresh=%s", key, id, refresh);
         if (WebHomeInlineVodStore.KEY.equals(key)) return WebHomeInlineVodStore.detail(id);
+        // 本地剧集连播：专用 id 直接构造带真实集名的详情，不经过 PushParser/站点解析。
+        if (LocalSeries.isId(id)) {
+            Vod local = LocalSeries.decodeVod(id);
+            if (local != null) return Result.vod(local);
+        }
         Site site = VodConfig.get().getSite(key);
         PushParser.Parsed push = PUSH.equals(key) ? PushParser.fromId(id) : null;
         String requestId = push == null ? id : push.getUrl();

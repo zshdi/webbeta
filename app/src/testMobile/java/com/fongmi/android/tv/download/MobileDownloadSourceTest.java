@@ -60,25 +60,19 @@ public class MobileDownloadSourceTest {
         assertTrue("segments must be concatenated in playlist order",
                 method(manager, "private void runHls(DownloadTask task, AtomicBoolean cancel)")
                         .contains("for (String name : names)"));
-        assertTrue("merged bytes must be published as the only target file",
+        assertTrue("HLS must publish a local m3u8 manifest (no MP4 remux, no single-TS merge)",
                 method(manager, "private void runHls(DownloadTask task, AtomicBoolean cancel)")
-                        .contains("merged.renameTo(tsTarget)")
-                        || method(manager, "private void runHls(DownloadTask task, AtomicBoolean cancel)")
-                        .contains("merged.renameTo(target)"));
-        assertTrue("HLS output should prefer MP4 remux",
+                        .contains("HlsPlaylist.localPlaylist(media, names, task.id)")
+                        && !method(manager, "private void runHls(DownloadTask task, AtomicBoolean cancel)")
+                        .contains("HlsMp4Muxer.remux"));
+        assertTrue("published manifest must be written to the task target",
                 method(manager, "private void runHls(DownloadTask task, AtomicBoolean cancel)")
-                        .contains("HlsMp4Muxer.remux(merged, target, cancel::get)"));
-        assertTrue("remux fallback must keep a single TS file with a .ts name",
-                method(manager, "private void runHls(DownloadTask task, AtomicBoolean cancel)")
-                        .contains("DownloadStore.hlsFallbackTarget(task)")
-                        && method(manager, "private void runHls(DownloadTask task, AtomicBoolean cancel)")
-                        .contains("merged.renameTo(tsTarget)"));
-        assertTrue("temporary segment directory must be removed",
-                method(manager, "private void runHls(DownloadTask task, AtomicBoolean cancel)")
+                        .contains("File target = DownloadStore.target(task)"));
+        assertTrue("downloaded segments must be kept on disk for local playback",
+                !method(manager, "private void runHls(DownloadTask task, AtomicBoolean cancel)")
                         .contains("Path.clear(dir)"));
         String store = read("app/src/mobile/java", PACKAGE, "DownloadStore.java");
-        assertTrue("m3u8 output must default to a single .mp4 file", store.contains("return base + \".mp4\";"));
-        assertTrue("HLS fallback must rename the container to .ts", store.contains("return hlsTarget(task, \".ts\");"));
+        assertTrue("m3u8 output must default to a .m3u8 manifest", store.contains("return base + \".m3u8\";"));
         String parser = read("app/src/mobile/java", PACKAGE, "HlsPlaylist.java");
         assertTrue(parser.contains("#EXT-X-STREAM-INF"));
         assertTrue(parser.contains("#EXTINF:"));
@@ -129,13 +123,23 @@ public class MobileDownloadSourceTest {
         assertTrue(activity.contains("DownloadManager.get().pause(task.id)"));
         assertTrue(activity.contains("DownloadManager.get().start(task.id)"));
         assertTrue(activity.contains("DownloadManager.get().retry(task.id)"));
-        assertTrue(activity.contains("VideoActivity.startLocalFile(this, target.getAbsolutePath(), displayName(task))"));
+        assertTrue(activity.contains("VideoActivity.startLocalFile(this, current, displayName(task))"));
         assertTrue(activity.contains("rewriteHlsUris(text, task.id + \"/\")"));
+        assertTrue("downloaded episodes of one series must be sorted together",
+                activity.contains("a.seriesGroupKey().compareTo(b.seriesGroupKey())"));
+        assertTrue("series playback must load all downloaded episodes together",
+                activity.contains("VideoActivity.startLocalSeries(this, series, task)"));
 
         String video = read("app/src/mobile/java", "com/fongmi/android/tv/ui/activity", "VideoActivity.java");
         assertTrue("offline playback must force the direct runtime detail mode",
                 method(video, "public static void startLocalFile(Activity activity, String path, String name)")
                         .contains("EXTRA_DETAIL_RUNTIME_MODE, Setting.DETAIL_OPEN_DIRECT"));
+        assertTrue("local series must use LocalSeries id to keep real episode names",
+                method(video, "public static void startLocalSeries(Activity activity, List<DownloadTask> series, DownloadTask current)")
+                        .contains("LocalSeries.encode(seriesName, names, paths)"));
+        assertTrue("local series must open the tapped episode by name and url",
+                method(video, "public static void startLocalSeries(Activity activity, List<DownloadTask> series, DownloadTask current)")
+                        .contains("putIntentPlaybackSelection(intent, \"\", \"\", currentName, currentUrl)"));
 
         String manager = read("app/src/mobile/java", PACKAGE, "DownloadManager.java");
         assertTrue(manager.contains("public synchronized void delete(Collection<String> ids)"));
@@ -166,6 +170,15 @@ public class MobileDownloadSourceTest {
         String enqueuer = read("app/src/mobile/java", PACKAGE, "DownloadEnqueuer.java");
         assertTrue(enqueuer.contains("SiteApi.playerContentIsolated"));
         assertTrue(enqueuer.contains("DownloadManager.get().enqueue"));
+        assertTrue("batch download must carry series grouping info",
+                enqueuer.contains("DownloadManager.get().enqueue(name, pic, url, header, seriesKey, epName)"));
+        assertTrue("series key must encode site+flag+name",
+                enqueuer.contains("String seriesKey = (key == null"));
+        String localSeries = read("app/src/main/java", "com/fongmi/android/tv/api", "LocalSeries.java");
+        assertTrue("LocalSeries must use a dedicated id scheme",
+                localSeries.contains("SCHEME = \"local-series://\""));
+        assertTrue("LocalSeries must preserve real episode names",
+                localSeries.contains("Episode.create(item.name, item.url)"));
         String dialog = read("app/src/mobile/java", "com/fongmi/android/tv/ui/dialog", "BatchDownloadDialog.java");
         assertTrue(dialog.contains("setFragmentResult(REQUEST_KEY, bundle)"));
         assertTrue(dialog.contains("submit(Collections.singletonList(item))"));

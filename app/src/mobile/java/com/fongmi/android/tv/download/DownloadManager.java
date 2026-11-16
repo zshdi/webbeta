@@ -42,8 +42,9 @@ import okhttp3.Response;
  * 手机端内置下载引擎（单例）。
  *
  * <p>两类任务：单文件直链走 OkHttp + Range 断点续传；m3u8 走
- * 「解析清单 → 6 线程并行下载 TS 分片 → AES-128 解密 → 按序拼接 → 转封装为 MP4」。
- * 转封装只做容器转换（H.264 + AAC），失败时回退发布单个 TS 文件。</p>
+ * 「解析清单 → 6 线程并行下载 TS 分片 → AES-128 解密 → 按序拼接为单个 TS」。
+ * 早期版本曾尝试转封装为 MP4，但 MediaMuxer 在部分流上会写出无 SPS/PPS、
+ * 时长错误的坏文件，现已固定发布单个 TS。</p>
  */
 public final class DownloadManager {
 
@@ -92,7 +93,13 @@ public final class DownloadManager {
     /** 同名文件或同一 url 已存在时返回已有任务，避免重复下载相互覆盖。 */
     @Nullable
     public synchronized DownloadTask enqueue(String displayName, String vodPic, String url,
-                                             Map<String, String> header) {
+                                              Map<String, String> header) {
+        return enqueue(displayName, vodPic, url, header, "", "");
+    }
+
+    /** 批量下载剧集时带上归组信息：seriesKey 区分同一部剧，episodeName 标识本集。 */
+    public synchronized DownloadTask enqueue(String displayName, String vodPic, String url,
+                                              Map<String, String> header, String seriesKey, String episodeName) {
         if (!downloadable(url)) return null;
         tasks();
         String fileName = DownloadStore.fileName(displayName, url);
@@ -101,6 +108,8 @@ public final class DownloadManager {
         }
         DownloadTask task = DownloadTask.of(DownloadStore.md5(url), displayName, vodPic, url, header, fileName);
         task.hls = DownloadStore.isHls(url);
+        task.seriesKey = seriesKey == null ? "" : seriesKey;
+        task.episodeName = episodeName == null ? "" : episodeName;
         task.state = DownloadTask.STATE_PENDING;
         tasks.add(0, task);
         persist();
@@ -467,46 +476,28 @@ public final class DownloadManager {
                 return;
             }
             if (done.get() < size) throw new IOException("m3u8 分片未全部下载完成");
-            File merged = DownloadStore.part(task);
-            if (merged.exists() && !merged.delete()) throw new IOException("Unable to reset merged file");
-            long mergedSize = 0;
-            try (OutputStream out = new FileOutputStream(merged, false)) {
-                byte[] buffer = new byte[BUFFER_SIZE];
-                for (String name : names) {
-                    File file = new File(dir, name);
-                    if (!file.isFile() || file.length() <= 0) throw new IOException("m3u8 分片缺失");
-                    try (InputStream in = new java.io.FileInputStream(file)) {
-                        int read;
-                        while ((read = in.read(buffer)) != -1) {
-                            if (cancel.get()) throw new IOException("cancelled");
-                            out.write(buffer, 0, read);
-                            mergedSize += read;
-                        }
-                    }
-                }
+            if (cancel.get()) throw new IOException("cancelled");
+            // 分片 + 本地 m3u8 清单模式：保留已下载的分片目录，发布一份指向相对分片路径的清单。
+            // 相比拼接成单个 TS，HLS 清单让播放器按分片 seek（分片从关键帧开始），拖进度不再整片扫描卡顿。
+            // 分片在下载阶段已解密，本地清单不含 #EXT-X-KEY，避免二次解密。
+            for (String name : names) {
+                File file = new File(dir, name);
+                if (!file.isFile() || file.length() <= 0) throw new IOException("m3u8 分片缺失");
+            }
+            String playlist = HlsPlaylist.localPlaylist(media, names, task.id);
+            File target = DownloadStore.target(task);
+            if (target.exists() && !target.delete()) throw new IOException("Unable to replace existing download");
+            try (OutputStream out = new FileOutputStream(target, false)) {
+                out.write(playlist.getBytes(java.nio.charset.StandardCharsets.UTF_8));
                 out.flush();
             }
-            File target = DownloadStore.hlsMp4Target(task);
-            if (cancel.get()) throw new IOException("cancelled");
-            // MP4 转封装失败（编码不支持/设备 MPEG4Writer 拒绝等）自动回退 TS 单文件。
-            // 回退时必须改用 .ts 扩展名：内容仍是 MPEG-TS，播放器按扩展名选解复用器。
-            if (HlsMp4Muxer.remux(merged, target, cancel::get)) {
-                merged.delete();
-            } else {
-                // 用户在转封装期间暂停/取消：不能把半成品当完成品发布。
-                if (cancel.get()) throw new IOException("cancelled");
-                File tsTarget = DownloadStore.hlsFallbackTarget(task);
-                if (tsTarget.exists() && !tsTarget.delete()) throw new IOException("Unable to replace existing download");
-                if (!merged.renameTo(tsTarget)) throw new IOException("Unable to publish merged download");
-                target = tsTarget;
-            }
-            com.github.catvod.utils.Path.clear(dir);
+            long totalBytes = 0;
+            for (String name : names) totalBytes += new File(dir, name).length();
             synchronized (DownloadManager.this) {
-                task.fileName = target.getName();
                 task.state = DownloadTask.STATE_DONE;
                 task.segmentDone = size;
-                task.downloaded = target.length();
-                task.total = target.length();
+                task.downloaded = totalBytes;
+                task.total = totalBytes;
                 persist();
             }
             finish(task);

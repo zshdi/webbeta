@@ -64,7 +64,10 @@ import com.fongmi.android.tv.App;
 import com.fongmi.android.tv.Constant;
 import com.fongmi.android.tv.R;
 import com.fongmi.android.tv.api.DanmakuApi;
+import com.fongmi.android.tv.api.LocalSeries;
 import com.fongmi.android.tv.api.SiteApi;
+import com.fongmi.android.tv.download.DownloadStore;
+import com.fongmi.android.tv.download.DownloadTask;
 import com.fongmi.android.tv.api.config.AdBlockStatsStore;
 import com.fongmi.android.tv.api.config.VodConfig;
 import com.fongmi.android.tv.bean.AdDetectionRequest;
@@ -758,6 +761,61 @@ private final Task.Scope mPersonalRecommendationTasks = new Task.Scope(Task.reco
         intent.putExtra("detail_mode", Setting.DETAIL_OPEN_DIRECT);
         intent.putExtra(EXTRA_DETAIL_RUNTIME_MODE, Setting.DETAIL_OPEN_DIRECT);
         activity.startActivity(intent);
+    }
+
+    /**
+     * 本地剧集多集连播：把同一部剧已下载的多个文件按集序拼成一个 PUSH 详情 id，
+     * 播放器会像在线详情那样拆出选集列表并支持「下一集」；currentPath 精确指定从哪一集开始。
+     *
+     * <p>协议：playUrl = "file://a.ts#file://b.ts"（'#' 分隔集，Flag.setEpisodes 自动编号），
+     * 不能用 '$'（含 '$' 的 id 会被 PushParser.isStructured 误判，导致剧名无法从 id 拆出）。</p>
+     */
+    public static void startLocalSeries(Activity activity, List<DownloadTask> series, DownloadTask current) {
+        if (activity == null || series == null || series.isEmpty() || current == null) return;
+        List<String> names = new ArrayList<>();
+        List<String> paths = new ArrayList<>();
+        String currentUrl = "";
+        String currentName = "";
+        for (DownloadTask ep : series) {
+            File f = DownloadStore.resolveTarget(ep);
+            if (f == null || !f.isFile() || f.length() <= 0) continue;
+            String path = f.getAbsolutePath();
+            names.add(ep.episodeLabel());
+            paths.add(path);
+            if (ep.id.equals(current.id)) {
+                currentUrl = "file://" + path;
+                currentName = ep.episodeLabel();
+            }
+        }
+        if (paths.isEmpty()) return;
+        if (TextUtils.isEmpty(currentUrl)) {
+            // 当前集文件异常时回退到第一集，保证至少能播。
+            currentUrl = "file://" + paths.get(0);
+            currentName = names.get(0);
+        }
+        String seriesName = seriesNameOf(current);
+        Intent intent = new Intent(activity, VideoActivity.class);
+        intent.putExtra("key", SiteApi.PUSH);
+        intent.putExtra("id", LocalSeries.encode(seriesName, names, paths));
+        intent.putExtra("name", seriesName);
+        intent.putExtra("collect", false);
+        intent.putExtra("scan", false);
+        intent.putExtra("cast", false);
+        intent.putExtra("tmdbMode", false);
+        intent.putExtra("detail_mode", Setting.DETAIL_OPEN_DIRECT);
+        intent.putExtra(EXTRA_DETAIL_RUNTIME_MODE, Setting.DETAIL_OPEN_DIRECT);
+        // 用当前集的真实集名 + file:// 地址精确落到对应 episode（方案乙：集名不再被 01/02 覆盖）。
+        putIntentPlaybackSelection(intent, "", "", currentName, currentUrl);
+        activity.startActivity(intent);
+    }
+
+    /** 从当前集的片名推出剧名（去掉结尾的「-第X集」）。 */
+    private static String seriesNameOf(DownloadTask task) {
+        String name = task.vodName;
+        if (TextUtils.isEmpty(name)) name = task.episodeLabel();
+        int dash = name.lastIndexOf('-');
+        if (dash > 0) name = name.substring(0, dash);
+        return name.trim();
     }
 
     public static void cast(Activity activity, History history) {

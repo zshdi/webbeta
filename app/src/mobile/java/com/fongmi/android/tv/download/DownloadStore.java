@@ -187,7 +187,7 @@ public final class DownloadStore {
     public static String fileName(String displayName, String url) {
         String base = sanitize(displayName);
         if (isHls(url)) {
-            // m3u8 的产物是转封装后的 MP4：先去掉片名里遗留的视频扩展名，避免出现 x.ts.mp4。
+            // m3u8 的产物是「本地 m3u8 清单 + 分片目录」：先去掉片名里遗留的视频扩展名。
             String lower = base.toLowerCase(Locale.US);
             for (String ext : new String[]{".m3u8", ".ts", ".mp4", ".mkv", ".flv", ".avi", ".mov", ".webm"}) {
                 if (lower.endsWith(ext)) {
@@ -196,7 +196,7 @@ public final class DownloadStore {
                 }
             }
             if (base.isEmpty()) base = "webhtv";
-            return base + ".mp4";
+            return base + ".m3u8";
         }
         String ext = extension(url);
         if (base.isEmpty()) base = "webhtv";
@@ -210,7 +210,8 @@ public final class DownloadStore {
         StringBuilder builder = new StringBuilder();
         for (char c : value.toCharArray()) {
             if (c == '\\' || c == '/' || c == ':' || c == '*' || c == '?' || c == '"'
-                    || c == '<' || c == '>' || c == '|' || c == '\r' || c == '\n' || c == '\t') {
+                    || c == '<' || c == '>' || c == '|' || c == '#' || c == '$'
+                    || c == '\r' || c == '\n' || c == '\t') {
                 builder.append('_');
             } else if (c >= ' ') {
                 builder.append(c);
