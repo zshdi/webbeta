@@ -45,7 +45,7 @@ env:
 jobs:
   release:
     name: Build and publish
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-latest
     timeout-minutes: 90
 
     steps:
