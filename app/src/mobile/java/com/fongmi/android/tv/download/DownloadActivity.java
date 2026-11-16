@@ -3,12 +3,14 @@ package com.fongmi.android.tv.download;
 import android.app.Activity;
 import android.content.Context;
 import android.content.Intent;
+import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.CheckBox;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.TextView;
@@ -20,6 +22,10 @@ import androidx.appcompat.app.AppCompatActivity;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
+import com.bumptech.glide.Glide;
+import com.bumptech.glide.load.resource.bitmap.CenterCrop;
+import com.bumptech.glide.load.resource.bitmap.RoundedCorners;
+import com.bumptech.glide.request.RequestOptions;
 import com.fongmi.android.tv.App;
 import com.fongmi.android.tv.R;
 import com.fongmi.android.tv.ui.activity.VideoActivity;
@@ -69,12 +75,6 @@ public final class DownloadActivity extends AppCompatActivity implements Downloa
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(0xFF1B1B1F);
-
-        TextView hint = new TextView(this);
-        hint.setText(getString(R.string.download_dir_hint, DownloadStore.publicHint()));
-        hint.setTextColor(0xFFB0B0B8);
-        hint.setPadding(dp(16), dp(10), dp(16), dp(6));
-        root.addView(hint);
 
         root.addView(buildSelectionBar());
 
@@ -369,6 +369,8 @@ public final class DownloadActivity extends AppCompatActivity implements Downloa
 
     private final class Holder extends RecyclerView.ViewHolder {
 
+        private final ImageView poster;
+        private final LinearLayout textColumn;
         private final TextView name;
         private final TextView status;
         private final TextView action;
@@ -379,6 +381,8 @@ public final class DownloadActivity extends AppCompatActivity implements Downloa
         Holder(Context context) {
             super(buildRoot(context));
             View root = itemView;
+            poster = root.findViewWithTag("poster");
+            textColumn = root.findViewWithTag("textColumn");
             name = root.findViewWithTag("name");
             status = root.findViewWithTag("status");
             progress = root.findViewWithTag("progress");
@@ -393,6 +397,9 @@ public final class DownloadActivity extends AppCompatActivity implements Downloa
             progress.setVisibility(task.state == DownloadTask.STATE_RUNNING ? View.VISIBLE : View.GONE);
             progress.setMax(100);
             progress.setProgress(task.progress());
+            bindPoster(task);
+            // 封面加载失败时隐藏，避免留一块空白撑高行。
+            textColumn.setVisibility(View.VISIBLE);
 
             boolean checked = selected.contains(task.id);
             check.setVisibility(selecting ? View.VISIBLE : View.GONE);
@@ -427,6 +434,53 @@ public final class DownloadActivity extends AppCompatActivity implements Downloa
             });
         }
 
+        private void bindPoster(DownloadTask task) {
+            String url = task.vodPic == null ? "" : task.vodPic.trim();
+            if (url.isEmpty()) {
+                poster.setVisibility(View.GONE);
+                Glide.with(poster).clear(poster);
+                return;
+            }
+            poster.setVisibility(View.VISIBLE);
+            int radius = Math.round(poster.getResources().getDisplayMetrics().density * 8);
+            RequestOptions options = new RequestOptions()
+                    .transform(new CenterCrop(), new RoundedCorners(radius))
+                    .placeholder(new GradientDrawable())
+                    .error(new GradientDrawable());
+            Glide.with(poster)
+                    .load(url)
+                    .apply(options)
+                    .dontAnimate()
+                    .into(new com.bumptech.glide.request.target.CustomTarget<android.graphics.drawable.Drawable>() {
+                        @Override
+                        public void onResourceReady(@NonNull android.graphics.drawable.Drawable resource, @Nullable com.bumptech.glide.request.transition.Transition<? super android.graphics.drawable.Drawable> transition) {
+                            poster.setVisibility(View.VISIBLE);
+                            poster.setImageDrawable(resource);
+                        }
+
+                        @Override
+                        public void onResourceCleared(@Nullable android.graphics.drawable.Drawable placeholder) {
+                            poster.setImageDrawable(null);
+                        }
+
+                        @Override
+                        public void onLoadCleared(@Nullable android.graphics.drawable.Drawable placeholder) {
+                            poster.setImageDrawable(null);
+                            poster.setVisibility(View.GONE);
+                        }
+
+                        @Override
+                        public void onLoadFailed(@Nullable android.graphics.drawable.Drawable errorDrawable) {
+                            poster.setVisibility(View.GONE);
+                        }
+
+                        @Override
+                        public int getSize() {
+                            return poster.getWidth() > 0 ? poster.getWidth() : dp(56);
+                        }
+                    });
+        }
+
         private String actionLabel(DownloadTask task) {
             switch (task.state) {
                 case DownloadTask.STATE_RUNNING:
@@ -446,8 +500,23 @@ public final class DownloadActivity extends AppCompatActivity implements Downloa
     private static View buildRoot(Context context) {
         int pad = Math.round(context.getResources().getDisplayMetrics().density * 16);
         LinearLayout root = new LinearLayout(context);
-        root.setOrientation(LinearLayout.VERTICAL);
+        root.setOrientation(LinearLayout.HORIZONTAL);
+        root.setGravity(Gravity.CENTER_VERTICAL);
         root.setPadding(pad, pad, pad, pad);
+
+        ImageView poster = new ImageView(context);
+        poster.setTag("poster");
+        poster.setVisibility(View.GONE);
+        poster.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        LinearLayout.LayoutParams posterParams = new LinearLayout.LayoutParams(
+                Math.round(context.getResources().getDisplayMetrics().density * 56),
+                Math.round(context.getResources().getDisplayMetrics().density * 78));
+        posterParams.setMargins(0, 0, Math.round(context.getResources().getDisplayMetrics().density * 12), 0);
+        root.addView(poster, posterParams);
+
+        LinearLayout textColumn = new LinearLayout(context);
+        textColumn.setTag("textColumn");
+        textColumn.setOrientation(LinearLayout.VERTICAL);
 
         LinearLayout title = new LinearLayout(context);
         title.setOrientation(LinearLayout.HORIZONTAL);
@@ -466,27 +535,26 @@ public final class DownloadActivity extends AppCompatActivity implements Downloa
         name.setTextSize(16);
         name.setPadding(pad / 3, 0, 0, 0);
         title.addView(name, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        root.addView(title);
+        textColumn.addView(title);
 
         TextView status = new TextView(context);
         status.setTag("status");
         status.setTextColor(0xFFB0B0B8);
         status.setTextSize(12);
         status.setPadding(0, pad / 3, 0, 0);
-        root.addView(status);
-
+        textColumn.addView(status);
         ProgressBar progress = new ProgressBar(context, null, android.R.attr.progressBarStyleHorizontal);
         progress.setTag("progress");
         progress.setMax(100);
-        root.addView(progress, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-
+        textColumn.addView(progress, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         LinearLayout buttons = new LinearLayout(context);
         buttons.setOrientation(LinearLayout.HORIZONTAL);
         TextView action = button(context, "action");
         TextView delete = button(context, "delete");
         buttons.addView(action);
         buttons.addView(delete);
-        root.addView(buttons);
+        textColumn.addView(buttons);
+        root.addView(textColumn, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         return root;
     }
 

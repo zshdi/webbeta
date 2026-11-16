@@ -63,6 +63,12 @@ public class MobileDownloadSourceTest {
         assertTrue("merged bytes must be published as the only target file",
                 method(manager, "private void runHls(DownloadTask task, AtomicBoolean cancel)")
                         .contains("merged.renameTo(target)"));
+        assertTrue("HLS output should prefer MP4 remux",
+                method(manager, "private void runHls(DownloadTask task, AtomicBoolean cancel)")
+                        .contains("HlsMp4Muxer.remux(merged, target, remuxCancel::get)"));
+        assertTrue("remux fallback must keep a single TS file",
+                method(manager, "private void runHls(DownloadTask task, AtomicBoolean cancel)")
+                        .contains("merged.renameTo(target)"));
         assertTrue("temporary segment directory must be removed",
                 method(manager, "private void runHls(DownloadTask task, AtomicBoolean cancel)")
                         .contains("Path.clear(dir)"));
