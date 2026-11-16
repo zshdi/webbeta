@@ -17,6 +17,7 @@ import android.widget.TextView;
 
 import androidx.activity.OnBackPressedCallback;
 import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.recyclerview.widget.LinearLayoutManager;
@@ -459,11 +460,6 @@ public final class DownloadActivity extends AppCompatActivity implements Downloa
                         }
 
                         @Override
-                        public void onResourceCleared(@Nullable android.graphics.drawable.Drawable placeholder) {
-                            poster.setImageDrawable(null);
-                        }
-
-                        @Override
                         public void onLoadCleared(@Nullable android.graphics.drawable.Drawable placeholder) {
                             poster.setImageDrawable(null);
                             poster.setVisibility(View.GONE);
@@ -472,11 +468,6 @@ public final class DownloadActivity extends AppCompatActivity implements Downloa
                         @Override
                         public void onLoadFailed(@Nullable android.graphics.drawable.Drawable errorDrawable) {
                             poster.setVisibility(View.GONE);
-                        }
-
-                        @Override
-                        public int getSize() {
-                            return poster.getWidth() > 0 ? poster.getWidth() : dp(56);
                         }
                     });
         }
