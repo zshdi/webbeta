@@ -255,6 +255,22 @@ public class MobileDownloadSourceTest {
     }
 
     @Test
+    public void completedMp4MustKeepSeriesDirectoryPrefix() throws Exception {
+        String manager = read("app/src/mobile/java", PACKAGE, "DownloadManager.java");
+        String run = method(manager, "private void run(DownloadTask task)");
+        assertFalse("单文件下载完成后不能把 fileName 回写成裸文件名，否则剧集目录前缀丢失、播放找不到文件",
+                run.contains("task.fileName = target.getName()"));
+        assertTrue("normalize 必须修复旧版本写坏的剧集 fileName",
+                method(manager, "private static List<DownloadTask> normalize(List<DownloadTask> items)")
+                        .contains("repairSeriesFileName(task)"));
+        String repair = method(manager, "private static void repairSeriesFileName(DownloadTask task)");
+        assertTrue("修复只能在新路径文件真实存在时回写，避免误伤正常任务",
+                repair.contains("recovered.isFile() && recovered.length() > 0"));
+        assertTrue("已有正确路径的任务不应被改动",
+                repair.contains("if (DownloadStore.target(task).isFile()) return;"));
+    }
+
+    @Test
     public void h264ToAvccSubtractsStartCodesAndAllocatesExactSize() throws Exception {
         String muxer = read("app/src/mobile/java", PACKAGE, "HlsMp4Muxer.java");
         String toAvcc = method(muxer, "private static byte[] toAvcc(byte[] annexB) throws IOException");
