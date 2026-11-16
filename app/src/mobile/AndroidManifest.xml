@@ -202,5 +202,17 @@
             android:name=".service.DLNACastService"
             android:exported="false" />
 
+        <!-- 手机端内置下载：只在 mobile 清单声明，电视包不含任何下载组件 -->
+        <activity
+            android:name=".download.DownloadActivity"
+            android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation"
+            android:exported="false"
+            android:screenOrientation="fullUser" />
+
+        <service
+            android:name=".download.DownloadService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+
     </application>
 </manifest>

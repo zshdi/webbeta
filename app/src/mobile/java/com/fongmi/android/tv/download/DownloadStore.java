@@ -1,0 +1,177 @@
+package com.fongmi.android.tv.download;
+
+import android.os.Environment;
+
+import androidx.annotation.NonNull;
+
+import com.fongmi.android.tv.App;
+import com.github.catvod.utils.Path;
+import com.google.gson.reflect.TypeToken;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.lang.reflect.Type;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Locale;
+
+/** 下载清单与落盘目录。所有读写都在调用方线程完成，用同一把锁串行化。 */
+public final class DownloadStore {
+
+    private static final String TASKS_FILE = "downloads.json";
+    private static final String DIR = "Download" + File.separator + "WebHTV";
+    private static final Object LOCK = new Object();
+    private static final Type LIST_TYPE = new TypeToken<List<DownloadTask>>() {
+    }.getType();
+
+    private DownloadStore() {
+    }
+
+    @NonNull
+    public static List<DownloadTask> load() {
+        synchronized (LOCK) {
+            File file = tasksFile();
+            if (!file.isFile()) return new ArrayList<>();
+            try {
+                String json = new String(readAll(file), StandardCharsets.UTF_8);
+                List<DownloadTask> items = App.gson().fromJson(json, LIST_TYPE);
+                return items == null ? new ArrayList<>() : new ArrayList<>(items);
+            } catch (Exception e) {
+                // 坏清单不能让整个功能打不开：当作空清单，下一次保存会覆盖重建。
+                return new ArrayList<>();
+            }
+        }
+    }
+
+    public static void save(@NonNull List<DownloadTask> tasks) {
+        synchronized (LOCK) {
+            File file = tasksFile();
+            File temp = new File(file.getParentFile(), TASKS_FILE + ".tmp");
+            try {
+                File parent = file.getParentFile();
+                if (parent != null) parent.mkdirs();
+                byte[] data = App.gson().toJson(tasks).getBytes(StandardCharsets.UTF_8);
+                try (FileOutputStream output = new FileOutputStream(temp, false)) {
+                    output.write(data);
+                    output.flush();
+                }
+                if (temp.renameTo(file)) return;
+                if (file.exists() && !file.delete()) throw new IOException("Unable to replace download tasks");
+                if (!temp.renameTo(file)) throw new IOException("Unable to publish download tasks");
+            } catch (Exception ignored) {
+                // 保存失败只影响持久化，内存状态仍然可用；下次状态变化会重试。
+            } finally {
+                if (temp.exists()) temp.delete();
+            }
+        }
+    }
+
+    public static File directory() {
+        File dir = new File(Path.root(), DIR);
+        if (!dir.exists()) dir.mkdirs();
+        return dir;
+    }
+
+    public static File part(@NonNull DownloadTask task) {
+        return new File(directory(), task.fileName + ".part");
+    }
+
+    public static File target(@NonNull DownloadTask task) {
+        return new File(directory(), task.fileName);
+    }
+
+    public static void deleteFiles(@NonNull DownloadTask task) {
+        try {
+            File part = part(task);
+            File target = target(task);
+            if (part.exists()) part.delete();
+            if (target.exists()) target.delete();
+        } catch (Exception ignored) {
+        }
+    }
+
+    private static File tasksFile() {
+        return new File(Path.files(), TASKS_FILE);
+    }
+
+    private static byte[] readAll(File file) throws IOException {
+        byte[] buffer = new byte[(int) file.length()];
+        try (java.io.FileInputStream input = new java.io.FileInputStream(file)) {
+            int offset = 0;
+            while (offset < buffer.length) {
+                int read = input.read(buffer, offset, buffer.length - offset);
+                if (read < 0) break;
+                offset += read;
+            }
+            return offset == buffer.length ? buffer : java.util.Arrays.copyOf(buffer, offset);
+        }
+    }
+
+    public static String md5(String value) {
+        try {
+            MessageDigest digest = MessageDigest.getInstance("MD5");
+            byte[] bytes = digest.digest((value == null ? "" : value).getBytes(StandardCharsets.UTF_8));
+            StringBuilder builder = new StringBuilder();
+            for (byte item : bytes) builder.append(String.format(Locale.US, "%02x", item & 0xff));
+            return builder.toString();
+        } catch (Exception e) {
+            return Integer.toHexString((value == null ? "" : value).hashCode());
+        }
+    }
+
+    /** 生成安全的文件名：保留可读的片名，去掉路径分隔与控制字符，补上扩展名。 */
+    public static String fileName(String displayName, String url) {
+        String base = sanitize(displayName);
+        String ext = extension(url);
+        if (base.isEmpty()) base = "webhtv";
+        if (ext.isEmpty()) ext = ".mp4";
+        if (!base.toLowerCase(Locale.US).endsWith(ext)) base = base + ext;
+        return base;
+    }
+
+    private static String sanitize(String value) {
+        if (value == null) return "";
+        StringBuilder builder = new StringBuilder();
+        for (char c : value.toCharArray()) {
+            if (c == '\\' || c == '/' || c == ':' || c == '*' || c == '?' || c == '"'
+                    || c == '<' || c == '>' || c == '|' || c == '\r' || c == '\n' || c == '\t') {
+                builder.append('_');
+            } else if (c >= ' ') {
+                builder.append(c);
+            }
+        }
+        String text = builder.toString().trim();
+        while (text.contains("__")) text = text.replace("__", "_");
+        return text.length() > 80 ? text.substring(0, 80) : text;
+    }
+
+    private static String extension(String url) {
+        try {
+            String path = url.substring(0, url.indexOf('?') < 0 ? url.length() : url.indexOf('?'));
+            int slash = path.lastIndexOf('/');
+            String name = slash < 0 ? path : path.substring(slash + 1);
+            int dot = name.lastIndexOf('.');
+            if (dot < 0 || name.length() - dot > 6) return "";
+            String ext = name.substring(dot).toLowerCase(Locale.US);
+            return ext.matches("\\.[a-z0-9]{1,5}") ? ext : "";
+        } catch (Exception e) {
+            return "";
+        }
+    }
+
+    /** 与设备公共下载目录保持一致的展示路径，仅用于提示。 */
+    public static String publicHint() {
+        return new File(Environment.getExternalStorageDirectory(), DIR).getAbsolutePath();
+    }
+
+    /** 供测试与 UI 使用：按创建时间倒序。 */
+    public static List<DownloadTask> sort(List<DownloadTask> tasks) {
+        List<DownloadTask> items = new ArrayList<>(tasks);
+        Collections.sort(items, (a, b) -> Long.compare(b.createTime, a.createTime));
+        return items;
+    }
+}
