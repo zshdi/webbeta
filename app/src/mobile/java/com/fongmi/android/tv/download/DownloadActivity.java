@@ -552,6 +552,7 @@ public final class DownloadActivity extends AppCompatActivity implements Downloa
     private final class GroupHolder extends RecyclerView.ViewHolder {
 
         private final ImageView poster;
+        private final LinearLayout title;
         private final TextView name;
         private final TextView status;
         private final TextView toggle;
@@ -561,6 +562,7 @@ public final class DownloadActivity extends AppCompatActivity implements Downloa
             super(buildGroupRoot(context));
             View root = itemView;
             poster = root.findViewWithTag("poster");
+            title = root.findViewWithTag("groupTitle");
             name = root.findViewWithTag("name");
             status = root.findViewWithTag("status");
             toggle = root.findViewWithTag("toggle");
@@ -572,16 +574,22 @@ public final class DownloadActivity extends AppCompatActivity implements Downloa
             status.setText(groupStatus(members));
             loadPoster(poster, members.get(0).vodPic);
 
-            View.OnClickListener click = view -> {
+            // 选择区（标题/海报/状态/整行与长按）：整剧选择；展开态下点标题区也走选择。
+            View.OnClickListener selectClick = view -> {
                 if (selecting) toggleGroupSelection(key);
                 else toggleGroup(key);
             };
+            // toggle 区：任何态下都只切展开/收起，多选时也能逐集查看。
+            View.OnClickListener toggleClick = view -> toggleGroup(key);
             View.OnLongClickListener longClick = view -> {
                 toggleGroupSelection(key);
                 return true;
             };
-            itemView.setOnClickListener(click);
-            toggle.setOnClickListener(click);
+            itemView.setOnClickListener(selectClick);
+            title.setOnClickListener(selectClick);
+            poster.setOnClickListener(selectClick);
+            status.setOnClickListener(selectClick);
+            toggle.setOnClickListener(toggleClick);
             itemView.setOnLongClickListener(longClick);
 
             if (selecting) {
@@ -589,7 +597,10 @@ public final class DownloadActivity extends AppCompatActivity implements Downloa
                 boolean all = allGroupSelected(key);
                 check.setVisibility(View.VISIBLE);
                 check.setChecked(all);
-                toggle.setText(getString(R.string.download_group_selected, count, members.size()));
+                toggle.setText(getString(R.string.download_group_selected_expandable,
+                        count, members.size(),
+                        getString(expanded.contains(key)
+                                ? R.string.download_group_collapse : R.string.download_group_expand)));
             } else {
                 check.setVisibility(View.GONE);
                 check.setChecked(false);
@@ -738,6 +749,7 @@ public final class DownloadActivity extends AppCompatActivity implements Downloa
         textColumn.setOrientation(LinearLayout.VERTICAL);
 
         LinearLayout title = new LinearLayout(context);
+        title.setTag("groupTitle");
         title.setOrientation(LinearLayout.HORIZONTAL);
         title.setGravity(Gravity.CENTER_VERTICAL);
 
