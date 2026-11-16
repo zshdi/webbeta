@@ -153,7 +153,16 @@ public final class DownloadActivity extends AppCompatActivity implements Downloa
         List<DownloadTask> snapshot = DownloadManager.get().tasks();
         items.clear();
         items.addAll(snapshot);
-
+        // 同一部剧的下载项排在一起（按归组 key），组内在按集名排序；视觉上形成「分类」。
+        Collections.sort(items, (a, b) -> {
+            int byGroup = a.seriesGroupKey().compareTo(b.seriesGroupKey());
+            if (byGroup != 0) return byGroup;
+            int byEpisode = Integer.compare(a.episodeNumber(), b.episodeNumber());
+            if (byEpisode != 0) return byEpisode;
+            int byName = a.episodeLabel().compareTo(b.episodeLabel());
+            if (byName != 0) return byName;
+            return Long.compare(b.createTime, a.createTime);
+        });
         Set<String> liveIds = new HashSet<>();
         for (DownloadTask task : items) liveIds.add(task.id);
         selected.retainAll(liveIds);
@@ -287,10 +296,34 @@ public final class DownloadActivity extends AppCompatActivity implements Downloa
             if (!repairHlsPlaylist(task, target)) return;
         }
         try {
-            VideoActivity.startLocalFile(this, target.getAbsolutePath(), displayName(task));
+            // 同一部剧的已下载集一起加载：播放器显示选集列表并可「下一集」，集名为真实集号。
+            List<DownloadTask> series = collectSeries(task);
+            String current = target.getAbsolutePath();
+            if (series.size() > 1) {
+                VideoActivity.startLocalSeries(this, series, task);
+            } else {
+                VideoActivity.startLocalFile(this, current, displayName(task));
+            }
         } catch (Throwable e) {
             Notify.show(R.string.download_play_failed);
         }
+    }
+
+    /** 与 task 同属一部剧且已完成的下载项，按集名排序（用于连播/选集）。 */
+    private List<DownloadTask> collectSeries(DownloadTask task) {
+        String key = task.seriesGroupKey();
+        List<DownloadTask> result = new ArrayList<>();
+        for (DownloadTask item : DownloadManager.get().tasks()) {
+            // m3u8 清单任务本身内含全部集，不能再当作「一集」参与多文件拼播。
+            if (!item.finished() || !key.equals(item.seriesGroupKey())
+                    || DownloadStore.isHls(item.fileName)) continue;
+            result.add(item);
+        }
+        Collections.sort(result, (a, b) -> {
+            int byNumber = Integer.compare(a.episodeNumber(), b.episodeNumber());
+            return byNumber != 0 ? byNumber : a.episodeLabel().compareTo(b.episodeLabel());
+        });
+        return result;
     }
 
     /**

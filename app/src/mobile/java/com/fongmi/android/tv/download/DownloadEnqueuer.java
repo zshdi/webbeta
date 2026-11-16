@@ -26,6 +26,8 @@ public final class DownloadEnqueuer {
         List<Episode> items = new ArrayList<>(episodes);
         String base = TextUtils.isEmpty(vodName) ? "WebHTV" : vodName;
         String pic = vodPic == null ? "" : vodPic;
+        // 同一部剧的稳定归组 id：来源 key + 线路 flag + 片名；不同站点/线路的同名剧不会混组。
+        String seriesKey = (key == null ? "" : key) + "|" + (flag == null ? "" : flag) + "|" + base;
         Task.submit(() -> {
             int added = 0;
             int skipped = 0;
@@ -47,8 +49,9 @@ public final class DownloadEnqueuer {
                     skipped++;
                     continue;
                 }
-                String name = base + "-" + episode.getName();
-                DownloadTask task = DownloadManager.get().enqueue(name, pic, url, header);
+                String epName = TextUtils.isEmpty(episode.getName()) ? "第" + added + "集" : episode.getName();
+                String name = base + "-" + epName;
+                DownloadTask task = DownloadManager.get().enqueue(name, pic, url, header, seriesKey, epName);
                 if (task == null) skipped++;
                 else added++;
             }

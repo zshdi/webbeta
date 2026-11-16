@@ -1,6 +1,10 @@
 package com.fongmi.android.tv.download;
 
+import android.text.TextUtils;
+
 import androidx.annotation.NonNull;
+
+import com.fongmi.android.tv.utils.Util;
 
 import java.util.HashMap;
 import java.util.Locale;
@@ -36,6 +40,10 @@ public final class DownloadTask {
     public Map<String, String> header = new HashMap<>();
     @NonNull
     public String fileName = "";
+    /** 同一部剧的归组标识（来源 key + flag + 片名）。老任务为空，播放/展示时按片名兜底归组。 */
+    public String seriesKey = "";
+    /** 本集在剧组里的显示名（如「第01集」）。老任务为空，展示时回退 vodName。 */
+    public String episodeName = "";
     public long createTime;
     public long downloaded;
     public long total;
@@ -64,6 +72,34 @@ public final class DownloadTask {
 
     public boolean finished() {
         return state == STATE_DONE;
+    }
+
+    /**
+     * 归组 key：优先用入队时写入的 seriesKey；老任务为空时，按片名去掉「-第X集」之类的
+     * 集数后缀推断，让同一部剧的老下载也能聚在一起（可能混入同名不同剧，属可接受的兜底）。
+     */
+    @NonNull
+    public String seriesGroupKey() {
+        if (!TextUtils.isEmpty(seriesKey)) return seriesKey;
+        String base = TextUtils.isEmpty(vodName) ? fileName : vodName;
+        int dash = base.lastIndexOf('-');
+        if (dash > 0) base = base.substring(0, dash);
+        return base.trim();
+    }
+
+    /** 列表/选集里本集的显示名；老任务没有 episodeName 时回退完整 vodName。 */
+    @NonNull
+    public String episodeLabel() {
+        if (!TextUtils.isEmpty(episodeName)) return episodeName;
+        String base = TextUtils.isEmpty(vodName) ? fileName : vodName;
+        int dash = base.lastIndexOf('-');
+        if (dash > 0 && dash < base.length() - 1) return base.substring(dash + 1).trim();
+        return base;
+    }
+
+    /** 集数（用于数字排序，-1 表示无法识别）；复用播放器同一套解析规则。 */
+    public int episodeNumber() {
+        return Util.getEpisodeNumber(episodeLabel());
     }
 
     public int progress() {
