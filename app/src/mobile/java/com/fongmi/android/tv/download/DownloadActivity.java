@@ -282,7 +282,7 @@ public final class DownloadActivity extends AppCompatActivity implements Downloa
             Notify.show(R.string.download_play_missing);
             return;
         }
-        if (task.hls || DownloadStore.isHls(task.fileName)) {
+        if (task.hls && DownloadStore.isHls(task.fileName)) {
             if (!repairHlsPlaylist(task, target)) return;
         }
         try {
