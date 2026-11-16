@@ -125,6 +125,11 @@ public final class DownloadStore {
         }
     }
 
+    /** 供离线播放前修复旧 HLS 清单使用；只读取已知的小文本文件。 */
+    public static String readAllText(File file) throws IOException {
+        return new String(readAll(file), StandardCharsets.UTF_8);
+    }
+
     public static String md5(String value) {
         try {
             MessageDigest digest = MessageDigest.getInstance("MD5");

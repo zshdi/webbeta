@@ -201,8 +201,8 @@ public final class HlsPlaylist {
         }
     }
 
-    /** 构造本地可播清单：保留关键标签，分片指向同目录里的本地文件。 */
-    public static String localPlaylist(HlsPlaylist playlist, List<String> localNames) {
+    /** 构造本地可播清单：分片位于清单同级目录下的 {@code <taskId>/} 子目录。 */
+    public static String localPlaylist(HlsPlaylist playlist, List<String> localNames, String taskId) {
         StringBuilder builder = new StringBuilder();
         builder.append("#EXTM3U\n");
         builder.append("#EXT-X-VERSION:3\n");
@@ -212,7 +212,8 @@ public final class HlsPlaylist {
             Segment segment = playlist.segments.get(i);
             if (segment.discontinuity) builder.append("#EXT-X-DISCONTINUITY\n");
             builder.append("#EXTINF:").append(String.format(Locale.US, "%.3f", segment.duration)).append(",\n");
-            builder.append(localNames.get(i)).append('\n');
+            String prefix = taskId == null || taskId.isEmpty() ? "" : taskId + "/";
+            builder.append(prefix).append(localNames.get(i)).append('\n');
         }
         builder.append("#EXT-X-ENDLIST\n");
         return builder.toString();

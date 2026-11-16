@@ -17,7 +17,10 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -55,6 +58,8 @@ public final class DownloadManager {
     private static final int NOTIFY_INTERVAL_MS = 700;
     private static final int BUFFER_SIZE = 16 * 1024;
     private static final int HLS_THREADS = 6;
+    /** 与手机.apk 的 U4/d 一致：同时最多 3 个下载任务。 */
+    private static final int MAX_RUNNING = 3;
 
     private static final DownloadManager INSTANCE = new DownloadManager();
 
@@ -62,6 +67,7 @@ public final class DownloadManager {
     private final Map<String, AtomicBoolean> hlsCancelled = new ConcurrentHashMap<>();
     private final List<Listener> listeners = new ArrayList<>();
     private List<DownloadTask> tasks = new ArrayList<>();
+    private boolean loaded;
 
     private DownloadManager() {
     }
@@ -71,7 +77,11 @@ public final class DownloadManager {
     }
 
     public synchronized List<DownloadTask> tasks() {
-        if (tasks.isEmpty()) tasks = normalize(DownloadStore.load());
+        if (!loaded) {
+            loaded = true;
+            tasks = normalize(DownloadStore.load());
+            pumpQueueAsync();
+        }
         return new ArrayList<>(tasks);
     }
 
@@ -95,10 +105,11 @@ public final class DownloadManager {
         }
         DownloadTask task = DownloadTask.of(DownloadStore.md5(url), displayName, vodPic, url, header, fileName);
         task.hls = DownloadStore.isHls(url);
+        task.state = DownloadTask.STATE_PENDING;
         tasks.add(0, task);
         persist();
         notifyChanged();
-        start(task.id);
+        pumpQueue();
         return task;
     }
 
@@ -108,6 +119,7 @@ public final class DownloadManager {
         return true;
     }
 
+    /** 用户点「继续/重试」：回到等待队列，由 pumpQueue() 按并发上限调度。 */
     public synchronized void start(String id) {
         DownloadTask task = find(id);
         if (task == null || task.finished() || running.containsKey(id)) return;
@@ -115,17 +127,61 @@ public final class DownloadManager {
             failLocked(task, "不支持的下载地址");
             persist();
             notifyChanged();
+            pumpQueue();
+            return;
+        }
+        task.state = DownloadTask.STATE_PENDING;
+        task.error = "";
+        persist();
+        notifyChanged();
+        pumpQueue();
+    }
+
+    /** 与 U4/d.e() 一致：活跃数不足 3 时按队列顺序补足等待任务。 */
+    public synchronized void pumpQueue() {
+        int active = 0;
+        for (DownloadTask task : tasks) if (task.state == DownloadTask.STATE_RUNNING) active++;
+        if (active >= MAX_RUNNING) return;
+        boolean changed = false;
+        List<DownloadTask> pending = new ArrayList<>();
+        for (DownloadTask task : tasks) if (task.state == DownloadTask.STATE_PENDING) pending.add(task);
+        pending.sort((a, b) -> Long.compare(a.createTime, b.createTime));
+        for (DownloadTask task : pending) {
+            if (active >= MAX_RUNNING) break;
+            launchLocked(task);
+            active++;
+            changed = true;
+        }
+        if (changed) {
+            persist();
+            notifyChanged();
+            DownloadService.refresh(App.get());
+        }
+    }
+
+    /** 后台任务结束后的统一补位入口：可能由下载线程调用，必须自行同步。 */
+    private void pumpQueueAsync() {
+        App.post(() -> {
+            synchronized (DownloadManager.this) {
+                pumpQueue();
+            }
+        });
+    }
+
+    /** 真正启动一条已通过调度选中的任务。 */
+    private void launchLocked(DownloadTask task) {
+        if (task == null || task.finished() || running.containsKey(task.id)) return;
+        if (!downloadable(task.url)) {
+            failLocked(task, "不支持的下载地址");
             return;
         }
         task.state = DownloadTask.STATE_RUNNING;
         task.error = "";
-        persist();
-        notifyChanged();
         App.get().startService(new Intent(App.get(), DownloadService.class));
         if (task.hls || DownloadStore.isHls(task.url)) {
             task.hls = true;
             AtomicBoolean cancel = new AtomicBoolean(false);
-            hlsCancelled.put(id, cancel);
+            hlsCancelled.put(task.id, cancel);
             Task.submitLarge(() -> runHls(task, cancel));
         } else {
             Task.submitLarge(() -> run(task));
@@ -143,20 +199,35 @@ public final class DownloadManager {
         persist();
         notifyChanged();
         DownloadService.refresh(App.get());
+        pumpQueue();
     }
 
     public synchronized void delete(String id) {
-        AtomicBoolean cancel = hlsCancelled.remove(id);
-        if (cancel != null) cancel.set(true);
-        Call call = running.remove(id);
-        if (call != null) call.cancel();
-        DownloadTask task = find(id);
-        if (task == null) return;
-        DownloadStore.deleteFiles(task);
-        tasks.remove(task);
+        delete(Collections.singletonList(id));
+    }
+
+    /** 批量删除：一次落盘、一次通知刷新，避免列表在逐条删除期间反复重绘。 */
+    public synchronized void delete(Collection<String> ids) {
+        if (ids == null || ids.isEmpty()) return;
+        tasks();
+        boolean changed = false;
+        for (String id : new HashSet<>(ids)) {
+            if (TextUtils.isEmpty(id)) continue;
+            AtomicBoolean cancel = hlsCancelled.remove(id);
+            if (cancel != null) cancel.set(true);
+            Call call = running.remove(id);
+            if (call != null) call.cancel();
+            DownloadTask task = find(id);
+            if (task == null) continue;
+            DownloadStore.deleteFiles(task);
+            tasks.remove(task);
+            changed = true;
+        }
+        if (!changed) return;
         persist();
         notifyChanged();
         DownloadService.refresh(App.get());
+        pumpQueue();
     }
 
     public synchronized void clearFinished() {
@@ -259,6 +330,7 @@ public final class DownloadManager {
             }
             notifyChanged();
             DownloadService.refresh(App.get());
+            pumpQueueAsync();
         } finally {
             running.remove(task.id);
         }
@@ -394,11 +466,12 @@ public final class DownloadManager {
                 }
                 notifyChanged();
                 DownloadService.refresh(App.get());
+                pumpQueueAsync();
                 return;
             }
             if (done.get() < size) throw new IOException("m3u8 分片未全部下载完成");
             File target = DownloadStore.target(task);
-            String local = HlsPlaylist.localPlaylist(media, names);
+            String local = HlsPlaylist.localPlaylist(media, names, task.id);
             try (FileOutputStream out = new FileOutputStream(target, false)) {
                 out.write(local.getBytes(StandardCharsets.UTF_8));
                 out.flush();
@@ -419,6 +492,7 @@ public final class DownloadManager {
             }
             notifyChanged();
             DownloadService.refresh(App.get());
+            pumpQueueAsync();
         } finally {
             hlsCancelled.remove(task.id, cancel);
         }
@@ -492,6 +566,7 @@ public final class DownloadManager {
         notifyChanged();
         DownloadService.refresh(App.get());
         App.post(() -> com.fongmi.android.tv.utils.Notify.show(task.vodName + " 下载完成"));
+        pumpQueueAsync();
     }
 
     // ------------------------------------------------------------------
@@ -541,7 +616,7 @@ public final class DownloadManager {
             if (task.header == null) task.header = new HashMap<>();
             if (TextUtils.isEmpty(task.fileName)) task.fileName = DownloadStore.fileName(task.vodName, task.url);
             if (DownloadStore.isHls(task.url)) task.hls = true;
-            if (task.state == DownloadTask.STATE_RUNNING) task.state = DownloadTask.STATE_PAUSED;
+            if (task.state == DownloadTask.STATE_RUNNING) task.state = DownloadTask.STATE_PENDING;
             File target = DownloadStore.target(task);
             if (task.state == DownloadTask.STATE_DONE && (!target.isFile() || target.length() <= 0)) {
                 task.state = DownloadTask.STATE_PAUSED;

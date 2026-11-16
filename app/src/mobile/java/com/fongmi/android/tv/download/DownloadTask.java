@@ -83,6 +83,8 @@ public final class DownloadTask {
                 return "已完成";
             case STATE_ERROR:
                 return "失败";
+            case STATE_PENDING:
+                return "排队中";
             default:
                 return "等待中";
         }
