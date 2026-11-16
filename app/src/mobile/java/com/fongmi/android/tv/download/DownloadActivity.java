@@ -75,6 +75,7 @@ public final class DownloadActivity extends AppCompatActivity implements Downloa
     private final Set<String> expanded = new LinkedHashSet<>();
     private final Set<String> selected = new LinkedHashSet<>();
     private final Adapter adapter = new Adapter();
+    private androidx.recyclerview.widget.LinearLayoutManager layoutManager;
 
     private TextView empty;
     private TextView selectionMode;
@@ -108,7 +109,8 @@ public final class DownloadActivity extends AppCompatActivity implements Downloa
         root.addView(empty, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         RecyclerView recycler = new RecyclerView(this);
-        recycler.setLayoutManager(new LinearLayoutManager(this));
+        layoutManager = new LinearLayoutManager(this);
+        recycler.setLayoutManager(layoutManager);
         recycler.setAdapter(adapter);
         recycler.setHasFixedSize(false);
         root.addView(recycler, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
@@ -171,6 +173,12 @@ public final class DownloadActivity extends AppCompatActivity implements Downloa
 
     private void reload() {
         if (isFinishing() || isDestroyed()) return;
+        int scrollPosition = layoutManager == null ? 0 : layoutManager.findFirstVisibleItemPosition();
+        int scrollOffset = 0;
+        if (layoutManager != null && scrollPosition != RecyclerView.NO_POSITION) {
+            View first = layoutManager.findViewByPosition(scrollPosition);
+            if (first != null) scrollOffset = first.getTop();
+        }
         List<DownloadTask> snapshot = DownloadManager.get().tasks();
         items.clear();
         items.addAll(snapshot);
@@ -213,6 +221,9 @@ public final class DownloadActivity extends AppCompatActivity implements Downloa
         empty.setVisibility(items.isEmpty() ? View.VISIBLE : View.GONE);
         updateSelectionUi();
         adapter.notifyDataSetChanged();
+        if (layoutManager != null && scrollPosition != RecyclerView.NO_POSITION && scrollPosition < rows.size()) {
+            layoutManager.scrollToPositionWithOffset(scrollPosition, scrollOffset);
+        }
     }
 
     private void toggleGroup(String key) {
@@ -255,6 +266,40 @@ public final class DownloadActivity extends AppCompatActivity implements Downloa
         if (!clear) for (DownloadTask task : items) selected.add(task.id);
         updateSelectionUi();
         adapter.notifyDataSetChanged();
+    }
+
+    /** 长按剧集组行：未进入多选则进入并选中整部剧；已在多选则整组反选。 */
+    private void toggleGroupSelection(String key) {
+        List<DownloadTask> members = groups.get(key);
+        if (members == null || members.isEmpty()) return;
+        if (!selecting) {
+            enterSelection(null);
+            for (DownloadTask task : members) selected.add(task.id);
+        } else {
+            boolean all = true;
+            for (DownloadTask task : members) {
+                if (!selected.contains(task.id)) { all = false; break; }
+            }
+            if (all) for (DownloadTask task : members) selected.remove(task.id);
+            else for (DownloadTask task : members) selected.add(task.id);
+        }
+        updateSelectionUi();
+        adapter.notifyDataSetChanged();
+    }
+
+    private boolean allGroupSelected(String key) {
+        List<DownloadTask> members = groups.get(key);
+        if (members == null || members.isEmpty()) return false;
+        for (DownloadTask task : members) if (!selected.contains(task.id)) return false;
+        return true;
+    }
+
+    private int selectedCountInGroup(String key) {
+        List<DownloadTask> members = groups.get(key);
+        if (members == null) return 0;
+        int count = 0;
+        for (DownloadTask task : members) if (selected.contains(task.id)) count++;
+        return count;
     }
 
     private boolean allSelected() {
@@ -510,6 +555,7 @@ public final class DownloadActivity extends AppCompatActivity implements Downloa
         private final TextView name;
         private final TextView status;
         private final TextView toggle;
+        private final CheckBox check;
 
         GroupHolder(Context context) {
             super(buildGroupRoot(context));
@@ -518,16 +564,37 @@ public final class DownloadActivity extends AppCompatActivity implements Downloa
             name = root.findViewWithTag("name");
             status = root.findViewWithTag("status");
             toggle = root.findViewWithTag("toggle");
+            check = root.findViewWithTag("check");
         }
 
         void bind(String key, List<DownloadTask> members) {
             name.setText(groupTitle(members));
             status.setText(groupStatus(members));
-            toggle.setText(expanded.contains(key) ? R.string.download_group_collapse : R.string.download_group_expand);
             loadPoster(poster, members.get(0).vodPic);
-            View.OnClickListener click = view -> toggleGroup(key);
+
+            View.OnClickListener click = view -> {
+                if (selecting) toggleGroupSelection(key);
+                else toggleGroup(key);
+            };
+            View.OnLongClickListener longClick = view -> {
+                toggleGroupSelection(key);
+                return true;
+            };
             itemView.setOnClickListener(click);
             toggle.setOnClickListener(click);
+            itemView.setOnLongClickListener(longClick);
+
+            if (selecting) {
+                int count = selectedCountInGroup(key);
+                boolean all = allGroupSelected(key);
+                check.setVisibility(View.VISIBLE);
+                check.setChecked(all);
+                toggle.setText(getString(R.string.download_group_selected, count, members.size()));
+            } else {
+                check.setVisibility(View.GONE);
+                check.setChecked(false);
+                toggle.setText(expanded.contains(key) ? R.string.download_group_collapse : R.string.download_group_expand);
+            }
         }
     }
 
@@ -670,11 +737,23 @@ public final class DownloadActivity extends AppCompatActivity implements Downloa
         LinearLayout textColumn = new LinearLayout(context);
         textColumn.setOrientation(LinearLayout.VERTICAL);
 
+        LinearLayout title = new LinearLayout(context);
+        title.setOrientation(LinearLayout.HORIZONTAL);
+        title.setGravity(Gravity.CENTER_VERTICAL);
+
+        CheckBox check = new CheckBox(context);
+        check.setTag("check");
+        check.setVisibility(View.GONE);
+        check.setClickable(false);
+        check.setFocusable(false);
+        title.addView(check);
+
         TextView name = new TextView(context);
         name.setTag("name");
         name.setTextColor(0xFFFFFFFF);
         name.setTextSize(16);
-        textColumn.addView(name);
+        title.addView(name, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        textColumn.addView(title);
 
         TextView status = new TextView(context);
         status.setTag("status");

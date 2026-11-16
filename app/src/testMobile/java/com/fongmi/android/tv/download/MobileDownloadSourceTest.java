@@ -235,6 +235,23 @@ public class MobileDownloadSourceTest {
     }
 
     @Test
+    public void longPressGroupRowSelectsWholeSeries() throws Exception {
+        String activity = read("app/src/mobile/java", PACKAGE, "DownloadActivity.java");
+        assertTrue("long-pressing a collapsed group must act on the whole series",
+                activity.contains("private void toggleGroupSelection(String key)"));
+        assertTrue("group row must expose a long-press listener",
+                activity.contains("itemView.setOnLongClickListener(longClick)"));
+        assertTrue("group long-press must add every member when not all selected",
+                activity.contains("else for (DownloadTask task : members) selected.add(task.id);"));
+        assertTrue("group long-press must remove every member when all selected",
+                activity.contains("if (all) for (DownloadTask task : members) selected.remove(task.id);"));
+        assertTrue("group selection state must be visible in multi-select mode",
+                activity.contains("R.string.download_group_selected"));
+        String strings = read("app/src/mobile/res/values", "", "strings.xml");
+        assertTrue(strings.contains("name=\"download_group_selected\""));
+    }
+
+    @Test
     public void h264ToAvccSubtractsStartCodesAndAllocatesExactSize() throws Exception {
         String muxer = read("app/src/mobile/java", PACKAGE, "HlsMp4Muxer.java");
         String toAvcc = method(muxer, "private static byte[] toAvcc(byte[] annexB) throws IOException");
