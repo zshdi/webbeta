@@ -23,6 +23,7 @@
     <string name="download_added">已加入下载：%1$s</string>
     <string name="download_unsupported">当前地址不支持内置下载</string>
     <string name="download_no_url">播放地址还没准备好</string>
+    <string name="download_hls_hint">m3u8 将下载全部分片并生成本地播放清单</string>
 
     <!-- Nav -->
     <string name="nav_vod">Vod</string>

@@ -21,6 +21,7 @@ public class MobileDownloadSourceTest {
         assertTrue(Files.isRegularFile(locate("app/src/mobile/java", PACKAGE, "DownloadManager.java")));
         assertTrue(Files.isRegularFile(locate("app/src/mobile/java", PACKAGE, "DownloadService.java")));
         assertTrue(Files.isRegularFile(locate("app/src/mobile/java", PACKAGE, "DownloadActivity.java")));
+        assertTrue(Files.isRegularFile(locate("app/src/mobile/java", PACKAGE, "HlsPlaylist.java")));
         assertFalse("leanback must not ship any download class",
                 Files.isRegularFile(locate("app/src/leanback/java", PACKAGE, "DownloadManager.java")));
         assertFalse("main must not ship any download class",
@@ -40,6 +41,32 @@ public class MobileDownloadSourceTest {
         String store = read("app/src/mobile/java", PACKAGE, "DownloadStore.java");
         assertTrue(store.contains("App.gson()"));
         assertTrue(store.contains("new File(Path.files(), TASKS_FILE)"));
+    }
+
+    @Test
+    public void m3u8IsDownloadedAsSegmentsWithLocalPlaylist() throws Exception {
+        String manager = read("app/src/mobile/java", PACKAGE, "DownloadManager.java");
+        assertTrue("m3u8 must be accepted, not rejected",
+                method(manager, "public static boolean downloadable(String url)")
+                        .contains("if (TextUtils.isEmpty(url) || !url.startsWith(\"http\")) return false;")
+                        && !manager.contains("lower.contains(\".m3u8\")"));
+        assertTrue(manager.contains("Task.submitLarge(() -> runHls(task, cancel));"));
+        assertTrue(manager.contains("HLS_THREADS = 6"));
+        assertTrue(manager.contains("HlsPlaylist.parse(response.body().string(), url)"));
+        assertTrue(manager.contains("HlsPlaylist.localPlaylist(media, names)"));
+        assertTrue(manager.contains("Cipher.getInstance(\"AES/CBC/PKCS5Padding\")"));
+        assertTrue(manager.contains("直播 m3u8 不支持下载"));
+        String parser = read("app/src/mobile/java", PACKAGE, "HlsPlaylist.java");
+        assertTrue(parser.contains("#EXT-X-STREAM-INF"));
+        assertTrue(parser.contains("#EXTINF:"));
+        assertTrue(parser.contains("#EXT-X-KEY:"));
+        assertTrue(parser.contains("#EXT-X-ENDLIST"));
+        assertTrue(parser.contains("#EXT-X-DISCONTINUITY"));
+        assertTrue(parser.contains("UrlUtil.resolve(baseUrl, line)"));
+        assertTrue(parser.contains("AES-128"));
+        assertFalse("local playlist must not keep network encryption keys",
+                method(parser, "public static String localPlaylist(HlsPlaylist playlist, List<String> localNames)")
+                        .contains("#EXT-X-KEY"));
     }
 
     @Test
