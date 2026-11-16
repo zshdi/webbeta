@@ -106,7 +106,12 @@ public final class LabAutoStart {
             if (VodConfig.get().isHomeReady()) return;
             int port = VodConfig.get().getProxyPort();
             if (port > 0 && portOpen(port) && REFRESHED.compareAndSet(false, true)) {
-                App.post(RefreshEvent::home);
+                App.post(() -> {
+                    // 从判定到主线程执行之间内容可能已加载完成（尤其 py 源只有分类、
+                    // 分类请求很快返回）。执行前再确认一次，避免把用户已看到的内容刷掉。
+                    if (VodConfig.get().isHomeReady()) return;
+                    RefreshEvent.home();
+                });
                 return;
             }
             try {
