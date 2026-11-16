@@ -95,7 +95,16 @@ jobs:
           fi
           test -n "$SDK_MANAGER" || { echo "::error::sdkmanager not found"; exit 1; }
           echo "Using sdkmanager: $SDK_MANAGER"
-          yes | "$SDK_MANAGER" --licenses > /dev/null
+          # `yes` gets SIGPIPE once sdkmanager exits after accepting all licenses;
+          # with pipefail that would fail the step. Check sdkmanager's own status only.
+          set +e
+          yes | "$SDK_MANAGER" --licenses > /dev/null 2>&1
+          SDK_LICENSE_RC=${PIPESTATUS[1]}
+          set -e
+          if [ "$SDK_LICENSE_RC" -ne 0 ]; then
+            echo "::error::sdkmanager --licenses failed with exit code ${SDK_LICENSE_RC}"
+            exit 1
+          fi
           echo "All Android SDK licenses accepted"
 
       - name: Install Android packages
