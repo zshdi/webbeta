@@ -36,8 +36,11 @@ import java.io.File;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -46,12 +49,30 @@ import java.util.Set;
  * <p>刻意用程序化 UI：不新增列表 item 的布局 XML / ViewBinding 生成类，也就不会碰到
  * 两个 flavor 的布局契约测试；本类只在 mobile 源码集里，电视包完全不编译它。</p>
  *
- * <p>交互闭环：长按或「多选」进入选择模式，可全选/取消全选/批量删除；
- * 已完成项点击直接走本地 file 播放，不依赖任何站点解析或外网。</p>
+ * <p>同一部剧默认折叠成一个剧集组行，展开后才是逐集行。多选/删除按实际下载集数统计，
+ * 折叠的集也会被全选/批量删除覆盖；已完成项点击直接走本地 file 播放。</p>
  */
 public final class DownloadActivity extends AppCompatActivity implements DownloadManager.Listener {
 
+    private static final int ROW_GROUP = 0;
+    private static final int ROW_EPISODE = 1;
+
+    private static final class Row {
+        final int type;
+        final String key;
+        final DownloadTask task;
+
+        Row(int type, String key, DownloadTask task) {
+            this.type = type;
+            this.key = key;
+            this.task = task;
+        }
+    }
+
     private final List<DownloadTask> items = new ArrayList<>();
+    private final Map<String, List<DownloadTask>> groups = new LinkedHashMap<>();
+    private final List<Row> rows = new ArrayList<>();
+    private final Set<String> expanded = new LinkedHashSet<>();
     private final Set<String> selected = new LinkedHashSet<>();
     private final Adapter adapter = new Adapter();
 
@@ -153,7 +174,6 @@ public final class DownloadActivity extends AppCompatActivity implements Downloa
         List<DownloadTask> snapshot = DownloadManager.get().tasks();
         items.clear();
         items.addAll(snapshot);
-        // 同一部剧的下载项排在一起（按归组 key），组内在按集名排序；视觉上形成「分类」。
         Collections.sort(items, (a, b) -> {
             int byGroup = a.seriesGroupKey().compareTo(b.seriesGroupKey());
             if (byGroup != 0) return byGroup;
@@ -163,6 +183,28 @@ public final class DownloadActivity extends AppCompatActivity implements Downloa
             if (byName != 0) return byName;
             return Long.compare(b.createTime, a.createTime);
         });
+        groups.clear();
+        for (DownloadTask task : items) {
+            String key = task.seriesGroupKey();
+            List<DownloadTask> members = groups.get(key);
+            if (members == null) {
+                members = new ArrayList<>();
+                groups.put(key, members);
+            }
+            members.add(task);
+        }
+        rows.clear();
+        for (Map.Entry<String, List<DownloadTask>> entry : groups.entrySet()) {
+            List<DownloadTask> members = entry.getValue();
+            if (members.size() <= 1) {
+                rows.add(new Row(ROW_EPISODE, entry.getKey(), members.get(0)));
+            } else {
+                rows.add(new Row(ROW_GROUP, entry.getKey(), members.get(0)));
+                if (expanded.contains(entry.getKey())) {
+                    for (DownloadTask task : members) rows.add(new Row(ROW_EPISODE, entry.getKey(), task));
+                }
+            }
+        }
         Set<String> liveIds = new HashSet<>();
         for (DownloadTask task : items) liveIds.add(task.id);
         selected.retainAll(liveIds);
@@ -171,6 +213,12 @@ public final class DownloadActivity extends AppCompatActivity implements Downloa
         empty.setVisibility(items.isEmpty() ? View.VISIBLE : View.GONE);
         updateSelectionUi();
         adapter.notifyDataSetChanged();
+    }
+
+    private void toggleGroup(String key) {
+        if (expanded.contains(key)) expanded.remove(key);
+        else expanded.add(key);
+        reload();
     }
 
     private int dp(int value) {
@@ -296,7 +344,6 @@ public final class DownloadActivity extends AppCompatActivity implements Downloa
             if (!repairHlsPlaylist(task, target)) return;
         }
         try {
-            // 同一部剧的已下载集一起加载：播放器显示选集列表并可「下一集」，集名为真实集号。
             List<DownloadTask> series = collectSeries(task);
             String current = target.getAbsolutePath();
             if (series.size() > 1) {
@@ -314,8 +361,6 @@ public final class DownloadActivity extends AppCompatActivity implements Downloa
         String key = task.seriesGroupKey();
         List<DownloadTask> result = new ArrayList<>();
         for (DownloadTask item : DownloadManager.get().tasks()) {
-            // 方案乙下 HLS 每集是独立的本地 .m3u8 清单，路径走 LocalSeries Base64 编码，
-            // 不再有 '#'/'$' 分隔冲突，可和 MP4 集一样参与剧集聚合与真实集号显示。
             if (!item.finished() || !key.equals(item.seriesGroupKey())) continue;
             result.add(item);
         }
@@ -326,16 +371,65 @@ public final class DownloadActivity extends AppCompatActivity implements Downloa
         return result;
     }
 
+    /** 折叠组行状态：不展开也能看到集数、完成数与体积。 */
+    private String groupStatus(List<DownloadTask> members) {
+        int done = 0;
+        int running = 0;
+        int error = 0;
+        int pending = 0;
+        long bytes = 0;
+        for (DownloadTask task : members) {
+            bytes += task.downloaded;
+            switch (task.state) {
+                case DownloadTask.STATE_DONE:
+                    done++;
+                    break;
+                case DownloadTask.STATE_RUNNING:
+                    running++;
+                    break;
+                case DownloadTask.STATE_ERROR:
+                    error++;
+                    break;
+                default:
+                    pending++;
+                    break;
+            }
+        }
+        StringBuilder text = new StringBuilder();
+        text.append(members.size()).append(getString(R.string.download_group_episode_unit));
+        if (running > 0) text.append(" · ").append(getString(R.string.download_group_running, running));
+        if (error > 0) text.append(" · ").append(getString(R.string.download_group_failed, error));
+        if (running == 0 && error == 0 && pending == 0) {
+            text.append(" · ").append(getString(R.string.download_group_all_done));
+        } else {
+            text.append(" · ").append(getString(R.string.download_group_done, done, members.size()));
+        }
+        text.append(" · ").append(sizeText(bytes));
+        return text.toString();
+    }
+
+    private static String sizeText(long bytes) {
+        return String.format(Locale.getDefault(), "%.1f MB", bytes / 1024f / 1024f);
+    }
+
+    private static String groupTitle(List<DownloadTask> members) {
+        if (members.isEmpty()) return "WebHTV";
+        String name = members.get(0).vodName;
+        if (TextUtils.isEmpty(name)) return displayName(members.get(0));
+        int dash = name.lastIndexOf('-');
+        return dash > 0 ? name.substring(0, dash).trim() : name;
+    }
+
     /**
      * 旧版下载器把 HLS 分片写在 {@code <root>/Download/WebHTV/<id>/} 下，却把清单写成裸文件名，
      * 播放器按清单相对路径会到 {@code <root>/Download/WebHTV/<file>} 找分片并 404。
-     * 这里在播放前一次性把清单 URI 重写为 {@code <id>/<name>}；新下载器自己也写这种前缀，
-     * 因此重复播放是幂等的，多个任务之间也不会共用目录。
+     * 这里在播放前一次性把清单 URI 重写为 {@code DownloadStore.segmentPrefix(task)}，和下载器一致；
+     * 新下载器自己也写这种前缀，因此重复播放是幂等的，多个任务之间也不会共用目录。
      */
     private boolean repairHlsPlaylist(DownloadTask task, File target) {
         try {
             String text = DownloadStore.readAllText(target);
-            String repaired = rewriteHlsUris(text, task.id + "/");
+            String repaired = rewriteHlsUris(text, DownloadStore.segmentPrefix(task));
             if (repaired.equals(text)) return true;
             File temp = new File(target.getParentFile(), target.getName() + ".play.tmp");
             try (java.io.FileOutputStream out = new java.io.FileOutputStream(temp, false)) {
@@ -356,6 +450,7 @@ public final class DownloadActivity extends AppCompatActivity implements Downloa
     }
 
     private static String rewriteHlsUris(String text, String prefix) {
+        if (TextUtils.isEmpty(prefix)) return text;
         String normalized = text.replace("\r\n", "\n").replace('\r', '\n');
         String[] lines = normalized.split("\n", -1);
         StringBuilder result = new StringBuilder();
@@ -382,22 +477,57 @@ public final class DownloadActivity extends AppCompatActivity implements Downloa
         return "WebHTV";
     }
 
-    private final class Adapter extends RecyclerView.Adapter<Holder> {
+    private final class Adapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
 
         @NonNull
         @Override
-        public Holder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
+        public RecyclerView.ViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
+            if (viewType == ROW_GROUP) return new GroupHolder(parent.getContext());
             return new Holder(parent.getContext());
         }
 
         @Override
-        public void onBindViewHolder(@NonNull Holder holder, int position) {
-            holder.bind(items.get(position));
+        public void onBindViewHolder(@NonNull RecyclerView.ViewHolder holder, int position) {
+            Row row = rows.get(position);
+            if (row.type == ROW_GROUP) ((GroupHolder) holder).bind(row.key, groups.get(row.key));
+            else ((Holder) holder).bind(row.task);
+        }
+
+        @Override
+        public int getItemViewType(int position) {
+            return rows.get(position).type;
         }
 
         @Override
         public int getItemCount() {
-            return items.size();
+            return rows.size();
+        }
+    }
+
+    private final class GroupHolder extends RecyclerView.ViewHolder {
+
+        private final ImageView poster;
+        private final TextView name;
+        private final TextView status;
+        private final TextView toggle;
+
+        GroupHolder(Context context) {
+            super(buildGroupRoot(context));
+            View root = itemView;
+            poster = root.findViewWithTag("poster");
+            name = root.findViewWithTag("name");
+            status = root.findViewWithTag("status");
+            toggle = root.findViewWithTag("toggle");
+        }
+
+        void bind(String key, List<DownloadTask> members) {
+            name.setText(groupTitle(members));
+            status.setText(groupStatus(members));
+            toggle.setText(expanded.contains(key) ? R.string.download_group_collapse : R.string.download_group_expand);
+            loadPoster(poster, members.get(0).vodPic);
+            View.OnClickListener click = view -> toggleGroup(key);
+            itemView.setOnClickListener(click);
+            toggle.setOnClickListener(click);
         }
     }
 
@@ -431,8 +561,7 @@ public final class DownloadActivity extends AppCompatActivity implements Downloa
             progress.setVisibility(task.state == DownloadTask.STATE_RUNNING ? View.VISIBLE : View.GONE);
             progress.setMax(100);
             progress.setProgress(task.progress());
-            bindPoster(task);
-            // 封面加载失败时隐藏，避免留一块空白撑高行。
+            loadPoster(poster, task.vodPic);
             textColumn.setVisibility(View.VISIBLE);
 
             boolean checked = selected.contains(task.id);
@@ -468,43 +597,6 @@ public final class DownloadActivity extends AppCompatActivity implements Downloa
             });
         }
 
-        private void bindPoster(DownloadTask task) {
-            String url = task.vodPic == null ? "" : task.vodPic.trim();
-            if (url.isEmpty()) {
-                poster.setVisibility(View.GONE);
-                Glide.with(poster).clear(poster);
-                return;
-            }
-            poster.setVisibility(View.VISIBLE);
-            int radius = Math.round(poster.getResources().getDisplayMetrics().density * 8);
-            RequestOptions options = new RequestOptions()
-                    .transform(new CenterCrop(), new RoundedCorners(radius))
-                    .placeholder(new GradientDrawable())
-                    .error(new GradientDrawable());
-            Glide.with(poster)
-                    .load(url)
-                    .apply(options)
-                    .dontAnimate()
-                    .into(new com.bumptech.glide.request.target.CustomTarget<android.graphics.drawable.Drawable>() {
-                        @Override
-                        public void onResourceReady(@NonNull android.graphics.drawable.Drawable resource, @Nullable com.bumptech.glide.request.transition.Transition<? super android.graphics.drawable.Drawable> transition) {
-                            poster.setVisibility(View.VISIBLE);
-                            poster.setImageDrawable(resource);
-                        }
-
-                        @Override
-                        public void onLoadCleared(@Nullable android.graphics.drawable.Drawable placeholder) {
-                            poster.setImageDrawable(null);
-                            poster.setVisibility(View.GONE);
-                        }
-
-                        @Override
-                        public void onLoadFailed(@Nullable android.graphics.drawable.Drawable errorDrawable) {
-                            poster.setVisibility(View.GONE);
-                        }
-                    });
-        }
-
         private String actionLabel(DownloadTask task) {
             switch (task.state) {
                 case DownloadTask.STATE_RUNNING:
@@ -519,6 +611,87 @@ public final class DownloadActivity extends AppCompatActivity implements Downloa
                     return getString(R.string.download_resume);
             }
         }
+    }
+
+    private void loadPoster(ImageView poster, String url) {
+        String value = url == null ? "" : url.trim();
+        if (value.isEmpty()) {
+            poster.setVisibility(View.GONE);
+            Glide.with(poster).clear(poster);
+            return;
+        }
+        poster.setVisibility(View.VISIBLE);
+        int radius = Math.round(poster.getResources().getDisplayMetrics().density * 8);
+        RequestOptions options = new RequestOptions()
+                .transform(new CenterCrop(), new RoundedCorners(radius))
+                .placeholder(new GradientDrawable())
+                .error(new GradientDrawable());
+        Glide.with(poster)
+                .load(value)
+                .apply(options)
+                .dontAnimate()
+                .into(new com.bumptech.glide.request.target.CustomTarget<android.graphics.drawable.Drawable>() {
+                    @Override
+                    public void onResourceReady(@NonNull android.graphics.drawable.Drawable resource, @Nullable com.bumptech.glide.request.transition.Transition<? super android.graphics.drawable.Drawable> transition) {
+                        poster.setVisibility(View.VISIBLE);
+                        poster.setImageDrawable(resource);
+                    }
+
+                    @Override
+                    public void onLoadCleared(@Nullable android.graphics.drawable.Drawable placeholder) {
+                        poster.setImageDrawable(null);
+                        poster.setVisibility(View.GONE);
+                    }
+
+                    @Override
+                    public void onLoadFailed(@Nullable android.graphics.drawable.Drawable errorDrawable) {
+                        poster.setVisibility(View.GONE);
+                    }
+                });
+    }
+
+    private static View buildGroupRoot(Context context) {
+        int pad = Math.round(context.getResources().getDisplayMetrics().density * 16);
+        LinearLayout root = new LinearLayout(context);
+        root.setOrientation(LinearLayout.HORIZONTAL);
+        root.setGravity(Gravity.CENTER_VERTICAL);
+        root.setPadding(pad, pad, pad, pad);
+
+        ImageView poster = new ImageView(context);
+        poster.setTag("poster");
+        poster.setVisibility(View.GONE);
+        poster.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        LinearLayout.LayoutParams posterParams = new LinearLayout.LayoutParams(
+                Math.round(context.getResources().getDisplayMetrics().density * 56),
+                Math.round(context.getResources().getDisplayMetrics().density * 78));
+        posterParams.setMargins(0, 0, Math.round(context.getResources().getDisplayMetrics().density * 12), 0);
+        root.addView(poster, posterParams);
+
+        LinearLayout textColumn = new LinearLayout(context);
+        textColumn.setOrientation(LinearLayout.VERTICAL);
+
+        TextView name = new TextView(context);
+        name.setTag("name");
+        name.setTextColor(0xFFFFFFFF);
+        name.setTextSize(16);
+        textColumn.addView(name);
+
+        TextView status = new TextView(context);
+        status.setTag("status");
+        status.setTextColor(0xFFB0B0B8);
+        status.setTextSize(12);
+        status.setPadding(0, pad / 3, 0, 0);
+        textColumn.addView(status);
+
+        TextView toggle = new TextView(context);
+        toggle.setTag("toggle");
+        toggle.setTextColor(0xFF80CBC4);
+        toggle.setTextSize(14);
+        toggle.setPadding(0, pad / 2, 0, 0);
+        textColumn.addView(toggle);
+
+        root.addView(textColumn, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        return root;
     }
 
     private static View buildRoot(Context context) {
