@@ -9,16 +9,27 @@ import com.fongmi.android.tv.App;
 import com.fongmi.android.tv.utils.Task;
 import com.github.catvod.net.OkHttp;
 
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
+
+import javax.crypto.Cipher;
+import javax.crypto.spec.IvParameterSpec;
+import javax.crypto.spec.SecretKeySpec;
 
 import okhttp3.Call;
 import okhttp3.Headers;
@@ -28,12 +39,12 @@ import okhttp3.Response;
 /**
  * 手机端内置下载引擎（单例）。
  *
- * <p>实现范围刻意与 OK影视 5.1.6 的「内置下载」语义一致但更保守：单流 HTTP(S)
- * 下载 + Range 断点续传 + 暂停/继续/删除 + 进度回调，只处理解析出的单文件直链；
- * m3u8/HLS、磁力、thunder/ed2k 等由播放解析链负责，不在这里假装能下载。</p>
+ * <p>两类任务：单文件直链走 OkHttp + Range 断点续传；m3u8 走
+ * 「解析清单 → 6 线程并行下载 TS 分片 → AES-128 解密 → 生成本地 m3u8」，
+ * 与 /sdcard/MT2/mcp/手机.apk 的 M3U8VideoDownloadTask 语义一致。</p>
  *
- * <p>状态以 JSON 清单为准（{@link DownloadStore}），运行中的 {@link Call} 只保存在内存，
- * 进程被杀后清单里残留的 RUNNING 会在下次打开列表时归零为 PAUSED，用户可继续。</p>
+ * <p>本仓库没有 jeffmony/m3u8library 与 libmedia_muxer.so，因此不提供
+ * 「合并成单个 MP4」，产出的是本地 m3u8 + 分片目录（可离线播放）。</p>
  */
 public final class DownloadManager {
 
@@ -43,10 +54,12 @@ public final class DownloadManager {
 
     private static final int NOTIFY_INTERVAL_MS = 700;
     private static final int BUFFER_SIZE = 16 * 1024;
+    private static final int HLS_THREADS = 6;
 
     private static final DownloadManager INSTANCE = new DownloadManager();
 
     private final Map<String, Call> running = new ConcurrentHashMap<>();
+    private final Map<String, AtomicBoolean> hlsCancelled = new ConcurrentHashMap<>();
     private final List<Listener> listeners = new ArrayList<>();
     private List<DownloadTask> tasks = new ArrayList<>();
 
@@ -70,10 +83,7 @@ public final class DownloadManager {
         listeners.remove(listener);
     }
 
-    /**
-     * 加入一条下载任务。同名文件或同一 url 已存在时返回已有任务，避免重复下载相互覆盖。
-     * 返回 null 表示 url 不是可下载的单文件直链。
-     */
+    /** 同名文件或同一 url 已存在时返回已有任务，避免重复下载相互覆盖。 */
     @Nullable
     public synchronized DownloadTask enqueue(String displayName, String vodPic, String url,
                                              Map<String, String> header) {
@@ -84,6 +94,7 @@ public final class DownloadManager {
             if (item.fileName.equals(fileName) || item.url.equals(url)) return item;
         }
         DownloadTask task = DownloadTask.of(DownloadStore.md5(url), displayName, vodPic, url, header, fileName);
+        task.hls = DownloadStore.isHls(url);
         tasks.add(0, task);
         persist();
         notifyChanged();
@@ -91,10 +102,10 @@ public final class DownloadManager {
         return task;
     }
 
+    /** http(s) 单文件与 m3u8 都支持；磁力/thunder/ed2k/本地文件不归内置下载处理。 */
     public static boolean downloadable(String url) {
         if (TextUtils.isEmpty(url) || !url.startsWith("http")) return false;
-        String lower = url.toLowerCase();
-        return !lower.contains(".m3u8") && !lower.contains("/hls/");
+        return true;
     }
 
     public synchronized void start(String id) {
@@ -111,10 +122,19 @@ public final class DownloadManager {
         persist();
         notifyChanged();
         App.get().startService(new Intent(App.get(), DownloadService.class));
-        Task.submitLarge(() -> run(task));
+        if (task.hls || DownloadStore.isHls(task.url)) {
+            task.hls = true;
+            AtomicBoolean cancel = new AtomicBoolean(false);
+            hlsCancelled.put(id, cancel);
+            Task.submitLarge(() -> runHls(task, cancel));
+        } else {
+            Task.submitLarge(() -> run(task));
+        }
     }
 
     public synchronized void pause(String id) {
+        AtomicBoolean cancel = hlsCancelled.remove(id);
+        if (cancel != null) cancel.set(true);
         Call call = running.remove(id);
         if (call != null) call.cancel();
         DownloadTask task = find(id);
@@ -126,6 +146,8 @@ public final class DownloadManager {
     }
 
     public synchronized void delete(String id) {
+        AtomicBoolean cancel = hlsCancelled.remove(id);
+        if (cancel != null) cancel.set(true);
         Call call = running.remove(id);
         if (call != null) call.cancel();
         DownloadTask task = find(id);
@@ -153,8 +175,10 @@ public final class DownloadManager {
         task.downloaded = 0;
         task.total = 0;
         task.error = "";
+        task.segmentDone = 0;
         File part = DownloadStore.part(task);
         if (part.exists()) part.delete();
+        if (task.hls) com.github.catvod.utils.Path.clear(DownloadStore.segmentDir(task));
         start(id);
     }
 
@@ -178,6 +202,10 @@ public final class DownloadManager {
         return null;
     }
 
+    // ------------------------------------------------------------------
+    // 单文件直链
+    // ------------------------------------------------------------------
+
     private void run(DownloadTask task) {
         Call call = null;
         try {
@@ -197,7 +225,6 @@ public final class DownloadManager {
             try (Response response = call.execute()) {
                 if (!response.isSuccessful() || response.body() == null) throw new IOException("HTTP " + response.code());
                 if (response.code() == 200 && done > 0) {
-                    // 服务端忽略 Range 时不能续写到旧文件尾部，否则文件是坏的。
                     done = 0;
                     if (part.exists() && !part.delete()) throw new IOException("Unable to reset partial file");
                 }
@@ -216,15 +243,12 @@ public final class DownloadManager {
                     task.total = task.downloaded;
                     persist();
                 }
-                notifyChanged();
-                DownloadService.refresh(App.get());
-                App.post(() -> com.fongmi.android.tv.utils.Notify.show(task.vodName + " 下载完成"));
+                finish(task);
             }
         } catch (Throwable e) {
             boolean cancelled = call != null && call.isCanceled();
             synchronized (DownloadManager.this) {
                 if (cancelled) {
-                    // 暂停/删除会自己落盘；这里只同步内存里的字节数，不把已删任务写回清单。
                     File part = DownloadStore.part(task);
                     task.downloaded = part.isFile() ? part.length() : 0;
                     if (find(task.id) != null && !task.finished()) task.state = DownloadTask.STATE_PAUSED;
@@ -263,12 +287,216 @@ public final class DownloadManager {
             out.flush();
         }
         synchronized (DownloadManager.this) {
-            // 循环里已从 done 起累加，这里用文件真实长度兜底（append/重写都成立）。
             task.downloaded = part.length();
             persist();
         }
         notifyChanged();
     }
+
+    // ------------------------------------------------------------------
+    // HLS / m3u8
+    // ------------------------------------------------------------------
+
+    private void runHls(DownloadTask task, AtomicBoolean cancel) {
+        ExecutorService pool = null;
+        try {
+            HlsPlaylist playlist = fetchPlaylist(task.url, task.header, 0);
+            if (playlist.isMaster()) {
+                // 与 APK 一致：master 取第一条 variant（用户没有选清晰度入口）。
+                playlist = fetchPlaylist(playlist.variants().get(0), task.header, 0);
+            }
+            if (!playlist.isMedia() || playlist.unsupported()) {
+                throw new IOException("m3u8 清单不支持或为空");
+            }
+            if (!playlist.ended()) {
+                // 与 APK 的 onLiveM3U8Callback 一致：直播流没有 ENDLIST，不能离线缓存。
+                throw new IOException("直播 m3u8 不支持下载");
+            }
+            final HlsPlaylist media = playlist;
+            int size = media.segments().size();
+            synchronized (DownloadManager.this) {
+                task.segments = size;
+                task.segmentDone = 0;
+                task.total = 0;
+                task.downloaded = 0;
+                persist();
+            }
+            File dir = DownloadStore.segmentDir(task);
+            List<String> names = new ArrayList<>();
+            for (int i = 0; i < size; i++) names.add(DownloadStore.segmentName(i, media.segments().get(i).url));
+            Map<String, byte[]> keys = new HashMap<>();
+            AtomicInteger done = new AtomicInteger(0);
+            AtomicInteger bytes = new AtomicInteger(0);
+            AtomicReference<String> failure = new AtomicReference<>("");
+            pool = Executors.newFixedThreadPool(HLS_THREADS);
+            final ExecutorService executor = pool;
+            for (int i = 0; i < size; i++) {
+                final int index = i;
+                executor.execute(() -> {
+                    if (cancel.get()) return;
+                    try {
+                        File file = new File(dir, names.get(index));
+                        if (!file.isFile() || file.length() <= 0) {
+                            HlsPlaylist.Segment segment = media.segments().get(index);
+                            byte[] data = fetchBytes(segment.url, task.header, cancel);
+                            if (!segment.keyUri.isEmpty()) {
+                                byte[] key = key(keys, segment.keyUri, task.header, cancel);
+                                data = decrypt(data, key, iv(segment.keyIv, index));
+                            }
+                            try (FileOutputStream out = new FileOutputStream(file, false)) {
+                                out.write(data);
+                                out.flush();
+                            }
+                        }
+                        int completed = done.incrementAndGet();
+                        bytes.addAndGet((int) file.length());
+                        synchronized (DownloadManager.this) {
+                            task.segmentDone = completed;
+                            task.downloaded = bytes.get();
+                            persist();
+                        }
+                        notifyChanged();
+                        DownloadService.refresh(App.get());
+                    } catch (Throwable e) {
+                        cancel.set(true);
+                        synchronized (DownloadManager.this) {
+                            DownloadTask current = find(task.id);
+                            if (current != null && current.state == DownloadTask.STATE_RUNNING) {
+                                failLocked(task, message(e));
+                                failure.compareAndSet("", message(e));
+                            }
+                        }
+                    }
+                });
+            }
+            executor.shutdown();
+            while (!executor.isTerminated()) {
+                if (cancel.get()) break;
+                Thread.sleep(100);
+            }
+            if (cancel.get()) {
+                executor.shutdownNow();
+                synchronized (DownloadManager.this) {
+                    DownloadTask current = find(task.id);
+                    if (current != null && !current.finished()) {
+                        // 有分片真实失败 → 保留 ERROR；否则是用户主动 pause()，统一回到 PAUSED。
+                        String reason = failure.get();
+                        if (reason.isEmpty()) {
+                            current.state = DownloadTask.STATE_PAUSED;
+                            current.error = "";
+                        } else {
+                            current.state = DownloadTask.STATE_ERROR;
+                            current.error = reason;
+                        }
+                        current.segmentDone = countExisting(dir, names);
+                    }
+                    persistIfPresent(task);
+                }
+                notifyChanged();
+                DownloadService.refresh(App.get());
+                return;
+            }
+            if (done.get() < size) throw new IOException("m3u8 分片未全部下载完成");
+            File target = DownloadStore.target(task);
+            String local = HlsPlaylist.localPlaylist(media, names);
+            try (FileOutputStream out = new FileOutputStream(target, false)) {
+                out.write(local.getBytes(StandardCharsets.UTF_8));
+                out.flush();
+            }
+            synchronized (DownloadManager.this) {
+                task.state = DownloadTask.STATE_DONE;
+                task.segmentDone = size;
+                task.downloaded = bytes.get();
+                task.total = bytes.get();
+                persist();
+            }
+            finish(task);
+        } catch (Throwable e) {
+            if (pool != null) pool.shutdownNow();
+            synchronized (DownloadManager.this) {
+                if (find(task.id) != null) failLocked(task, message(e));
+                persistIfPresent(task);
+            }
+            notifyChanged();
+            DownloadService.refresh(App.get());
+        } finally {
+            hlsCancelled.remove(task.id, cancel);
+        }
+    }
+
+    private HlsPlaylist fetchPlaylist(String url, Map<String, String> headers, int depth) throws IOException {
+        if (depth > 4) throw new IOException("m3u8 嵌套层数过多");
+        Request request = new Request.Builder().url(url).headers(Headers.of(safeHeaders(headers))).build();
+        try (Response response = OkHttp.client().newCall(request).execute()) {
+            if (!response.isSuccessful() || response.body() == null) throw new IOException("HTTP " + response.code());
+            return HlsPlaylist.parse(response.body().string(), url);
+        }
+    }
+
+    private byte[] fetchBytes(String url, Map<String, String> headers, AtomicBoolean cancel) throws IOException {
+        Request request = new Request.Builder().url(url).headers(Headers.of(safeHeaders(headers))).build();
+        Call call = OkHttp.client().newCall(request);
+        try (Response response = call.execute()) {
+            if (!response.isSuccessful() || response.body() == null) throw new IOException("HTTP " + response.code());
+            try (InputStream in = response.body().byteStream(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+                byte[] buffer = new byte[BUFFER_SIZE];
+                int read;
+                while ((read = in.read(buffer)) != -1) {
+                    if (cancel.get()) throw new IOException("cancelled");
+                    out.write(buffer, 0, read);
+                }
+                return out.toByteArray();
+            }
+        }
+    }
+
+    private byte[] key(Map<String, byte[]> cache, String url, Map<String, String> headers, AtomicBoolean cancel) throws IOException {
+        synchronized (cache) {
+            byte[] existing = cache.get(url);
+            if (existing != null) return existing;
+            byte[] value = fetchBytes(url, headers, cancel);
+            if (value.length != 16) throw new IOException("HLS 密钥长度无效");
+            cache.put(url, value);
+            return value;
+        }
+    }
+
+    private static byte[] iv(String explicit, int index) {
+        byte[] iv = new byte[16];
+        String hex = explicit == null ? "" : explicit.trim();
+        if (hex.startsWith("0x") || hex.startsWith("0X")) hex = hex.substring(2);
+        if (hex.length() == 32) {
+            for (int i = 0; i < 16; i++) iv[i] = (byte) Integer.parseInt(hex.substring(i * 2, i * 2 + 2), 16);
+            return iv;
+        }
+        for (int i = 8; i < 16; i++) iv[i] = (byte) (index >>> ((15 - i) * 8));
+        return iv;
+    }
+
+    private static byte[] decrypt(byte[] data, byte[] key, byte[] iv) throws Exception {
+        Cipher cipher = Cipher.getInstance("AES/CBC/PKCS5Padding");
+        cipher.init(Cipher.DECRYPT_MODE, new SecretKeySpec(key, "AES"), new IvParameterSpec(iv));
+        return cipher.doFinal(data);
+    }
+
+    private static int countExisting(File dir, List<String> names) {
+        int count = 0;
+        for (String name : names) {
+            File file = new File(dir, name);
+            if (file.isFile() && file.length() > 0) count++;
+        }
+        return count;
+    }
+
+    private void finish(DownloadTask task) {
+        notifyChanged();
+        DownloadService.refresh(App.get());
+        App.post(() -> com.fongmi.android.tv.utils.Notify.show(task.vodName + " 下载完成"));
+    }
+
+    // ------------------------------------------------------------------
+    // 公共尾部
+    // ------------------------------------------------------------------
 
     private static Map<String, String> safeHeaders(Map<String, String> headers) {
         Map<String, String> result = new HashMap<>();
@@ -293,7 +521,6 @@ public final class DownloadManager {
         DownloadStore.save(tasks);
     }
 
-    /** 删除后的迟到回调不能再把该任务写回清单。 */
     private synchronized void persistIfPresent(DownloadTask task) {
         if (tasks.contains(task)) DownloadStore.save(tasks);
     }
@@ -313,11 +540,13 @@ public final class DownloadManager {
             if (task == null || TextUtils.isEmpty(task.id) || TextUtils.isEmpty(task.url)) continue;
             if (task.header == null) task.header = new HashMap<>();
             if (TextUtils.isEmpty(task.fileName)) task.fileName = DownloadStore.fileName(task.vodName, task.url);
+            if (DownloadStore.isHls(task.url)) task.hls = true;
             if (task.state == DownloadTask.STATE_RUNNING) task.state = DownloadTask.STATE_PAUSED;
             File target = DownloadStore.target(task);
             if (task.state == DownloadTask.STATE_DONE && (!target.isFile() || target.length() <= 0)) {
                 task.state = DownloadTask.STATE_PAUSED;
                 task.downloaded = 0;
+                task.segmentDone = 0;
             }
             result.add(task);
         }

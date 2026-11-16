@@ -84,12 +84,26 @@ public final class DownloadStore {
         return new File(directory(), task.fileName);
     }
 
+    /** m3u8 任务的分片目录：以任务 id 隔离，避免同名剧集互相覆盖。 */
+    public static File segmentDir(@NonNull DownloadTask task) {
+        File dir = new File(directory(), task.id);
+        if (!dir.exists()) dir.mkdirs();
+        return dir;
+    }
+
+    public static String segmentName(int index, String url) {
+        String ext = extension(url);
+        if (ext.isEmpty() || ext.length() > 6) ext = ".ts";
+        return String.format(Locale.US, "%05d%s", index, ext);
+    }
+
     public static void deleteFiles(@NonNull DownloadTask task) {
         try {
             File part = part(task);
             File target = target(task);
             if (part.exists()) part.delete();
             if (target.exists()) target.delete();
+            Path.clear(segmentDir(task));
         } catch (Exception ignored) {
         }
     }
@@ -126,7 +140,7 @@ public final class DownloadStore {
     /** 生成安全的文件名：保留可读的片名，去掉路径分隔与控制字符，补上扩展名。 */
     public static String fileName(String displayName, String url) {
         String base = sanitize(displayName);
-        String ext = extension(url);
+        String ext = isHls(url) ? ".m3u8" : extension(url);
         if (base.isEmpty()) base = "webhtv";
         if (ext.isEmpty()) ext = ".mp4";
         if (!base.toLowerCase(Locale.US).endsWith(ext)) base = base + ext;
@@ -147,6 +161,14 @@ public final class DownloadStore {
         String text = builder.toString().trim();
         while (text.contains("__")) text = text.replace("__", "_");
         return text.length() > 80 ? text.substring(0, 80) : text;
+    }
+
+    public static boolean isHls(String url) {
+        if (url == null) return false;
+        String lower = url.toLowerCase(Locale.US);
+        int query = lower.indexOf('?');
+        String path = query < 0 ? lower : lower.substring(0, query);
+        return path.endsWith(".m3u8") || lower.contains(".m3u8?") || lower.contains("/hls/");
     }
 
     private static String extension(String url) {

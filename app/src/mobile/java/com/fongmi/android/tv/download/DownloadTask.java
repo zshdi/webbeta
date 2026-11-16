@@ -41,6 +41,10 @@ public final class DownloadTask {
     public long total;
     public int state = STATE_PENDING;
     public String error = "";
+    /** m3u8 任务：分片总数与已完成分片数（单文件任务恒为 0）。 */
+    public boolean hls;
+    public int segments;
+    public int segmentDone;
 
     public DownloadTask() {
     }
@@ -64,6 +68,7 @@ public final class DownloadTask {
 
     public int progress() {
         if (state == STATE_DONE) return 100;
+        if (hls && segments > 0) return Math.min(99, segmentDone * 100 / segments);
         if (total <= 0 || downloaded <= 0) return 0;
         return (int) Math.min(99L, downloaded * 100L / total);
     }
@@ -84,6 +89,7 @@ public final class DownloadTask {
     }
 
     public String sizeText() {
+        if (hls) return segmentDone + "/" + segments + " 分片";
         return String.format(Locale.getDefault(), "%.1f/%.1f MB",
                 downloaded / 1024f / 1024f, total / 1024f / 1024f);
     }

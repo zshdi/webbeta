@@ -2252,7 +2252,9 @@ private final Task.Scope mPersonalRecommendationTasks = new Task.Scope(Task.reco
             Notify.show(R.string.download_unsupported);
             return;
         }
-        Notify.show(getString(R.string.download_added, name));
+        Notify.show(com.fongmi.android.tv.download.DownloadStore.isHls(url)
+                ? getString(R.string.download_hls_hint)
+                : getString(R.string.download_added, name));
     }
 
     private void addActionButton(String id, View view) {
