@@ -12,9 +12,10 @@ import static org.junit.Assert.assertTrue;
  * 冷启动时 mihomo 代理就绪补刷不能把「已经拿到内容的源」再刷一次。
  *
  * <p>py / T4 短剧源常见「无首页、只有分类」：{@code homeContent} 返回空，
- * 内容都在 {@code categoryContent} 里。原来只靠 {@code homeContent} 的非空 list 标记就绪，
- * 这类源永远标记为未就绪，{@link LabAutoStart} 一探测到代理端口通就补刷首页，
- * 用户已经看到的内容被重置。本测试钉住两处就绪标记与刷新前的二次校验。
+ * 内容都在 {@code categoryContent} 里。只在拿到真实视频 list 时才标记就绪：
+ * 首页有 list 由 {@code homeContent} 标记，无首页的源由 {@code categoryContent} 标记。
+ * 绝不能仅凭 types（不少 py 源写死的分类标题）标记，否则会把还没拉到内容的源误判为就绪。
+ * 本测试钉住这两处就绪标记与刷新前的二次校验。
  */
 public class ProxyReadyRefreshNoDuplicateTest {
 
@@ -22,11 +23,12 @@ public class ProxyReadyRefreshNoDuplicateTest {
     private static final String AUTO_START = "app/src/main/java/com/fongmi/android/tv/lab/LabAutoStart.java";
 
     @Test
-    public void homeWithTypesStillMarksReady() throws Exception {
+    public void homeWithOnlyTypesDoesNotMarkReady() throws Exception {
         String home = methodBody(read(SITE_API), "public static Result homeContent(@NonNull Site site)");
-        assertTrue("首页只有分类（types）没有 list 的源也必须标记就绪",
-                home.contains("!result.getList().isEmpty() || !result.getTypes().isEmpty()")
-                        && home.contains("VodConfig.get().markHomeReady()"));
+        assertTrue("只有拿到真实视频 list 才算就绪，仅凭 types（固定分类标题）不得标记就绪",
+                home.contains("if (!result.getList().isEmpty()) VodConfig.get().markHomeReady();"));
+        assertTrue("绝不能用 types 判据误把未拉到内容的源标记为就绪",
+                !home.contains("!result.getTypes().isEmpty()"));
     }
 
     @Test

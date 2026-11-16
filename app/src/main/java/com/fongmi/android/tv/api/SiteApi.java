@@ -64,10 +64,11 @@ public class SiteApi {
         try {
             Result result = homeContentRaw(site);
             SiteHealthStore.recordHome(site, true, result.getList().size(), System.currentTimeMillis() - start, "");
-            // 短剧/T4 这类源首页只返回分类（types）没有 list，内容在分类接口里。
-            // 只要首页拿到 list 或 types 都算就绪，避免 LabAutoStart 误判「源未就绪」而在
-            // mihomo 代理起来后又补刷一次首页（用户已经看到内容却被重置）。
-            if (!result.getList().isEmpty() || !result.getTypes().isEmpty()) VodConfig.get().markHomeReady();
+            // 只有拿到真实视频列表才算就绪。绝不能仅凭 types（分类标题）标记：
+            // 不少 py 源把分类写死在脚本里，首页固定返回分类标题但内容还没拉到，
+            // 那种情况必须保持未就绪，好让 LabAutoStart 在代理起来后补刷。
+            // 无首页、只有分类的源由 categoryContent 拿到 list 时标记就绪。
+            if (!result.getList().isEmpty()) VodConfig.get().markHomeReady();
             return result;
         } catch (Exception e) {
             SiteHealthStore.recordHome(site, false, 0, System.currentTimeMillis() - start, e.getMessage());
