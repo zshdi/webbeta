@@ -68,6 +68,9 @@ public class MobileDownloadSourceTest {
         assertTrue("published manifest must be written to the task target",
                 method(manager, "private void runHls(DownloadTask task, AtomicBoolean cancel)")
                         .contains("File target = DownloadStore.target(task)"));
+        assertTrue("local manifest variable must not clash with the HlsPlaylist playlist variable",
+                method(manager, "private void runHls(DownloadTask task, AtomicBoolean cancel)")
+                        .contains("String localManifest = HlsPlaylist.localPlaylist(media, names, task.id)"));
         assertTrue("downloaded segments must be kept on disk for local playback",
                 !method(manager, "private void runHls(DownloadTask task, AtomicBoolean cancel)")
                         .contains("Path.clear(dir)"));
