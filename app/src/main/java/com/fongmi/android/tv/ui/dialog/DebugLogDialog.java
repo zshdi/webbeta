@@ -33,7 +33,7 @@ public final class DebugLogDialog {
         String localUrl = Server.get().getAddress("/debug/logs");
         String lanUrl = Server.get().getAddress(false) + "/debug/logs";
         SpiderDebug.log("debug", "logs service ready url=%s lan=%s", localUrl, lanUrl);
-        String message = activity.getString(R.string.debug_log_dialog_message, lanUrl, localUrl);
+        String message = activity.getString(R.string.debug_log_dialog_message, lanUrl);
         MaterialTextView content = new MaterialTextView(activity);
         content.setText(message);
         // 说明文字是次要前景：跟随调色板的 onSurfaceVariant。原先硬编码 #5F6368，
@@ -84,7 +84,10 @@ public final class DebugLogDialog {
         android.widget.Button stop = new android.widget.Button(activity); stop.setText("停止深度统计"); stop.setFocusable(true); panel.addView(stop);
         stop.setOnClickListener(v -> { com.github.catvod.crawler.diagnostics.DiagnosticCapture.stop("user-stopped"); Notify.show("深度统计已停止"); });
         android.widget.ScrollView scroll = new android.widget.ScrollView(activity); scroll.addView(panel);
-        android.app.Dialog dialog = LightDialog.create(activity, activity.getString(R.string.setting_debug_log), scroll, activity.getString(R.string.debug_log_open_browser), v -> open(activity, localUrl), activity.getString(R.string.dialog_negative), null, activity.getString(R.string.debug_log_copy_url), v -> copy(activity, lanUrl));
+        // 固定弹窗高度：内容区可滚动，底部三个操作按钮始终固定可见，不会被长内容挤出屏幕。
+        float heightFactor = ResUtil.isLand(activity) ? 0.72f : 0.8f;
+        int dialogHeight = Math.round(ResUtil.getScreenHeight(activity) * heightFactor);
+        android.app.Dialog dialog = LightDialog.create(activity, activity.getString(R.string.setting_debug_log), scroll, activity.getString(R.string.debug_log_open_browser), v -> open(activity, localUrl), activity.getString(R.string.dialog_negative), null, activity.getString(R.string.debug_log_copy_url), v -> copy(activity, lanUrl), dialogHeight);
         dialog.show();
     }
 
