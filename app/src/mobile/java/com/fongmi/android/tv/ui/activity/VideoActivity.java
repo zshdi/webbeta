@@ -10325,15 +10325,11 @@ private void checkOrientation() {
     @Override
     public void onDoubleTap() {
         if (isLock()) return;
-        if (!isFullscreen()) {
-            enterFullscreen();
-        } else if (player().isPlaying()) {
-            showControl();
-            onPaused();
-        } else {
-            hideControl();
-            onPlay();
-        }
+        // 竖屏双击进全屏；全屏双击退出，回到未横屏的播放样式。
+        // 退出一律走 exitFullscreen()：它和全屏按钮、返回键共用，完整处理了
+        // 布局/方向/短剧手势/锁定态，避免双击走出一条不一致的收尾路径。
+        if (!isFullscreen()) enterFullscreen();
+        else exitFullscreen();
     }
 
     @Override
