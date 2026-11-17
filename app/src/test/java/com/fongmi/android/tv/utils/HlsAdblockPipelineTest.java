@@ -146,14 +146,28 @@ public class HlsAdblockPipelineTest {
 
     @Test
     public void legacyOverRemovalLimitIsTreatedAsFalsePositive() {
-        // 实测误杀：694 分片清单被 discontinuity 启发式删掉 315 片（45%），全是正常视频。
-        // 超过 35% 上限必须判定为误杀（拦截），小比例去广告则必须放行。
+        // 实测误杀一：694 分片清单被 discontinuity 启发式删掉 315 片（45%），全是正常视频。
         assertTrue(HlsAdblockPipeline.isOverRemovalLimit(315, 694));
         assertTrue(HlsAdblockPipeline.isOverRemovalLimit(36, 100));
         assertFalse(HlsAdblockPipeline.isOverRemovalLimit(35, 100));
         assertFalse(HlsAdblockPipeline.isOverRemovalLimit(1, 10));
-        // 无法判断总数时不拦截。
         assertFalse(HlsAdblockPipeline.isOverRemovalLimit(1, 0));
+    }
+
+    @Test
+    public void legacyOverRemovalDurationIsTreatedAsFalsePositive() {
+        // 实测误杀二：720 分片清单被删开头 98 片（仅 13.6%，但总时长 394s），全是正常正片。
+        // 比例维度拦不住，必须靠时长维度拦截；真实广告（14 片 51s）则放行。
+        assertTrue(HlsAdblockPipeline.isOverRemovalLimit(98, 720, 394.3));
+        assertTrue(HlsAdblockPipeline.isOverRemovalLimit(5, 1000, 91));
+        assertFalse(HlsAdblockPipeline.isOverRemovalLimit(5, 1000, 90));
+        // 真实广告：小比例 + 短时长 -> 放行，正常过滤。
+        assertFalse(HlsAdblockPipeline.isOverRemovalLimit(14, 696, 51.5));
+        // 比例或时长任一越界都拦截。
+        assertTrue(HlsAdblockPipeline.isOverRemovalLimit(315, 694, 10));
+        assertTrue(HlsAdblockPipeline.isOverRemovalLimit(1, 10, 200));
+        // 两维都正常则放行。
+        assertFalse(HlsAdblockPipeline.isOverRemovalLimit(2, 100, 8));
     }
 
     @Test
