@@ -16,6 +16,7 @@ import com.fongmi.android.tv.event.CatWebEvent;
 import com.fongmi.android.tv.player.Source;
 import com.fongmi.android.tv.setting.PlayerSetting;
 import com.fongmi.android.tv.setting.SiteHealthStore;
+import com.fongmi.android.tv.utils.LoadTrace;
 import com.fongmi.android.tv.utils.PushParser;
 import com.fongmi.android.tv.utils.ResUtil;
 import com.fongmi.android.tv.utils.Sniffer;
@@ -61,8 +62,10 @@ public class SiteApi {
     @NonNull
     public static Result homeContent(@NonNull Site site) throws Exception {
         long start = System.currentTimeMillis();
+        String trace = LoadTrace.start("home", "site=%s type=%d api=%s", site.getKey(), site.getType(), site.getApi());
         try {
             Result result = homeContentRaw(site);
+            LoadTrace.ok(trace, "home", start, "site=%s items=%d types=%d", site.getKey(), result.getList().size(), result.getTypes().size());
             SiteHealthStore.recordHome(site, true, result.getList().size(), System.currentTimeMillis() - start, "");
             // 只有拿到真实视频列表才算就绪。绝不能仅凭 types（分类标题）标记：
             // 不少 py 源把分类写死在脚本里，首页固定返回分类标题但内容还没拉到，
@@ -71,6 +74,7 @@ public class SiteApi {
             if (!result.getList().isEmpty()) VodConfig.get().markHomeReady();
             return result;
         } catch (Exception e) {
+            LoadTrace.fail(trace, "home", start, e);
             SiteHealthStore.recordHome(site, false, 0, System.currentTimeMillis() - start, e.getMessage());
             throw e;
         }
@@ -114,14 +118,17 @@ public class SiteApi {
     @NonNull
     public static Result categoryContent(@NonNull String key, @NonNull String tid, @NonNull String page, boolean filter, @NonNull HashMap<String, String> extend) throws Exception {
         long start = System.currentTimeMillis();
+        String trace = LoadTrace.start("category", "key=%s tid=%s page=%s filter=%s extend=%s", key, tid, page, filter, extend);
         try {
             Result result = categoryContentRaw(key, tid, page, filter, extend);
+            LoadTrace.ok(trace, "category", start, "key=%s tid=%s items=%d", key, tid, result.getList().size());
             SiteHealthStore.recordCategory(key, true, result.getList().size(), System.currentTimeMillis() - start, "");
             // py 源（catvod spider）常见「无首页、只有分类」：内容都在 categoryContent 里。
             // 分类拿到内容即视为源已就绪，避免 LabAutoStart 误判后在 mihomo 代理起来时补刷首页。
             if (!result.getList().isEmpty()) VodConfig.get().markHomeReady();
             return result;
         } catch (Exception e) {
+            LoadTrace.fail(trace, "category", start, e);
             SiteHealthStore.recordCategory(key, false, 0, System.currentTimeMillis() - start, e.getMessage());
             throw e;
         }
@@ -155,17 +162,43 @@ public class SiteApi {
 
     @NonNull
     public static Result detailContent(@NonNull String key, @NonNull String id, boolean refresh) throws Exception {
+        long start = System.currentTimeMillis();
+        String trace = LoadTrace.start("detail", "key=%s id=%s refresh=%s", key, id, refresh);
         SpiderDebug.log("detail", "key=%s,id=%s,refresh=%s", key, id, refresh);
-        if (WebHomeInlineVodStore.KEY.equals(key)) return WebHomeInlineVodStore.detail(id);
+        try {
+            Result result = detailContentRaw(key, id, refresh, trace);
+            LoadTrace.ok(trace, "detail", start, "key=%s id=%s items=%d", key, id, result.getList().size());
+            return result;
+        } catch (Exception e) {
+            LoadTrace.fail(trace, "detail", start, e);
+            throw e;
+        }
+    }
+
+    @NonNull
+    private static Result detailContentRaw(@NonNull String key, @NonNull String id, boolean refresh, @NonNull String trace) throws Exception {
+        if (WebHomeInlineVodStore.KEY.equals(key)) {
+            Result result = WebHomeInlineVodStore.detail(id);
+            LoadTrace.step(trace, "detail", "key=%s path=inline items=%d", key, result.getList().size());
+            return result;
+        }
         // 本地剧集连播：专用 id 直接构造带真实集名的详情，不经过 PushParser/站点解析。
         if (LocalSeries.isId(id)) {
             Vod local = LocalSeries.decodeVod(id);
-            if (local != null) return Result.vod(local);
+            if (local != null) {
+                Result result = Result.vod(local);
+                LoadTrace.step(trace, "detail", "key=%s path=local items=%d", key, result.getList().size());
+                return result;
+            }
         }
         Site site = VodConfig.get().getSite(key);
         PushParser.Parsed push = PUSH.equals(key) ? PushParser.fromId(id) : null;
         String requestId = push == null ? id : push.getUrl();
-        if (push != null && (site.isEmpty() || isLocalFileUrl(requestId))) return pushDetail(id, push);
+        if (push != null && (site.isEmpty() || isLocalFileUrl(requestId))) {
+            Result result = pushDetail(id, push);
+            LoadTrace.step(trace, "detail", "key=%s path=push items=%d", key, result.getList().size());
+            return result;
+        }
 
         String sourceKey = detailCacheSourceKey(key, site);
         if (refresh) VodDetailCache.invalidateContent(sourceKey, id);
@@ -174,6 +207,7 @@ public class SiteApi {
             Result result = Result.fromJson(cached);
             if (!result.getList().isEmpty()) {
                 SpiderDebug.log("detail-cache", "hit key=%s,id=%s,size=%d", key, id, cached.length());
+                LoadTrace.step(trace, "detail", "key=%s path=cache items=%d size=%d", key, result.getList().size(), cached.length());
                 return result;
             }
             VodDetailCache.invalidateContent(sourceKey, id);
@@ -200,6 +234,7 @@ public class SiteApi {
         Source.get().parse(result.getVod().setFlags());
         result = applyPushTitle(push, result);
         cacheDetail(key, sourceKey, id, result, beforeSpider);
+        LoadTrace.step(trace, "detail", "key=%s id=%s path=site items=%d flags=%d", key, id, result.getList().size(), result.getVod().getFlags().size());
         return result;
     }
 
@@ -288,7 +323,16 @@ public class SiteApi {
 
     @NonNull
     public static Result playerContent(@NonNull String key, @NonNull String flag, @NonNull String id, int playerType) throws Exception {
-        return playerContent(key, flag, id, playerType, Source.get(), true);
+        long start = System.currentTimeMillis();
+        String trace = LoadTrace.start("play", "key=%s flag=%s id=%s player=%d", key, flag, id, playerType);
+        try {
+            Result result = playerContent(key, flag, id, playerType, Source.get(), true);
+            LoadTrace.ok(trace, "play", start, "key=%s flag=%s url=%s", key, flag, result.getUrl());
+            return result;
+        } catch (Exception e) {
+            LoadTrace.fail(trace, "play", start, e);
+            throw e;
+        }
     }
 
     @NonNull
@@ -415,25 +459,33 @@ public class SiteApi {
 
     @NonNull
     public static Result searchContent(@NonNull Site site, @NonNull String keyword, boolean quick, @NonNull String page) throws Exception {
+        long start = System.currentTimeMillis();
+        String trace = LoadTrace.start("search", "site=%s keyword=%s quick=%s page=%s", site.getName(), keyword, quick, page);
         SpiderDebug.log("search", "site=%s,keyword=%s,quick=%s,page=%s", site.getName(), keyword, quick, page);
-        boolean hasPage = !page.equals("1");
-        if (isSpider(site)) {
-            String searchContent = hasPage ? site.spider().searchContent(keyword, quick, page) : site.spider().searchContent(keyword, quick);
-            SpiderDebug.log("search", searchContent);
-            Result result = Result.fromJson(searchContent);
-            for (Vod vod : result.getList()) vod.setSite(site);
+        try {
+            boolean hasPage = !page.equals("1");
+            Result result;
+            if (isSpider(site)) {
+                String searchContent = hasPage ? site.spider().searchContent(keyword, quick, page) : site.spider().searchContent(keyword, quick);
+                SpiderDebug.log("search", searchContent);
+                result = Result.fromJson(searchContent);
+                for (Vod vod : result.getList()) vod.setSite(site);
+            } else {
+                ArrayMap<String, String> params = new ArrayMap<>();
+                params.put("wd", keyword);
+                params.put("quick", String.valueOf(quick));
+                params.put("extend", "");
+                if (hasPage) params.put("pg", page);
+                String searchContent = call(site, params);
+                SpiderDebug.log("search", searchContent);
+                result = fetchPic(site, Result.fromType(site.getType(), searchContent));
+                for (Vod vod : result.getList()) vod.setSite(site);
+            }
+            LoadTrace.ok(trace, "search", start, "site=%s keyword=%s items=%d", site.getName(), keyword, result.getList().size());
             return result;
-        } else {
-            ArrayMap<String, String> params = new ArrayMap<>();
-            params.put("wd", keyword);
-            params.put("quick", String.valueOf(quick));
-            params.put("extend", "");
-            if (hasPage) params.put("pg", page);
-            String searchContent = call(site, params);
-            SpiderDebug.log("search", searchContent);
-            Result result = fetchPic(site, Result.fromType(site.getType(), searchContent));
-            for (Vod vod : result.getList()) vod.setSite(site);
-            return result;
+        } catch (Exception e) {
+            LoadTrace.fail(trace, "search", start, e);
+            throw e;
         }
     }
 

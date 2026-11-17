@@ -22,21 +22,24 @@ public class DebugLogStore {
     private static volatile DiagnosticLogBuffer buffer;
     private static final String PREF_CATEGORIES = "debug_log_categories";
     private static volatile int categories = DiagnosticCategories.ALL;
+    /** While debug logging is on, accept every tag so no log is silently dropped by category bits. */
+    private static volatile boolean verbose;
     private static boolean crashHandlerInstalled;
     private static volatile boolean crashSession;
     private static volatile boolean crashSessionTemporary;
 
     public static boolean isEnabled() { return enabled; }
+    public static boolean isVerbose() { return enabled && verbose; }
     public static int categories() { return categories; }
     public static boolean categoryEnabled(DiagnosticCategories.Category category) {
-        return enabled && DiagnosticCategories.accepts(categories, category);
+        return enabled && (verbose || DiagnosticCategories.accepts(categories, category));
     }
     public static boolean acceptsEvent(String name) {
-        return enabled && (categories == DiagnosticCategories.ALL || name.startsWith("mpv.")
+        return enabled && (verbose || categories == DiagnosticCategories.ALL || name.startsWith("mpv.")
                 || DiagnosticCategories.accepts(categories, DiagnosticCategories.event(name)));
     }
     public static boolean acceptsTag(String tag) {
-        return enabled && (categories == DiagnosticCategories.ALL || DiagnosticCategories.accepts(categories, DiagnosticCategories.text(tag)));
+        return enabled && (verbose || categories == DiagnosticCategories.ALL || DiagnosticCategories.accepts(categories, DiagnosticCategories.text(tag)));
     }
     public static synchronized void setCategory(DiagnosticCategories.Category category, boolean value) {
         categories = value ? categories | category.bit : categories & ~category.bit;
@@ -51,7 +54,7 @@ public class DebugLogStore {
 
     private static synchronized DiagnosticLogBuffer create() {
         if (buffer == null) {
-            DiagnosticLogBuffer.Limits limits = DiagnosticLogBuffer.Limits.standard();
+            DiagnosticLogBuffer.Limits limits = verbose ? DiagnosticLogBuffer.Limits.verbose() : DiagnosticLogBuffer.Limits.standard();
             buffer = new DiagnosticLogBuffer(limits, new com.github.catvod.crawler.diagnostics.IncidentDiagnosticFile(new JournaledDiagnosticFile(
                     new RollingDiagnosticFile(Init.context().getCacheDir(), limits), Init.context().getFilesDir()), Init.context().getCacheDir()),
                     clock());
@@ -93,6 +96,7 @@ public class DebugLogStore {
 
     public static synchronized void setEnabled(boolean value) {
         categories = Prefers.getInt(PREF_CATEGORIES, DiagnosticCategories.ALL) & DiagnosticCategories.ALL;
+        verbose = value;
         if (!value) com.github.catvod.crawler.diagnostics.DiagnosticCapture.stop("diagnostics-disabled");
         if (value) create().start(false);
         enabled = value;
@@ -104,6 +108,7 @@ public class DebugLogStore {
     public static synchronized void restoreEnabled() {
         categories = Prefers.getInt(PREF_CATEGORIES, DiagnosticCategories.ALL) & DiagnosticCategories.ALL;
         enabled = Prefers.getBoolean(PREF_ENABLED);
+        verbose = enabled;
         if (!enabled) return;
         create().start(true);
         beginCollection("restore");
@@ -125,6 +130,7 @@ public class DebugLogStore {
         categories = Prefers.getInt(PREF_CATEGORIES, DiagnosticCategories.ALL) & DiagnosticCategories.ALL;
         boolean temporary = !Prefers.getBoolean(PREF_ENABLED);
         crashSessionTemporary = temporary;
+        verbose = true;
         if (!enabled) {
             if (buffer == null) {
                 if (temporary) {
@@ -161,10 +167,19 @@ public class DebugLogStore {
 
     public static void add(String tag, String message) { add(tag, message, false); }
 
+    /** Debug-only raw capture: keeps URLs, headers and payloads readable for troubleshooting. */
+    public static void addRaw(String tag, String message) { addRaw(tag, message, false); }
+
     static void add(String tag, String message, boolean critical) {
         DiagnosticLogBuffer current = buffer;
         if (!acceptsTag(tag) || current == null) return;
         current.add(tag, message, critical);
+    }
+
+    static void addRaw(String tag, String message, boolean critical) {
+        DiagnosticLogBuffer current = buffer;
+        if (!acceptsTag(tag) || current == null || message == null || message.isEmpty()) return;
+        current.addCleaned(tag, com.github.catvod.crawler.diagnostics.DiagnosticText.cleanRaw(message), message, critical);
     }
 
     /** Capture entry for callers that already cleaned {@code message} for their own log sink. */

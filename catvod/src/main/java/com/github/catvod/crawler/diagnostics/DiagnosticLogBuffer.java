@@ -26,6 +26,8 @@ import java.util.concurrent.atomic.AtomicLong;
 public final class DiagnosticLogBuffer implements AutoCloseable {
     public record Limits(int queueBytes, int memoryBytes, int pinnedBytes, int segmentBytes, int segments) {
         public static Limits standard() { return new Limits(1 << 20, 1 << 20, 256 << 10, 4 << 20, 4); }
+        /** Larger bounded buffer for explicit verbose troubleshooting sessions. */
+        public static Limits verbose() { return new Limits(4 << 20, 4 << 20, 512 << 10, 8 << 20, 4); }
         public Limits {
             if (queueBytes < 1024 || memoryBytes < 1024 || pinnedBytes < 1024 || segmentBytes < 1024 || segments < 1 || segments > 4)
                 throw new IllegalArgumentException("Invalid diagnostic budget");
