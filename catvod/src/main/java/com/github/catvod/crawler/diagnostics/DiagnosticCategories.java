@@ -40,6 +40,11 @@ public final class DiagnosticCategories {
         if (value.contains("surface") || value.contains("video") || value.contains("render") || value.contains("codec")) return Category.VIDEO;
         if (value.contains("http") || value.contains("proxy") || value.contains("network") || value.contains("okhttp") || value.contains("spider") || value.contains("resolve") || value.contains("cache") || value.contains("request")) return Category.NETWORK;
         if (value.contains("playback") || value.contains("player") || value.contains("trace") || value.contains("track")) return Category.PLAYBACK;
+        // 站源分类/详情/搜索/播放等明细日志属于加载链路的一环，必须与 load-trace 同组（PLAYBACK）。
+        // 之前它们落到默认 SYSTEM，导致只关“内核设备”时明细被写前过滤，加载链路只剩 start/ok 骨架。
+        if (value.equals("home") || value.equals("homevideo") || value.equals("category")
+                || value.equals("detail") || value.equals("search")
+                || value.equals("action") || value.equals("vod") || value.equals("play")) return Category.PLAYBACK;
         return Category.SYSTEM;
     }
 
