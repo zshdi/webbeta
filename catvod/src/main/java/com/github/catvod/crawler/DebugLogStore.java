@@ -20,7 +20,10 @@ public class DebugLogStore {
     private static volatile boolean enabled;
     private static volatile DiagnosticLogBuffer buffer;
     private static final String PREF_CATEGORIES = "debug_log_categories";
+    private static final String PREF_DIAG_SESSION = "debug_diag_session";
     private static volatile int categories = DiagnosticCategories.ALL;
+    /** Controls collection of {@code diag.*} session/control events shown under the diagnostic tab. */
+    private static volatile boolean diagSession = true;
     /** While debug logging is on, detail logs keep raw (unredacted) text and use a larger buffer. */
     private static volatile boolean verbose;
     private static boolean crashHandlerInstalled;
@@ -30,6 +33,11 @@ public class DebugLogStore {
     public static boolean isEnabled() { return enabled; }
     public static boolean isVerbose() { return enabled && verbose; }
     public static int categories() { return categories; }
+    public static boolean isDiagSessionEnabled() { return diagSession; }
+    public static synchronized void setDiagSessionEnabled(boolean value) {
+        diagSession = value;
+        Prefers.put(PREF_DIAG_SESSION, value);
+    }
     public static boolean categoryEnabled(DiagnosticCategories.Category category) {
         return enabled && (crashSession || DiagnosticCategories.accepts(categories, category));
     }
@@ -95,6 +103,7 @@ public class DebugLogStore {
 
     public static synchronized void setEnabled(boolean value) {
         categories = Prefers.getInt(PREF_CATEGORIES, DiagnosticCategories.ALL) & DiagnosticCategories.ALL;
+        diagSession = Prefers.getBoolean(PREF_DIAG_SESSION, true);
         verbose = value;
         if (!value) com.github.catvod.crawler.diagnostics.DiagnosticCapture.stop("diagnostics-disabled");
         if (value) create().start(false);
@@ -106,6 +115,7 @@ public class DebugLogStore {
 
     public static synchronized void restoreEnabled() {
         categories = Prefers.getInt(PREF_CATEGORIES, DiagnosticCategories.ALL) & DiagnosticCategories.ALL;
+        diagSession = Prefers.getBoolean(PREF_DIAG_SESSION, true);
         // 每次启动一律默认关闭。旧版本持久化的 debug_log 值不再读取，防止跨重启保持开启。
         enabled = false;
         verbose = false;
@@ -188,7 +198,11 @@ public class DebugLogStore {
 
     public static void event(DiagnosticEvent event) {
         DiagnosticLogBuffer current = buffer;
-        if (enabled && current != null && DiagnosticCategories.accepts(categories, event.category())) current.event(event);
+        if (event == null || !enabled || current == null) return;
+        // diag.* session/control events are category-less and were previously always recorded.
+        // The "audio/video diagnostics" switch can now suppress them; crash evidence still bypasses it.
+        if (!crashSession && !diagSession && event.name().startsWith("diag.")) return;
+        if (DiagnosticCategories.accepts(categories, event.category())) current.event(event);
     }
 
     public static void collectorFailure() {

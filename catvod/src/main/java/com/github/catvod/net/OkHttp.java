@@ -293,19 +293,19 @@ public class OkHttp {
         @Override
         public void connectStart(@NonNull Call call, @NonNull InetSocketAddress inetSocketAddress, @NonNull java.net.Proxy proxy) {
             if (!SpiderDebug.isEnabled()) return;
-            log(call, "connectStart", "host=" + OkHttpLogPolicy.redactHost(inetSocketAddress.getHostString()) + ", proxyType=" + proxy.type());
+            log(call, "connectStart", "host=" + OkHttpLogPolicy.displayHost(inetSocketAddress.getHostString()) + ", proxyType=" + proxy.type());
         }
 
         @Override
         public void connectEnd(@NonNull Call call, @NonNull InetSocketAddress inetSocketAddress, @NonNull java.net.Proxy proxy, @Nullable Protocol protocol) {
             if (!SpiderDebug.isEnabled()) return;
-            log(call, "connectEnd", "host=" + OkHttpLogPolicy.redactHost(inetSocketAddress.getHostString()) + ", proxyType=" + proxy.type() + ", protocol=" + protocol);
+            log(call, "connectEnd", "host=" + OkHttpLogPolicy.displayHost(inetSocketAddress.getHostString()) + ", proxyType=" + proxy.type() + ", protocol=" + protocol);
         }
 
         @Override
         public void connectFailed(@NonNull Call call, @NonNull InetSocketAddress inetSocketAddress, @NonNull java.net.Proxy proxy, @Nullable Protocol protocol, @NonNull IOException ioe) {
             if (!SpiderDebug.isEnabled()) return;
-            log(call, "connectFailed", "host=" + OkHttpLogPolicy.redactHost(inetSocketAddress.getHostString()) + ", proxyType=" + proxy.type() + ", protocol=" + protocol + ", error=" + error(ioe));
+            log(call, "connectFailed", "host=" + OkHttpLogPolicy.displayHost(inetSocketAddress.getHostString()) + ", proxyType=" + proxy.type() + ", protocol=" + protocol + ", error=" + error(ioe));
         }
 
         @Override
@@ -333,7 +333,7 @@ public class OkHttp {
         }
 
         private void log(Call call, String event, String message) {
-            SpiderDebug.log("okhttp-player", "%s url=%s %s", event, OkHttpLogPolicy.redactUrl(call.request().url()), message);
+            SpiderDebug.log("okhttp-player", "%s url=%s %s", event, OkHttpLogPolicy.displayUrl(call.request().url()), message);
         }
 
         private long elapsedMs() {

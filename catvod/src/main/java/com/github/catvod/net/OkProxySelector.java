@@ -97,14 +97,14 @@ public class OkProxySelector extends ProxySelector {
         if (!SpiderDebug.isEnabled()) return;
         DebugEventLimiter.Decision decision = acquire("select", reason, uri, null);
         if (!decision.allowed()) return;
-        SpiderDebug.log("proxy", "select hit uri=%s host=%s ruleHash=%s nameHash=%s proxyCount=%s suppressed=%s", OkHttpLogPolicy.redactUri(uri), OkHttpLogPolicy.redactHost(host), OkHttpLogPolicy.redactHost(rule), OkHttpLogPolicy.redactHost(name), count, decision.suppressedCount());
+        SpiderDebug.log("proxy", "select hit uri=%s host=%s ruleHash=%s nameHash=%s proxyCount=%s suppressed=%s", OkHttpLogPolicy.displayUri(uri), OkHttpLogPolicy.displayHost(host), OkHttpLogPolicy.displayHost(rule), OkHttpLogPolicy.displayHost(name), count, decision.suppressedCount());
     }
 
     private void logFallback(URI uri, String reason, int count) {
         if (!SpiderDebug.isEnabled()) return;
         DebugEventLimiter.Decision decision = acquire("fallback", reason, uri, null);
         if (!decision.allowed()) return;
-        SpiderDebug.log("proxy", "select fallback reason=%s uri=%s proxyCount=%s suppressed=%s", reason, OkHttpLogPolicy.redactUri(uri), count, decision.suppressedCount());
+        SpiderDebug.log("proxy", "select fallback reason=%s uri=%s proxyCount=%s suppressed=%s", reason, OkHttpLogPolicy.displayUri(uri), count, decision.suppressedCount());
     }
 
     private void logConnectFailed(URI uri, SocketAddress address, IOException error) {
@@ -112,7 +112,7 @@ public class OkProxySelector extends ProxySelector {
         String addressType = address == null ? "none" : address.getClass().getSimpleName();
         DebugEventLimiter.Decision decision = acquire("failure", addressType, uri, error);
         if (!decision.allowed()) return;
-        SpiderDebug.log("proxy", "connectFailed uri=%s addressType=%s error=%s suppressed=%s", OkHttpLogPolicy.redactUri(uri), addressType, OkHttpLogPolicy.errorChain(error), decision.suppressedCount());
+        SpiderDebug.log("proxy", "connectFailed uri=%s addressType=%s error=%s suppressed=%s", OkHttpLogPolicy.displayUri(uri), addressType, OkHttpLogPolicy.errorChain(error), decision.suppressedCount());
     }
 
     private DebugEventLimiter.Decision acquire(String event, String detail, URI uri, Throwable error) {
