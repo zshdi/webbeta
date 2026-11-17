@@ -26,7 +26,9 @@ public class SpiderDebug {
             default -> "INFO";
         };
         try {
-            DebugLogStore.add(tag, "[" + severity + "] " + message, severity.equals("ERROR"));
+            String line = "[" + severity + "] " + message;
+            if (DebugLogStore.isVerbose()) DebugLogStore.addRaw(tag, line, severity.equals("ERROR"));
+            else DebugLogStore.add(tag, line, severity.equals("ERROR"));
         } catch (RuntimeException ignored) {
             DebugLogStore.collectorFailure();
         }
@@ -39,6 +41,16 @@ public class SpiderDebug {
     public static void log(String tag, Throwable th) {
         if (th == null) return;
         if (!DebugLogStore.acceptsTag(tag)) return;
+        if (DebugLogStore.isVerbose()) {
+            java.io.StringWriter writer = new java.io.StringWriter();
+            java.io.PrintWriter printer = new java.io.PrintWriter(writer);
+            th.printStackTrace(printer);
+            printer.flush();
+            String message = writer.toString();
+            DebugLogStore.addRaw(tag, message, true);
+            Logger.t(safeTag(tag)).e(message);
+            return;
+        }
         String message = DiagnosticText.throwable(th);
         DebugLogStore.add(tag, message, true);
         Logger.t(safeTag(tag)).e(message);
@@ -47,6 +59,11 @@ public class SpiderDebug {
     public static void log(String msg) {
         if (TextUtils.isEmpty(msg)) return;
         if (!DebugLogStore.acceptsTag(TAG)) return;
+        if (DebugLogStore.isVerbose()) {
+            DebugLogStore.addRaw(TAG, msg);
+            Logger.t(TAG).d(msg);
+            return;
+        }
         DiagnosticText.Clean clean = DiagnosticText.clean(msg);
         DebugLogStore.addCleaned(TAG, clean, msg, false);
         Logger.t(TAG).d(clean.text());
@@ -56,6 +73,11 @@ public class SpiderDebug {
         if (TextUtils.isEmpty(msg)) return;
         if (!DebugLogStore.acceptsTag(tag)) return;
         String message = format(msg, args);
+        if (DebugLogStore.isVerbose()) {
+            DebugLogStore.addRaw(tag, message);
+            Logger.t(safeTag(tag)).d(message);
+            return;
+            }
         DiagnosticText.Clean clean = DiagnosticText.clean(message);
         DebugLogStore.addCleaned(tag, clean, message, false);
         Logger.t(safeTag(tag)).d(clean.text());

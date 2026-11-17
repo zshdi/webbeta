@@ -38,6 +38,7 @@ public class PageFixture {
     static class TextUtils { static boolean isEmpty(String s) { return s == null || s.isEmpty(); } }
     static class DebugLogStore {
         static boolean isEnabled() { return Boolean.parseBoolean(System.getProperty("fixture.enabled", "true")); }
+        static boolean isCrashSessionTemporary() { return false; }
         static int version() { return 1; }
         static int bytes() { return 12345; }
         static String text() { return RAW; }

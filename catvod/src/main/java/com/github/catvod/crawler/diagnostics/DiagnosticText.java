@@ -9,9 +9,14 @@ import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/** The common boundary for untrusted legacy/native text. Structured fields also use it. */
+/**
+ * The common boundary for untrusted legacy/native text. Structured fields also use it.
+ * Verbose debug logging can intentionally bypass redaction through {@link #cleanRaw}.
+ */
 public final class DiagnosticText {
     public static final int MAX_CHARS = 12_000;
+    /** Larger budget for explicit diagnostic-only raw logs. */
+    public static final int RAW_MAX_CHARS = 60_000;
     private static final String REDACTED = "[redacted]";
     private static final Pattern URI_TEXT = Pattern.compile("(?i)(?:[a-z][a-z0-9+.-]{1,24}:)?//[^\\s<>\"'\\\\]+|(?:file|content|magnet):[^\\s<>\"']+");
     private static final Pattern HEADER = Pattern.compile("(?im)(?:[\"']?)(?:authorization|proxy-authorization|cookie|set-cookie|referer)(?:[\"']?)\\s*[:=]\\s*[^\\r\\n]*");
@@ -23,7 +28,6 @@ public final class DiagnosticText {
     private DiagnosticText() {}
 
     public record Clean(String text, boolean truncated) {}
-
     public static Clean clean(String input) {
         if (input == null) return new Clean("", false);
         boolean truncated = input.length() > MAX_CHARS;
@@ -38,10 +42,24 @@ public final class DiagnosticText {
         if (value.indexOf('/') >= 0 || value.indexOf(':') >= 0) value = URI_TEXT.matcher(value).replaceAll("uri:" + REDACTED);
         if (value.indexOf('/') >= 0) value = LOCAL_PATH.matcher(value).replaceAll("path:" + REDACTED);
         if (value.indexOf('.') >= 0 || value.indexOf(':') >= 0) value = ADDRESS.matcher(value).replaceAll("address:" + REDACTED);
-        String escaped = escape(value);
+        String escaped = escape(value, MAX_CHARS);
         truncated |= escaped.length() >= MAX_CHARS;
         return new Clean(truncated ? escaped + " [truncated]" : escaped, truncated);
     }
+
+    /**
+     * Diagnostic-only raw text. Keeps URLs, IPs, headers and payloads intact so loading failures can
+     * be reproduced from the debug page. Only control characters are escaped and the text is bounded.
+     */
+    public static Clean cleanRaw(String input) {
+        if (input == null) return new Clean("", false);
+        boolean truncated = input.length() > RAW_MAX_CHARS;
+        String value = input.substring(0, Math.min(RAW_MAX_CHARS, input.length())).replace("\\/", "/");
+        String escaped = escape(value, RAW_MAX_CHARS);
+        truncated |= escaped.length() >= RAW_MAX_CHARS;
+        return new Clean(truncated ? escaped + " [truncated]" : escaped, truncated);
+    }
+
 
     /**
      * Short label text: escaped, and redacted through {@link #clean} only when it could carry a URI
@@ -55,18 +73,18 @@ public final class DiagnosticText {
             char c = value.charAt(i);
             if (c == '/' || c == ':' || c == '=' || c == '@' || c == '.' || c <= ' ') return clean(value).text();
         }
-        return escape(value);
+        return escape(value, MAX_CHARS);
     }
 
-    private static String escape(String value) {
-        int limit = Math.min(MAX_CHARS, value.length());
+    private static String escape(String value, int budget) {
+        int limit = Math.min(budget, value.length());
         boolean needed = false;
         for (int i = 0; i < limit; i++) {
             if (isEscapedControl(value.charAt(i))) { needed = true; break; }
         }
-        if (!needed) return value.length() <= MAX_CHARS ? value : value.substring(0, MAX_CHARS);
+        if (!needed) return value.length() <= budget ? value : value.substring(0, budget);
         StringBuilder result = new StringBuilder(limit);
-        for (int i = 0; i < limit && result.length() < MAX_CHARS; i++) {
+        for (int i = 0; i < limit && result.length() < budget; i++) {
             char c = value.charAt(i);
             if (c == '\n') result.append("\\n");
             else if (c == '\r') result.append("\\r");
