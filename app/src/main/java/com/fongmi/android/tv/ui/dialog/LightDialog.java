@@ -140,7 +140,15 @@ public final class LightDialog {
     }
 
     public static Dialog create(Context context, CharSequence title, View content, String positive, View.OnClickListener onPositive, String negative, View.OnClickListener onNegative, String neutral, View.OnClickListener onNeutral) {
-        return createInternal(context, title, content, positive, onPositive, negative, onNegative, neutral, onNeutral, 0.52f, 0.9f, 560, WindowManager.LayoutParams.WRAP_CONTENT);
+        return create(context, title, content, positive, onPositive, negative, onNegative, neutral, onNeutral, WindowManager.LayoutParams.WRAP_CONTENT);
+    }
+
+    /**
+     * With {@code heightPx > 0} the content area fills the remaining space (scrollable) and the
+     * action row stays pinned at the bottom, so long content never pushes the buttons off screen.
+     */
+    public static Dialog create(Context context, CharSequence title, View content, String positive, View.OnClickListener onPositive, String negative, View.OnClickListener onNegative, String neutral, View.OnClickListener onNeutral, int heightPx) {
+        return createInternal(context, title, content, positive, onPositive, negative, onNegative, neutral, onNeutral, 0.52f, 0.9f, 560, heightPx);
     }
 
     private static Dialog createInternal(Context context, CharSequence title, View content, String positive, View.OnClickListener onPositive, String negative, View.OnClickListener onNegative, String neutral, View.OnClickListener onNeutral, float landFactor, float portFactor, int maxDp, int heightPx) {
