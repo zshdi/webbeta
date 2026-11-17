@@ -17,7 +17,6 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 
 public class DebugLogStore {
-    private static final String PREF_ENABLED = "debug_log";
     private static volatile boolean enabled;
     private static volatile DiagnosticLogBuffer buffer;
     private static final String PREF_CATEGORIES = "debug_log_categories";
@@ -100,18 +99,16 @@ public class DebugLogStore {
         if (!value) com.github.catvod.crawler.diagnostics.DiagnosticCapture.stop("diagnostics-disabled");
         if (value) create().start(false);
         enabled = value;
-        Prefers.put(PREF_ENABLED, value);
+        // 调试日志只在本次进程有效：绝不持久化开关，避免用户忘记关闭后一直记录。
         if (value) beginCollection("enable");
         else if (buffer != null) buffer.disable();
     }
 
     public static synchronized void restoreEnabled() {
         categories = Prefers.getInt(PREF_CATEGORIES, DiagnosticCategories.ALL) & DiagnosticCategories.ALL;
-        enabled = Prefers.getBoolean(PREF_ENABLED);
-        verbose = enabled;
-        if (!enabled) return;
-        create().start(true);
-        beginCollection("restore");
+        // 每次启动一律默认关闭。旧版本持久化的 debug_log 值不再读取，防止跨重启保持开启。
+        enabled = false;
+        verbose = false;
     }
 
     public static boolean isCrashSession() { return crashSession; }
@@ -119,16 +116,16 @@ public class DebugLogStore {
     public static boolean isCrashSessionTemporary() { return crashSessionTemporary; }
 
     /**
-     * Serves crash evidence through the existing debug log page. When the user never enabled the
-     * debug log, the session is memory-only and the preference is left untouched, so the crash
-     * screen can auto-enable logs without changing the user's setting.
+     * Serves crash evidence through the existing debug log page. When the user has not enabled the
+     * debug log in this process, the session is memory-only, so the crash screen can auto-enable logs
+     * without leaving a persistent setting behind.
      *
      * @return true when this session had to enable logging temporarily
      */
     public static synchronized boolean beginCrashSession() {
         crashSession = true;
         categories = Prefers.getInt(PREF_CATEGORIES, DiagnosticCategories.ALL) & DiagnosticCategories.ALL;
-        boolean temporary = !Prefers.getBoolean(PREF_ENABLED);
+        boolean temporary = !enabled;
         crashSessionTemporary = temporary;
         verbose = true;
         if (!enabled) {
