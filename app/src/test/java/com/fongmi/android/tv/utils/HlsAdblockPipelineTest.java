@@ -119,6 +119,32 @@ public class HlsAdblockPipelineTest {
     }
 
     @Test
+    public void skipsLegacyFallbackOnOversizedManifest() {
+        // A huge VOD playlist (e.g. YouTube ~10 MB) must not run the O(n x prefix) legacy
+        // heuristics: in the field that took ~13 s on the Exo loader thread and tripped the
+        // 15 s media timeout. With no structured rules, clean() returns unchanged (not
+        // fallback), so the pipeline must guard the legacy branch itself.
+        StringBuilder builder = new StringBuilder("#EXTM3U\n");
+        // 20,001 segments -> exceeds MAX_MANIFEST_LINES (20,000) while staying well under
+        // MAX_MANIFEST_CHARS, so clean() reaches the empty-rules early return (unchanged,
+        // not fallback) and the pipeline must catch the oversize in the legacy branch.
+        for (int i = 0; i < 20001; i++) {
+            builder.append("#EXTINF:6.0,\ns.ts\n");
+        }
+        builder.append("#EXT-X-ENDLIST\n");
+        String huge = builder.toString();
+
+        HlsAdblockPipeline.Outcome outcome = HlsAdblockPipeline.apply(
+                "https://video.example.com/index.m3u8", huge, List.of(), true);
+
+        assertFalse(outcome.structured());
+        assertFalse(outcome.legacy());
+        assertEquals(0, outcome.removedSegments());
+        assertEquals(huge, outcome.manifest());
+        assertTrue(HlsManifestCleaner.isTooLarge(huge));
+    }
+
+    @Test
     public void disablesLegacyHeuristicsWithoutRules() {
         String manifest = "#EXTM3U\n"
                 + "#EXT-X-DISCONTINUITY\n"
