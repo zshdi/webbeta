@@ -15,7 +15,8 @@ public final class HlsManifestCleaner {
 
     /** 单次清洗允许移除的最大分片比例；结构化清洗与 legacy 兜底共用，超过即视为误杀。 */
     public static final double MAX_REMOVAL_RATIO = 0.35;
-    private static final double MAX_REMOVED_DURATION_SEC = 90;
+    /** 单次清洗允许移除的最大分片总时长；结构化清洗与 legacy 兜底共用，超过即视为误杀。 */
+    public static final double MAX_REMOVED_DURATION_SEC = 90;
     private static final int MAX_MANIFEST_CHARS = 2 * 1024 * 1024;
     private static final int MAX_MANIFEST_LINES = 20_000;
     private static final int MAX_REGEX_COUNT = 32;

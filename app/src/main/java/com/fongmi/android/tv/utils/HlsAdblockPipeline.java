@@ -40,13 +40,14 @@ public final class HlsAdblockPipeline {
             List<HlsManifestCleaner.RemovedSegment> removed = legacyRemovedSegments(url, manifest, filtered);
             // HlsAdsParser 的不连续标签启发式有已知误杀：当各 block 大小都不重复时，它的
             // getModeSize 取最大值当众数，导致其余明显较短的正常块被整段判为广告。
-            // 实测某 694 分片清单被删 315 片（45%），全是正常视频。复用结构化清洗的
-            // 同一比例上限：一次去掉超过 35% 分片几乎必然是误杀，原样透传更安全。
+            // 实测两例：694 分片清单被删 315 片（45%）；720 分片清单被删开头 98 片（13.6%，
+            // 但总时长 394s），全是正常正片。真实广告都是小比例 + 短时长（实测 14 片 51s）。
+            // 复用结构化清洗的同一保护：比例 > 35% 或 总时长 > 90s 即视为误杀，原样透传。
             int totalSegments = parseSegments(url, manifest).size();
-            if (isOverRemovalLimit(removed.size(), totalSegments)) {
+            double duration = removed.stream().mapToDouble(HlsManifestCleaner.RemovedSegment::durationSec).sum();
+            if (isOverRemovalLimit(removed.size(), totalSegments, duration)) {
                 return new Outcome(manifest, false, false, 0, 0);
             }
-            double duration = removed.stream().mapToDouble(HlsManifestCleaner.RemovedSegment::durationSec).sum();
             return new Outcome(filtered, false, true, removed.size(), duration,
                     Map.of(), List.copyOf(removed));
         } catch (Throwable ignored) {
@@ -54,13 +55,21 @@ public final class HlsAdblockPipeline {
         }
     }
 
-    /**
-     * legacy 兜底一次移除的分片是否超过安全上限。{@code totalSegments<=0} 视为无法判断，
-     * 不拦截（交给上层现有逻辑）；超过上限几乎必然是启发式误杀，必须原样透传。
-     */
+    /** 仅按比例判断，保留给既有测试与调用方。 */
     static boolean isOverRemovalLimit(int removedCount, int totalSegments) {
-        return totalSegments > 0
+        return isOverRemovalLimit(removedCount, totalSegments, 0);
+    }
+
+    /**
+     * legacy 兜底一次移除是否为误杀：分片比例超上限，或移除总时长超上限。
+     * {@code totalSegments<=0} 无法按比例判断，此时仍按时长兜底。真实广告是小比例+短时长；
+     * 误杀则至少在一维上明显异常，任一维度越界即原样透传，避免删掉正常正片。
+     */
+    static boolean isOverRemovalLimit(int removedCount, int totalSegments, double removedDurationSec) {
+        boolean overRatio = totalSegments > 0
                 && (double) removedCount / totalSegments > HlsManifestCleaner.MAX_REMOVAL_RATIO;
+        boolean overDuration = removedDurationSec > HlsManifestCleaner.MAX_REMOVED_DURATION_SEC;
+        return overRatio || overDuration;
     }
 
     static List<HlsManifestCleaner.RemovedSegment> legacyRemovedSegments(
