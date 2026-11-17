@@ -254,4 +254,43 @@ public class HlsAdblockPipelineTest {
                 HlsAdblockNotice.message(outcome.removedSegments(), outcome.removedDurationSec()));
     }
 
+    @Test
+    public void denseDiscontinuitySegmentsAreNotInspected() {
+        // 模拟 qqqrst/yaaabc：大量随机小段（每段 2s，块大小 2~8 会落入短块阈值）。
+        // 块数超过上限时检测层直接放弃，不再误判正常分段，也不必依赖时长兜底。
+        StringBuilder sb = new StringBuilder("#EXTM3U\n");
+        for (int b = 0; b < 40; b++) {
+            sb.append("#EXT-X-DISCONTINUITY\n");
+            int size = 2 + (b % 7); // 2~8 片，全部满足短块阈值
+            for (int i = 0; i < size; i++) sb.append("#EXTINF:2.0,\nseg-b").append(b).append('-').append(i).append(".ts\n");
+        }
+        sb.append("#EXT-X-ENDLIST\n");
+
+        assertTrue(HlsAdblockPipeline.findShortAdSegmentUris(sb.toString()).isEmpty());
+
+        // 走完整 legacy 分支也不应改动清单。
+        HlsAdblockPipeline.Outcome outcome = HlsAdblockPipeline.apply(
+                "https://cdn.example.com/index.m3u8", sb.toString(), List.of(), true);
+        assertFalse(outcome.legacy());
+        assertEquals(0, outcome.removedSegments());
+        assertEquals(sb.toString(), outcome.manifest());
+    }
+
+    @Test
+    public void fewBlocksStillInspectedAfterDenseGuard() {
+        // 反向保护：块数在上限内时，短块检测仍须正常工作（防止阈值一刀切误伤真实广告）。
+        StringBuilder sb = new StringBuilder("#EXTM3U\n");
+        for (int i = 0; i < 10; i++) sb.append("#EXTINF:4.0,\nmain-a").append(i).append(".ts\n");
+        sb.append("#EXT-X-DISCONTINUITY\n");
+        for (int i = 0; i < 5; i++) sb.append("#EXTINF:4.0,\nad-b").append(i).append(".ts\n");
+        sb.append("#EXT-X-DISCONTINUITY\n");
+        for (int i = 0; i < 12; i++) sb.append("#EXTINF:4.0,\nmain-c").append(i).append(".ts\n");
+        sb.append("#EXT-X-ENDLIST\n");
+
+        Set<String> ads = HlsAdblockPipeline.findShortAdSegmentUris(sb.toString());
+        assertEquals(5, ads.size());
+        assertTrue(ads.contains("ad-b0.ts"));
+        assertFalse(ads.contains("main-a0.ts"));
+    }
+
 }

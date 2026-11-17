@@ -16,6 +16,12 @@ public final class HlsAdblockPipeline {
     private static final int SHORT_AD_BLOCK_MAX_SEGMENTS = 8;
     /** legacy 兜底可判为广告的 discontinuity 短块：块总时长上限。真实广告块实测 17~26s。 */
     private static final double SHORT_AD_BLOCK_MAX_DURATION_SEC = 30.0;
+    /**
+     * discontinuity 块数上限：超过即认定是视频源自身的密集分段（如每段 2s 的 ts 切片，
+     * 实测 155~183 块），而非少数几段注入广告（实测 5~6 块）。密集分段下大量正常块会落入
+     * 短块阈值被误判，直接放弃检测、原样透传，避免依赖时长兜底才侥幸不删错。
+     */
+    private static final int MAX_DISCONTINUITY_BLOCKS_TO_INSPECT = 30;
     private static final String TAG_DISCONTINUITY = "#EXT-X-DISCONTINUITY";
     private static final String TAG_ENDLIST = "#EXT-X-ENDLIST";
 
@@ -132,6 +138,9 @@ public final class HlsAdblockPipeline {
             blockDurations.add(currentDuration);
         }
         if (!sawDiscontinuity || blocks.size() < 3) return ads;
+        // 密集分段保护：块数异常多时判定为视频源自身的分段方式而非注入广告，直接放弃检测。
+        // 这类清单中大量正常块会落入短块阈值（实测误判 349~388 片），此前只能靠时长兜底。
+        if (blocks.size() > MAX_DISCONTINUITY_BLOCKS_TO_INSPECT) return ads;
         // 首块绝不删：正片开头常被 discontinuity 标记，删它会吞掉正片开头（实测 ffzy 89 片 / yzzy 124 片）。
         // 中间块与尾块都可参与：结尾的独立短块同样是广告（实测 yzzy 末尾 4 片），删它不伤正片。
         for (int i = 1; i < blocks.size(); i++) {
