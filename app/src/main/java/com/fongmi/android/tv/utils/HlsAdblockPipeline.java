@@ -17,11 +17,16 @@ public final class HlsAdblockPipeline {
     /** legacy 兜底可判为广告的 discontinuity 短块：块总时长上限。真实广告块实测 17~26s。 */
     private static final double SHORT_AD_BLOCK_MAX_DURATION_SEC = 30.0;
     /**
-     * discontinuity 块数上限：超过即认定是视频源自身的密集分段（如每段 2s 的 ts 切片，
-     * 实测 155~183 块），而非少数几段注入广告（实测 5~6 块）。密集分段下大量正常块会落入
-     * 短块阈值被误判，直接放弃检测、原样透传，避免依赖时长兜底才侥幸不删错。
+     * discontinuity 块数上限：块数超过此值且块大小众数占比低（无统一分段模式）时，认定为
+     * 视频源自身的密集分段（如每段 2s 的 ts 切片，实测 155~183 块），直接放弃检测。
      */
     private static final int MAX_DISCONTINUITY_BLOCKS_TO_INSPECT = 30;
+    /** 密集分段中，块大小众数占比达到此值才启用“相对众数”少数块检测（dytt 实测 82%）。 */
+    private static final double MODE_BLOCK_RATIO_MIN = 0.5;
+    /** 相对众数检测：块大小 < mode * 此比例 视为少数块（广告）。 */
+    private static final double DENSE_AD_BLOCK_SIZE_RATIO = 0.75;
+    /** 相对众数检测：少数块数量上限，超过即判定不明确放弃（旧 HlsAdsParser 为 3~6）。 */
+    private static final int DENSE_AD_MAX_MINORITY_BLOCKS = 6;
     private static final String TAG_DISCONTINUITY = "#EXT-X-DISCONTINUITY";
     private static final String TAG_ENDLIST = "#EXT-X-ENDLIST";
 
@@ -138,11 +143,47 @@ public final class HlsAdblockPipeline {
             blockDurations.add(currentDuration);
         }
         if (!sawDiscontinuity || blocks.size() < 3) return ads;
-        // 密集分段保护：块数异常多时判定为视频源自身的分段方式而非注入广告，直接放弃检测。
-        // 这类清单中大量正常块会落入短块阈值（实测误判 349~388 片），此前只能靠时长兜底。
-        if (blocks.size() > MAX_DISCONTINUITY_BLOCKS_TO_INSPECT) return ads;
-        // 首块绝不删：正片开头常被 discontinuity 标记，删它会吞掉正片开头（实测 ffzy 89 片 / yzzy 124 片）。
-        // 中间块与尾块都可参与：结尾的独立短块同样是广告（实测 yzzy 末尾 4 片），删它不伤正片。
+        // 块大小众数（平票取大），用于区分“密集分段”与“密集分段中夹少数广告”。
+        Map<Integer, Integer> sizeFrequency = new HashMap<>();
+        for (List<String> block : blocks) {
+            int size = block.size();
+            sizeFrequency.put(size, (sizeFrequency.getOrDefault(size, 0) + 1));
+        }
+        int modeSize = 0;
+        int modeFrequency = 0;
+        for (Map.Entry<Integer, Integer> entry : sizeFrequency.entrySet()) {
+            int frequency = entry.getValue();
+            int size = entry.getKey();
+            if (frequency > modeFrequency || (frequency == modeFrequency && size > modeSize)) {
+                modeFrequency = frequency;
+                modeSize = size;
+            }
+        }
+        double modeRatio = (double) modeFrequency / blocks.size();
+        if (blocks.size() > MAX_DISCONTINUITY_BLOCKS_TO_INSPECT && modeRatio < MODE_BLOCK_RATIO_MIN) {
+            // 密集分段且无统一众数：视频源自身的分段方式（实测 qqqrst 182 块 / yaaabc 176 块），
+            // 大量正常块会落入短块阈值被误判，直接放弃、原样透传。
+            return ads;
+        }
+        if (modeRatio >= MODE_BLOCK_RATIO_MIN) {
+            // 密集分段但有统一众数（如 dytt：5 片块占 82%）：用“相对众数”找少数短块。
+            // 首尾块都不删：正片首尾常被 discontinuity 标记（旧 HlsAdsParser 亦排除尾块）。
+            double adSizeThreshold = modeSize * DENSE_AD_BLOCK_SIZE_RATIO;
+            int minorityBlocks = 0;
+            for (int i = 1; i < blocks.size() - 1; i++) {
+                List<String> block = blocks.get(i);
+                if (block.size() < adSizeThreshold) {
+                    minorityBlocks++;
+                    ads.addAll(block);
+                }
+            }
+            if (minorityBlocks == 0 || minorityBlocks > DENSE_AD_MAX_MINORITY_BLOCKS) {
+                ads.clear();
+            }
+            return ads;
+        }
+        // 少数块清单：绝对短块检测。首块绝不删（正片开头），中间块与尾块可参与
+        // （结尾的独立短块同样是广告，实测 yzzy 末尾 4 片）。
         for (int i = 1; i < blocks.size(); i++) {
             List<String> block = blocks.get(i);
             int size = block.size();

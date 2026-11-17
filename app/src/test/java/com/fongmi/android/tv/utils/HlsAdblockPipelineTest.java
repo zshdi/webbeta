@@ -314,4 +314,34 @@ public class HlsAdblockPipelineTest {
         assertTrue(outcome.manifest().contains("main-c107.ts"));
     }
 
+    @Test
+    public void denseSegmentsWithUniformModeStillRemoveMinorityAdBlocks() {
+        // dytt：大量 5 片正片块（块数>30 但众数占比高），中间插 3 个少数短块广告。
+        // 与 qqqrst/yaaabc（块大小随机、无统一众数）区分：此处必须删少数块，不能一律放弃。
+        StringBuilder sb = new StringBuilder("#EXTM3U\n");
+        for (int b = 0; b < 40; b++) {
+            for (int i = 0; i < 5; i++) sb.append("#EXTINF:4.0,\nmain-b").append(b).append('-').append(i).append(".ts\n");
+            sb.append("#EXT-X-DISCONTINUITY\n");
+            if (b == 10) {
+                for (int i = 0; i < 3; i++) sb.append("#EXTINF:3.0,\nad-x").append(i).append(".ts\n");
+                sb.append("#EXT-X-DISCONTINUITY\n");
+            } else if (b == 20) {
+                for (int i = 0; i < 2; i++) sb.append("#EXTINF:3.0,\nad-y").append(i).append(".ts\n");
+                sb.append("#EXT-X-DISCONTINUITY\n");
+                sb.append("#EXTINF:3.0,\nad-z0.ts\n");
+                sb.append("#EXT-X-DISCONTINUITY\n");
+            }
+        }
+        // 末尾正片块后紧跟 ENDLIST（去掉最后一个多余的 DISCONTINUITY）
+        String body = sb.substring(0, sb.length() - "#EXT-X-DISCONTINUITY\n".length());
+        String manifest = body + "#EXT-X-ENDLIST\n";
+
+        Set<String> ads = HlsAdblockPipeline.findShortAdSegmentUris(manifest);
+        assertEquals(6, ads.size());
+        assertTrue(ads.contains("ad-x0.ts"));
+        assertTrue(ads.contains("ad-y0.ts"));
+        assertTrue(ads.contains("ad-z0.ts"));
+        assertFalse(ads.stream().anyMatch(u -> u.startsWith("main-")));
+    }
+
 }
