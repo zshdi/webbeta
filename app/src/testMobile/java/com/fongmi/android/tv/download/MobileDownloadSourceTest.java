@@ -250,6 +250,20 @@ public class MobileDownloadSourceTest {
         assertTrue("toggle area must expand/collapse independently in multi-select mode",
                 activity.contains("View.OnClickListener toggleClick = view -> toggleGroup(key);")
                         && activity.contains("toggle.setOnClickListener(toggleClick);"));
+        String groupBind = method(activity, "void bind(String key, List<DownloadTask> members)");
+        assertTrue("short press on the group row must always just toggle expand/collapse (original behavior unchanged)",
+                groupBind.contains("itemView.setOnClickListener(toggleClick);")
+                        && groupBind.contains("title.setOnClickListener(toggleClick);")
+                        && groupBind.contains("poster.setOnClickListener(toggleClick);")
+                        && groupBind.contains("status.setOnClickListener(toggleClick);")
+                        && groupBind.contains("toggle.setOnClickListener(toggleClick);")
+                        && !groupBind.contains("selectClick"));
+        assertTrue("long press must enter multi-select from any child of the group row, not just itemView",
+                groupBind.contains("itemView.setOnLongClickListener(longClick);")
+                        && groupBind.contains("title.setOnLongClickListener(longClick);")
+                        && groupBind.contains("poster.setOnLongClickListener(longClick);")
+                        && groupBind.contains("status.setOnLongClickListener(longClick);")
+                        && groupBind.contains("toggle.setOnLongClickListener(longClick);"));
         String strings = read("app/src/mobile/res/values", "", "strings.xml");
         assertTrue(strings.contains("name=\"download_group_selected_expandable\""));
     }

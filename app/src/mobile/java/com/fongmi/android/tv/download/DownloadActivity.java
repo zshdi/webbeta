@@ -574,23 +574,25 @@ public final class DownloadActivity extends AppCompatActivity implements Downloa
             status.setText(groupStatus(members));
             loadPoster(poster, members.get(0).vodPic);
 
-            // 选择区（标题/海报/状态/整行与长按）：整剧选择；展开态下点标题区也走选择。
-            View.OnClickListener selectClick = view -> {
-                if (selecting) toggleGroupSelection(key);
-                else toggleGroup(key);
-            };
-            // toggle 区：任何态下都只切展开/收起，多选时也能逐集查看。
+            // 短按整行任意位置只切展开/收起，原功能在任何状态下都不变（多选只靠长按触发）。
             View.OnClickListener toggleClick = view -> toggleGroup(key);
+            // 长按整行任意位置进入多选：未多选则选中整部剧，已多选则整组反选。
+            // 必须给每个 clickable 子元素都挂上，否则长按剧名/海报/状态/展开时事件被子元素
+            // 的 onClick 消费，根本到不了 itemView 的 OnLongClickListener，就会误触发短按。
             View.OnLongClickListener longClick = view -> {
                 toggleGroupSelection(key);
                 return true;
             };
-            itemView.setOnClickListener(selectClick);
-            title.setOnClickListener(selectClick);
-            poster.setOnClickListener(selectClick);
-            status.setOnClickListener(selectClick);
+            itemView.setOnClickListener(toggleClick);
+            title.setOnClickListener(toggleClick);
+            poster.setOnClickListener(toggleClick);
+            status.setOnClickListener(toggleClick);
             toggle.setOnClickListener(toggleClick);
             itemView.setOnLongClickListener(longClick);
+            title.setOnLongClickListener(longClick);
+            poster.setOnLongClickListener(longClick);
+            status.setOnLongClickListener(longClick);
+            toggle.setOnLongClickListener(longClick);
 
             if (selecting) {
                 int count = selectedCountInGroup(key);
