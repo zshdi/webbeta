@@ -4,6 +4,7 @@ import org.junit.Test;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -185,6 +186,72 @@ public class HlsAdblockPipelineTest {
         assertFalse(outcome.structured());
         assertFalse(outcome.legacy());
         assertEquals(manifest, outcome.manifest());
+    }
+
+    @Test
+    public void shortBlockDetectorKeepsFirstAndLastBlocks() {
+        // 模拟 ffzy/yzzy 结构：大块 - 短广告块 - 大块 - 短广告块 - 大块。
+        // 首尾大块（main-a*/main-e*）绝不能被删；只有中间短块（ad-b*/ad-d*）算广告。
+        StringBuilder sb = new StringBuilder("#EXTM3U\n#EXT-X-ENDLIST\n");
+        for (int i = 0; i < 12; i++) sb.append("#EXTINF:4.0,\nmain-a").append(i).append(".ts\n");
+        sb.append("#EXT-X-DISCONTINUITY\n");
+        for (int i = 0; i < 5; i++) sb.append("#EXTINF:4.0,\nad-b").append(i).append(".ts\n");
+        sb.append("#EXT-X-DISCONTINUITY\n");
+        for (int i = 0; i < 20; i++) sb.append("#EXTINF:4.0,\nmain-c").append(i).append(".ts\n");
+        sb.append("#EXT-X-DISCONTINUITY\n");
+        for (int i = 0; i < 4; i++) sb.append("#EXTINF:4.0,\nad-d").append(i).append(".ts\n");
+        sb.append("#EXT-X-DISCONTINUITY\n");
+        for (int i = 0; i < 15; i++) sb.append("#EXTINF:4.0,\nmain-e").append(i).append(".ts\n");
+        String manifest = sb.toString();
+
+        Set<String> ads = HlsAdblockPipeline.findShortAdSegmentUris(manifest);
+
+        assertEquals(9, ads.size());
+        assertTrue(ads.contains("ad-b0.ts"));
+        assertTrue(ads.contains("ad-d3.ts"));
+        assertFalse(ads.contains("main-a0.ts"));
+        assertFalse(ads.contains("main-e0.ts"));
+    }
+
+    @Test
+    public void shortBlockDetectorIgnoresSingleAdjacentDiscontinuity() {
+        // 只有 2 个块（无中间块）时无可判定的独立短块，避免删掉刚被 discontinuity 分隔的正常内容。
+        String manifest = "#EXTM3U\n"
+                + "#EXTINF:4.0,\nmain-a.ts\n"
+                + "#EXT-X-DISCONTINUITY\n"
+                + "#EXTINF:4.0,\nmain-b.ts\n"
+                + "#EXT-X-ENDLIST\n";
+        assertTrue(HlsAdblockPipeline.findShortAdSegmentUris(manifest).isEmpty());
+    }
+
+    @Test
+    public void legacyShortBlockFilterRemovesAdsAndKeepsMainContent() {
+        StringBuilder sb = new StringBuilder("#EXTM3U\n");
+        for (int i = 0; i < 12; i++) sb.append("#EXTINF:4.0,\nmain-a").append(i).append(".ts\n");
+        sb.append("#EXT-X-DISCONTINUITY\n");
+        for (int i = 0; i < 5; i++) sb.append("#EXTINF:4.0,\nad-b").append(i).append(".ts\n");
+        sb.append("#EXT-X-DISCONTINUITY\n");
+        for (int i = 0; i < 20; i++) sb.append("#EXTINF:4.0,\nmain-c").append(i).append(".ts\n");
+        sb.append("#EXT-X-DISCONTINUITY\n");
+        for (int i = 0; i < 4; i++) sb.append("#EXTINF:4.0,\nad-d").append(i).append(".ts\n");
+        sb.append("#EXT-X-DISCONTINUITY\n");
+        for (int i = 0; i < 15; i++) sb.append("#EXTINF:4.0,\nmain-e").append(i).append(".ts\n");
+        sb.append("#EXT-X-ENDLIST\n");
+        String manifest = sb.toString();
+
+        // 走完整 legacy 分支（无结构化规则命中），应只删 9 个广告分片。
+        HlsAdblockPipeline.Outcome outcome = HlsAdblockPipeline.apply(
+                "https://cdn.example.com/index.m3u8", manifest, List.of(), true);
+
+        assertTrue(outcome.legacy());
+        assertEquals(9, outcome.removedSegments());
+        assertFalse(outcome.manifest().contains("ad-b"));
+        assertFalse(outcome.manifest().contains("ad-d"));
+        assertTrue(outcome.manifest().contains("main-a0.ts"));
+        assertTrue(outcome.manifest().contains("main-e14.ts"));
+        // 删除 9/56 片、36s，均在保护上限内。
+        assertEquals("已跳过 9 个广告片段，总广告时长 36.0 秒",
+                HlsAdblockNotice.message(outcome.removedSegments(), outcome.removedDurationSec()));
     }
 
 }
