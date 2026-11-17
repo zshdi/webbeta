@@ -4,6 +4,7 @@ import android.text.TextUtils;
 
 import com.orhanobut.logger.Logger;
 import com.github.catvod.crawler.diagnostics.DiagnosticText;
+import com.github.catvod.crawler.diagnostics.LoadTraceContext;
 
 import java.util.Locale;
 
@@ -26,7 +27,7 @@ public class SpiderDebug {
             default -> "INFO";
         };
         try {
-            String line = "[" + severity + "] " + message;
+            String line = withTrace(tag, "[" + severity + "] " + message);
             if (DebugLogStore.isVerbose()) DebugLogStore.addRaw(tag, line, severity.equals("ERROR"));
             else DebugLogStore.add(tag, line, severity.equals("ERROR"));
         } catch (RuntimeException ignored) {
@@ -46,12 +47,12 @@ public class SpiderDebug {
             java.io.PrintWriter printer = new java.io.PrintWriter(writer);
             th.printStackTrace(printer);
             printer.flush();
-            String message = writer.toString();
+            String message = withTrace(tag, writer.toString());
             DebugLogStore.addRaw(tag, message, true);
             Logger.t(safeTag(tag)).e(message);
             return;
         }
-        String message = DiagnosticText.throwable(th);
+        String message = withTrace(tag, DiagnosticText.throwable(th));
         DebugLogStore.add(tag, message, true);
         Logger.t(safeTag(tag)).e(message);
     }
@@ -59,28 +60,35 @@ public class SpiderDebug {
     public static void log(String msg) {
         if (TextUtils.isEmpty(msg)) return;
         if (!DebugLogStore.acceptsTag(TAG)) return;
+        String line = withTrace(TAG, msg);
         if (DebugLogStore.isVerbose()) {
-            DebugLogStore.addRaw(TAG, msg);
-            Logger.t(TAG).d(msg);
+            DebugLogStore.addRaw(TAG, line);
+            Logger.t(TAG).d(line);
             return;
         }
-        DiagnosticText.Clean clean = DiagnosticText.clean(msg);
-        DebugLogStore.addCleaned(TAG, clean, msg, false);
+        DiagnosticText.Clean clean = DiagnosticText.clean(line);
+        DebugLogStore.addCleaned(TAG, clean, line, false);
         Logger.t(TAG).d(clean.text());
     }
 
     public static void log(String tag, String msg, Object... args) {
         if (TextUtils.isEmpty(msg)) return;
         if (!DebugLogStore.acceptsTag(tag)) return;
-        String message = format(msg, args);
+        String message = withTrace(tag, format(msg, args));
         if (DebugLogStore.isVerbose()) {
             DebugLogStore.addRaw(tag, message);
             Logger.t(safeTag(tag)).d(message);
             return;
-            }
+        }
         DiagnosticText.Clean clean = DiagnosticText.clean(message);
         DebugLogStore.addCleaned(tag, clean, message, false);
         Logger.t(safeTag(tag)).d(clean.text());
+    }
+
+    /** Inject the active loading trace into detail logs, but never into the trace lines themselves. */
+    private static String withTrace(String tag, String message) {
+        if ("load-trace".equals(tag)) return message;
+        return LoadTraceContext.inject(message);
     }
 
     private static String safeTag(String tag) {

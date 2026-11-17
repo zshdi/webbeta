@@ -21,7 +21,7 @@ public class DebugLogStore {
     private static volatile DiagnosticLogBuffer buffer;
     private static final String PREF_CATEGORIES = "debug_log_categories";
     private static volatile int categories = DiagnosticCategories.ALL;
-    /** While debug logging is on, accept every tag so no log is silently dropped by category bits. */
+    /** While debug logging is on, detail logs keep raw (unredacted) text and use a larger buffer. */
     private static volatile boolean verbose;
     private static boolean crashHandlerInstalled;
     private static volatile boolean crashSession;
@@ -31,14 +31,14 @@ public class DebugLogStore {
     public static boolean isVerbose() { return enabled && verbose; }
     public static int categories() { return categories; }
     public static boolean categoryEnabled(DiagnosticCategories.Category category) {
-        return enabled && (verbose || DiagnosticCategories.accepts(categories, category));
+        return enabled && (crashSession || DiagnosticCategories.accepts(categories, category));
     }
     public static boolean acceptsEvent(String name) {
-        return enabled && (verbose || categories == DiagnosticCategories.ALL || name.startsWith("mpv.")
+        return enabled && (crashSession || categories == DiagnosticCategories.ALL || name.startsWith("mpv.")
                 || DiagnosticCategories.accepts(categories, DiagnosticCategories.event(name)));
     }
     public static boolean acceptsTag(String tag) {
-        return enabled && (verbose || categories == DiagnosticCategories.ALL || DiagnosticCategories.accepts(categories, DiagnosticCategories.text(tag)));
+        return enabled && (crashSession || categories == DiagnosticCategories.ALL || DiagnosticCategories.accepts(categories, DiagnosticCategories.text(tag)));
     }
     public static synchronized void setCategory(DiagnosticCategories.Category category, boolean value) {
         categories = value ? categories | category.bit : categories & ~category.bit;

@@ -2,6 +2,7 @@ package com.fongmi.android.tv.utils;
 
 import com.github.catvod.crawler.DebugLogStore;
 import com.github.catvod.crawler.SpiderDebug;
+import com.github.catvod.crawler.diagnostics.LoadTraceContext;
 
 import java.util.Locale;
 import java.util.concurrent.atomic.AtomicLong;
@@ -19,6 +20,7 @@ public final class LoadTrace {
     public static String start(String stage, String detail, Object... args) {
         if (!enabled()) return "";
         String trace = Long.toHexString(System.currentTimeMillis()) + "-" + Long.toString(SEQ.incrementAndGet(), 36);
+        LoadTraceContext.begin(trace, stage);
         SpiderDebug.log("load-trace", "trace=%s stage=%s.start %s", trace, stage, format(detail, args));
         return trace;
     }
@@ -30,17 +32,29 @@ public final class LoadTrace {
 
     public static void ok(String trace, String stage, long startMs, String detail, Object... args) {
         if (!enabled()) return;
-        SpiderDebug.log("load-trace", "trace=%s stage=%s.ok cost=%dms %s", trace, stage, elapsed(startMs), format(detail, args));
+        try {
+            SpiderDebug.log("load-trace", "trace=%s stage=%s.ok cost=%dms %s", trace, stage, elapsed(startMs), format(detail, args));
+        } finally {
+            LoadTraceContext.end();
+        }
     }
 
     public static void fail(String trace, String stage, long startMs, Throwable error) {
         if (!enabled()) return;
-        SpiderDebug.log("load-trace", "trace=%s stage=%s.fail cost=%dms error=%s", trace, stage, elapsed(startMs), describe(error));
+        try {
+            SpiderDebug.log("load-trace", "trace=%s stage=%s.fail cost=%dms error=%s", trace, stage, elapsed(startMs), describe(error));
+        } finally {
+            LoadTraceContext.end();
+        }
     }
 
     public static void fail(String trace, String stage, long startMs, String detail, Object... args) {
         if (!enabled()) return;
-        SpiderDebug.log("load-trace", "trace=%s stage=%s.fail cost=%dms %s", trace, stage, elapsed(startMs), format(detail, args));
+        try {
+            SpiderDebug.log("load-trace", "trace=%s stage=%s.fail cost=%dms %s", trace, stage, elapsed(startMs), format(detail, args));
+        } finally {
+            LoadTraceContext.end();
+        }
     }
 
     private static long elapsed(long startMs) {
