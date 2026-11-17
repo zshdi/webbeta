@@ -4160,4 +4160,24 @@ public class VideoActivityLayoutTest {
                 xml.indexOf("android:gravity=\"center\"", text) > text
                         && xml.indexOf("android:gravity=\"center\"", text) < card);
     }
+
+    @Test
+    public void mobileDoubleTapTogglesFullscreenInsteadOfPause() throws Exception {
+        Path sourcePath = findMobileJavaPath().resolve(Path.of("com", "fongmi", "android", "tv", "ui", "activity", "VideoActivity.java"));
+        String source = new String(Files.readAllBytes(sourcePath), StandardCharsets.UTF_8);
+        int method = source.indexOf("public void onDoubleTap()");
+        assertTrue(sourcePath + " is missing onDoubleTap", method >= 0);
+        int end = source.indexOf("\n    }", method);
+        String body = source.substring(method, end);
+
+        assertTrue("double tap must still be ignored while locked", body.contains("if (isLock()) return;"));
+        assertTrue("portrait double tap must enter fullscreen",
+                body.contains("if (!isFullscreen()) enterFullscreen();"));
+        assertTrue("fullscreen double tap must exit back to the embedded playback layout",
+                body.contains("else exitFullscreen();"));
+        assertFalse("fullscreen double tap must no longer pause playback",
+                body.contains("onPaused()"));
+        assertFalse("fullscreen double tap must no longer resume playback",
+                body.contains("onPlay()"));
+    }
 }
