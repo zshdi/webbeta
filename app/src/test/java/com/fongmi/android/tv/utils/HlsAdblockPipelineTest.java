@@ -145,6 +145,18 @@ public class HlsAdblockPipelineTest {
     }
 
     @Test
+    public void legacyOverRemovalLimitIsTreatedAsFalsePositive() {
+        // 实测误杀：694 分片清单被 discontinuity 启发式删掉 315 片（45%），全是正常视频。
+        // 超过 35% 上限必须判定为误杀（拦截），小比例去广告则必须放行。
+        assertTrue(HlsAdblockPipeline.isOverRemovalLimit(315, 694));
+        assertTrue(HlsAdblockPipeline.isOverRemovalLimit(36, 100));
+        assertFalse(HlsAdblockPipeline.isOverRemovalLimit(35, 100));
+        assertFalse(HlsAdblockPipeline.isOverRemovalLimit(1, 10));
+        // 无法判断总数时不拦截。
+        assertFalse(HlsAdblockPipeline.isOverRemovalLimit(1, 0));
+    }
+
+    @Test
     public void disablesLegacyHeuristicsWithoutRules() {
         String manifest = "#EXTM3U\n"
                 + "#EXT-X-DISCONTINUITY\n"

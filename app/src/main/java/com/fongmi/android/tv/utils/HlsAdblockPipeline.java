@@ -38,12 +38,29 @@ public final class HlsAdblockPipeline {
             String filtered = HlsAdsParser.process(manifest);
             if (filtered.equals(manifest)) return new Outcome(manifest, false, false, 0, 0);
             List<HlsManifestCleaner.RemovedSegment> removed = legacyRemovedSegments(url, manifest, filtered);
+            // HlsAdsParser 的不连续标签启发式有已知误杀：当各 block 大小都不重复时，它的
+            // getModeSize 取最大值当众数，导致其余明显较短的正常块被整段判为广告。
+            // 实测某 694 分片清单被删 315 片（45%），全是正常视频。复用结构化清洗的
+            // 同一比例上限：一次去掉超过 35% 分片几乎必然是误杀，原样透传更安全。
+            int totalSegments = parseSegments(url, manifest).size();
+            if (isOverRemovalLimit(removed.size(), totalSegments)) {
+                return new Outcome(manifest, false, false, 0, 0);
+            }
             double duration = removed.stream().mapToDouble(HlsManifestCleaner.RemovedSegment::durationSec).sum();
             return new Outcome(filtered, false, true, removed.size(), duration,
                     Map.of(), List.copyOf(removed));
         } catch (Throwable ignored) {
             return new Outcome(manifest, false, false, 0, 0);
         }
+    }
+
+    /**
+     * legacy 兜底一次移除的分片是否超过安全上限。{@code totalSegments<=0} 视为无法判断，
+     * 不拦截（交给上层现有逻辑）；超过上限几乎必然是启发式误杀，必须原样透传。
+     */
+    static boolean isOverRemovalLimit(int removedCount, int totalSegments) {
+        return totalSegments > 0
+                && (double) removedCount / totalSegments > HlsManifestCleaner.MAX_REMOVAL_RATIO;
     }
 
     static List<HlsManifestCleaner.RemovedSegment> legacyRemovedSegments(
