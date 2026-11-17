@@ -59,7 +59,6 @@ import com.fongmi.android.tv.App;
 import com.fongmi.android.tv.BuildConfig;
 import com.fongmi.android.tv.bean.Drm;
 import com.fongmi.android.tv.bean.Sub;
-import com.fongmi.android.tv.api.config.HlsRuleConfig;
 import com.fongmi.android.tv.player.PlayerHelper;
 import com.fongmi.android.tv.player.PlaybackAutoContext;
 import com.fongmi.android.tv.player.PlaybackAutoContextStore;
@@ -356,7 +355,12 @@ public class ExoUtil {
         builder.setDrmConfiguration(buildDrmConfig(spec.getDrm()));
         builder.setRequestMetadata(buildRequestMetadata(spec));
         builder.setMediaMetadata(spec.getMetadata());
-        builder.setAdblock(Setting.isAdblock() && HlsRuleConfig.isLegacyFallbackEnabled());
+        // HLS 去广告统一在 ExoHlsAdblockDataSource 完成：那里同时跑结构化规则与 legacy
+        // 兜底，并带超大清单尺寸保护。custom media3 的 HlsPlaylistParser 在 adblock=true
+        // 时会对同一份 manifest 再跑一遍无保护的 HlsAdsParser.process()（O(分片x前缀长度)），
+        // 实测 10MB/7868 分片的 YouTube 清单会在解析线程卡 ~13.5s，越过 15s 首帧超时。
+        // 因此这里必须保持 adblock=false，只保留 DataSource 层这一条改写路径。
+        builder.setAdblock(false);
         builder.setMimeType(spec.getFormat());
         builder.setImageDurationMs(15000);
         builder.setMediaId(mediaId == null || mediaId.isEmpty() ? spec.getKey() : mediaId);
