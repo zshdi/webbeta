@@ -12,8 +12,8 @@ public final class HlsAdblockPipeline {
 
     /** legacy 兜底可判为广告的 discontinuity 短块：分片数下限（单块可能是正常过场，不删）。 */
     private static final int SHORT_AD_BLOCK_MIN_SEGMENTS = 2;
-    /** legacy 兜底可判为广告的 discontinuity 短块：分片数上限。真实广告块实测 4~7 片。 */
-    private static final int SHORT_AD_BLOCK_MAX_SEGMENTS = 8;
+    /** legacy 兜底可判为广告的 discontinuity 短块：分片数上限。真实广告块实测 4~9 片（fengbao 9 片）。 */
+    private static final int SHORT_AD_BLOCK_MAX_SEGMENTS = 10;
     /** legacy 兜底可判为广告的 discontinuity 短块：块总时长上限。真实广告块实测 17~26s。 */
     private static final double SHORT_AD_BLOCK_MAX_DURATION_SEC = 30.0;
     /**
