@@ -105,6 +105,7 @@ public class SettingEnhanceFragment extends BaseFragment {
         mBinding.audioSource.setOnClickListener(this::setAudioSource);
         mBinding.shortDramaSource.setOnClickListener(this::setShortDramaSource);
         mBinding.debugLog.setOnClickListener(this::setDebugLog);
+        mBinding.debugLog.setOnLongClickListener(this::openDebugLogSettings);
         mBinding.siteHealthSort.setOnClickListener(view -> SiteHealthDialog.show(this, this::setText));
         mBinding.siteHealthSort.setOnLongClickListener(this::clearSiteHealth);
         mBinding.webHomeExtension.setOnClickListener(view -> WebHomeExtensionDialog.show(this, this::setText));
@@ -291,6 +292,16 @@ public class SettingEnhanceFragment extends BaseFragment {
         setSummary(mBinding.debugLogText, getSwitch(Setting.isDebugLog()));
         if (!Setting.isDebugLog()) return;
         DebugLogDialog.show(this);
+    }
+
+    /** 长按调试日志项直接进入详细设置弹窗，不切换开关；未开启时先开启再进入。 */
+    private boolean openDebugLogSettings(View view) {
+        if (!Setting.isDebugLog()) {
+            Setting.putDebugLog(true);
+            setSummary(mBinding.debugLogText, getSwitch(true));
+        }
+        DebugLogDialog.show(this);
+        return true;
     }
 
     private void setSiteName(View view) {
