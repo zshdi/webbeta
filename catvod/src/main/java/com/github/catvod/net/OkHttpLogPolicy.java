@@ -1,5 +1,7 @@
 package com.github.catvod.net;
 
+import com.github.catvod.crawler.DebugLogStore;
+
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -35,6 +37,26 @@ public final class OkHttpLogPolicy {
         if (host == null || host.isBlank()) return "unknown-host";
         String normalized = host.toLowerCase(Locale.US);
         return isLoopback(normalized) ? "loopback" : "remote-" + shortHash(normalized);
+    }
+
+    /**
+     * URL shown in debug logs. When the user opts into verbose debug logging, show the full URL so
+     * playback/proxy failures can be reproduced; otherwise fall back to the redacted form. This is
+     * deliberately a separate entry point so the redaction contract stays intact for other callers.
+     */
+    public static String displayUrl(HttpUrl url) {
+        if (url == null) return "<none>";
+        return DebugLogStore.isVerbose() ? url.toString() : redactUrl(url);
+    }
+
+    public static String displayUri(URI uri) {
+        if (uri == null) return "<none>";
+        return DebugLogStore.isVerbose() ? uri.toString() : redactUri(uri);
+    }
+
+    public static String displayHost(String host) {
+        if (DebugLogStore.isVerbose()) return host == null ? "unknown-host" : host;
+        return redactHost(host);
     }
 
     public static String requestMetadata(Headers headers) {

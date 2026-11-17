@@ -55,6 +55,16 @@ public final class DebugLogDialog {
             toggle.setOnCheckedChangeListener((button, checked) -> com.github.catvod.crawler.DebugLogStore.setCategory(category, checked));
             panel.addView(toggle);
         }
+        // 音视频诊断：控制 diag.* 会话/控制事件（diag.session.begin 等）。这类事件无分类位，
+        // 此前无视 6 个分类开关始终记录；此开关让用户在不需要时彻底关掉它们。
+        androidx.appcompat.widget.SwitchCompat diagToggle = new androidx.appcompat.widget.SwitchCompat(activity);
+        diagToggle.setText("音视频诊断");
+        diagToggle.setTextColor(ThemeController.current().colorOnSurface());
+        diagToggle.setPadding(0, ResUtil.dp2px(8), 0, ResUtil.dp2px(8));
+        diagToggle.setFocusable(true);
+        diagToggle.setChecked(com.github.catvod.crawler.DebugLogStore.isDiagSessionEnabled());
+        diagToggle.setOnCheckedChangeListener((button, checked) -> com.github.catvod.crawler.DebugLogStore.setDiagSessionEnabled(checked));
+        panel.addView(diagToggle);
         MaterialTextView captureNote = new MaterialTextView(activity);
         captureNote.setText("标准日志按容量轮转；深度统计只保留数值，不保存画面或声音。");
         captureNote.setTextSize(14); panel.addView(captureNote);
