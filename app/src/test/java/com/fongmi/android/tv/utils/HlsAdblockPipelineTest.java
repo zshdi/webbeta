@@ -344,4 +344,30 @@ public class HlsAdblockPipelineTest {
         assertFalse(ads.stream().anyMatch(u -> u.startsWith("main-")));
     }
 
+    @Test
+    public void modeSizedAdBlocksAreRemovedWhenProgramBlocksAreLarger() {
+        // maowushi/bfikun(m1/m2)：广告块本身就是块大小众数（[264,4,641,4,458,4] 中 4 片块占 3/6），
+        // 正片是少数更大的块。高众数分支发现没有“小于众数”的块时应回退绝对短块法，删掉这些众数短块。
+        // 用不同 URI 构造，验证删的是短块本身而非依赖 URI 重复。
+        // 5 块 [12,4,20,4,4]：4 片广告块占 3/5=0.6（高众数），且没有任何块小于众数——
+        // 与 dytt（少数块小于众数）不同。高众数分支应回退绝对短块法删掉这 3 个 4 片块。
+        StringBuilder sb = new StringBuilder("#EXTM3U\n");
+        for (int i = 0; i < 12; i++) sb.append("#EXTINF:4.0,\nmain-a").append(i).append(".ts\n");
+        sb.append("#EXT-X-DISCONTINUITY\n");
+        for (int i = 0; i < 4; i++) sb.append("#EXTINF:3.0,\nad-b0-").append(i).append(".ts\n");
+        sb.append("#EXT-X-DISCONTINUITY\n");
+        for (int i = 0; i < 20; i++) sb.append("#EXTINF:4.0,\nmain-c").append(i).append(".ts\n");
+        sb.append("#EXT-X-DISCONTINUITY\n");
+        for (int i = 0; i < 4; i++) sb.append("#EXTINF:3.0,\nad-b1-").append(i).append(".ts\n");
+        sb.append("#EXT-X-DISCONTINUITY\n");
+        for (int i = 0; i < 4; i++) sb.append("#EXTINF:3.0,\nad-b2-").append(i).append(".ts\n");
+        sb.append("#EXT-X-ENDLIST\n");
+
+        Set<String> ads = HlsAdblockPipeline.findShortAdSegmentUris(sb.toString());
+        assertEquals(12, ads.size());
+        assertTrue(ads.contains("ad-b0-0.ts"));
+        assertTrue(ads.contains("ad-b2-3.ts"));
+        assertFalse(ads.stream().anyMatch(u -> u.startsWith("main-")));
+    }
+
 }
