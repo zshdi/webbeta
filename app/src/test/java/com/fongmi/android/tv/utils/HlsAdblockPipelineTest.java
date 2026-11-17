@@ -293,4 +293,25 @@ public class HlsAdblockPipelineTest {
         assertFalse(ads.contains("main-a0.ts"));
     }
 
+    @Test
+    public void nineSegmentAdBlockDetectedRegardlessOfPath() {
+        // fengbao：广告块 9 片（超过旧上限 8），插在两段正片之间。
+        // URI 用中性路径，验证检测与路径特征无关——站点改路径也照常过滤。
+        StringBuilder sb = new StringBuilder("#EXTM3U\n");
+        for (int i = 0; i < 100; i++) sb.append("#EXTINF:3.0,\nmain-a").append(i).append(".ts\n");
+        sb.append("#EXT-X-DISCONTINUITY\n");
+        for (int i = 0; i < 9; i++) sb.append("#EXTINF:2.86,\npromo-x").append(i).append(".ts\n");
+        sb.append("#EXT-X-DISCONTINUITY\n");
+        for (int i = 0; i < 108; i++) sb.append("#EXTINF:3.0,\nmain-c").append(i).append(".ts\n");
+        sb.append("#EXT-X-ENDLIST\n");
+
+        HlsAdblockPipeline.Outcome outcome = HlsAdblockPipeline.apply(
+                "https://cdn.example.com/index.m3u8", sb.toString(), List.of(), true);
+        assertTrue(outcome.legacy());
+        assertEquals(9, outcome.removedSegments());
+        assertFalse(outcome.manifest().contains("promo-x"));
+        assertTrue(outcome.manifest().contains("main-a0.ts"));
+        assertTrue(outcome.manifest().contains("main-c107.ts"));
+    }
+
 }
