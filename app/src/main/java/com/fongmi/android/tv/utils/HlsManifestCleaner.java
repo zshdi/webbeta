@@ -22,11 +22,23 @@ public final class HlsManifestCleaner {
 
     private HlsManifestCleaner() {}
 
+    /**
+     * Size guard shared by every HLS rewriting path. The legacy ad heuristics
+     * ({@code HlsAdsParser}) are O(segments x prefixLength), so running them on a huge VOD
+     * playlist (measured: a 10 MB YouTube playlist took ~13 s on the Exo loader thread)
+     * stalls buffering past the 15 s media timeout. Anything above these bounds is passed
+     * through untouched instead of being "cleaned".
+     */
+    public static boolean isTooLarge(String manifest) {
+        return manifest != null
+                && (manifest.length() > MAX_MANIFEST_CHARS || lineCount(manifest) > MAX_MANIFEST_LINES);
+    }
+
     public static Result clean(String baseUrl, String manifest, List<Rule> rules) {
         if (manifest == null || rules == null || rules.isEmpty() || !manifest.trim().startsWith("#EXTM3U")) {
             return Result.unchanged(manifest);
         }
-        if (manifest.length() > MAX_MANIFEST_CHARS || lineCount(manifest) > MAX_MANIFEST_LINES) return Result.fallback(manifest);
+        if (isTooLarge(manifest)) return Result.fallback(manifest);
         if (manifest.contains("#EXT-X-BYTERANGE")) return Result.fallback(manifest);
         if (manifest.contains("#EXT-X-SKIP:") || manifest.contains("#EXT-X-PART:")
                 || manifest.contains("#EXT-X-PRELOAD-HINT:")) return Result.fallback(manifest);

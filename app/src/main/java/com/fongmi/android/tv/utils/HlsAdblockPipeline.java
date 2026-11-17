@@ -27,6 +27,13 @@ public final class HlsAdblockPipeline {
         if (!legacyFallback || clean.fallback() || manifest == null || !manifest.contains("#EXT-X-ENDLIST")) {
             return new Outcome(manifest, false, false, 0, 0);
         }
+        // The legacy heuristics (HlsAdsParser) are O(segments x prefixLength) with no internal
+        // bound. On huge VOD playlists (e.g. a 10 MB YouTube list) this blocks the Exo loader
+        // thread for ~13 s and trips the 15 s media timeout. Reuse the structured cleaner's
+        // size guard so oversized manifests pass through untouched.
+        if (HlsManifestCleaner.isTooLarge(manifest)) {
+            return new Outcome(manifest, false, false, 0, 0);
+        }
         try {
             String filtered = HlsAdsParser.process(manifest);
             if (filtered.equals(manifest)) return new Outcome(manifest, false, false, 0, 0);
