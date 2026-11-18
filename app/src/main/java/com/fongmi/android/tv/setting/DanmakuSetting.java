@@ -13,6 +13,11 @@ import com.github.catvod.utils.Prefers;
 
 public class DanmakuSetting {
 
+    public static final int DEFAULT_DISPLAY_LINES = 2;
+    public static final float DEFAULT_SCROLL_GAP_RATIO = 1.4f;
+    public static final int DEFAULT_COLOR_MODE = DanmakuConfig.COLOR_MODE_COLORFUL;
+    public static final long DEFAULT_DURATION_MS = 10000L;
+
     public static boolean isLoad() {
         return Prefers.getBoolean("danmaku_load");
     }
@@ -86,7 +91,7 @@ public class DanmakuSetting {
     }
 
     public static int getColorMode() {
-        return Prefers.getInt("danmaku_color_mode", DanmakuConfig.COLOR_MODE_DEFAULT);
+        return Prefers.getInt("danmaku_color_mode", DEFAULT_COLOR_MODE);
     }
 
     public static void putColorMode(int value) {
@@ -134,7 +139,7 @@ public class DanmakuSetting {
     }
 
     public static long getDurationMs() {
-        return Prefers.getLong("danmaku_duration", 8000L);
+        return Prefers.getLong("danmaku_duration", DEFAULT_DURATION_MS);
     }
 
     public static void putDurationMs(long value) {
@@ -202,7 +207,7 @@ public class DanmakuSetting {
         int scroll = getMaxScrollLines();
         if (scroll > 0) return clampDisplayLines(scroll);
         int legacy = Math.max(getMaxTopLines(), getMaxBottomLines());
-        return legacy > 0 ? clampDisplayLines(legacy) : 3;
+        return legacy > 0 ? clampDisplayLines(legacy) : DEFAULT_DISPLAY_LINES;
     }
 
     public static void putDisplayLines(int value) {
@@ -237,7 +242,7 @@ public class DanmakuSetting {
     }
 
     public static float getScrollGapRatio() {
-        return Prefers.getFloat("danmaku_scroll_gap_ratio", 0f);
+        return Prefers.getFloat("danmaku_scroll_gap_ratio", DEFAULT_SCROLL_GAP_RATIO);
     }
 
     public static void putScrollGapRatio(float value) {
@@ -371,12 +376,12 @@ public class DanmakuSetting {
         putProjectionOffsetX(config.projectionOffsetXMultiplier);
         putProjectionOffsetY(config.projectionOffsetYMultiplier);
         putProjectionTransparency(config.projectionTransparency);
-        putColorMode(config.colorMode);
+        putColorMode(DEFAULT_COLOR_MODE);
     }
 
     public static void resetTiming() {
         DanmakuConfig config = DanmakuConfig.DEFAULT;
-        putDurationMs(config.durationMs);
+        putDurationMs(DEFAULT_DURATION_MS);
         putFixedDurationMs(config.fixedDurationMs);
         putTimeOffsetMs(config.timeOffsetMs);
     }
@@ -385,7 +390,7 @@ public class DanmakuSetting {
         putMaxOnScreen(getDefaultMaxOnScreen());
         putScrollAreaRatio(getDefaultScrollAreaRatio());
         DanmakuConfig config = DanmakuConfig.DEFAULT;
-        putScrollGapRatio(config.scrollGapRatio);
+        putScrollGapRatio(DEFAULT_SCROLL_GAP_RATIO);
         putLineSpacing(config.lineSpacing);
         putMaxScrollLines(config.maxScrollLines);
         putMaxTopLines(config.maxTopLines);
@@ -394,9 +399,9 @@ public class DanmakuSetting {
 
     public static void resetDisplay() {
         DanmakuConfig config = DanmakuConfig.DEFAULT;
-        putScrollGapRatio(config.scrollGapRatio);
+        putScrollGapRatio(DEFAULT_SCROLL_GAP_RATIO);
         putLineSpacing(config.lineSpacing);
-        putDisplayLines(3);
+        putDisplayLines(DEFAULT_DISPLAY_LINES);
     }
 
     public static DanmakuConfig getConfig() {
