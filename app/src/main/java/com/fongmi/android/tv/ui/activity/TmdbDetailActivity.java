@@ -2894,6 +2894,9 @@ public class TmdbDetailActivity extends PlaybackActivity implements TrackDialog.
         if (requested != null) return requested;
         String requestedName = getIntentPlaybackEpisodeName();
         for (Episode item : episodes) if (!TextUtils.isEmpty(requestedName) && (TextUtils.equals(requestedName, item.getName()) || TextUtils.equals(requestedName, item.getDisplayName()))) return item;
+        // 网盘文件夹点选：历史通道之前先按文件名认领，否则旧历史的 episodeUrl 会先命中覆盖本次点选。
+        Episode folderEpisode = findFolderPlaybackEpisode(episodes);
+        if (folderEpisode != null) return folderEpisode;
         try {
             History saved = isResumeFromHistory() ? getIntentResumeHistory() : null;
             if (saved == null && !isResumeFromHistory()) saved = History.findPlayback(getHistoryKey(), List.of(loadedVod.getName(), getNameText()), loadedVod.getFlags(), null, sourceTitleSeasonNumber());
@@ -13751,7 +13754,22 @@ public class TmdbDetailActivity extends PlaybackActivity implements TrackDialog.
         if (TextUtils.isEmpty(requestedFlagKey) && !TextUtils.isEmpty(requestedFlag)
                 && !TextUtils.equals(requestedFlag, flag.getFlag())) return null;
         String requestedName = getIntentPlaybackEpisodeName();
-        return TextUtils.isEmpty(requestedName) ? null : flag.find(requestedName, false);
+        return TextUtils.isEmpty(requestedName) ? findFolderPlaybackEpisode(flag.getEpisodes()) : flag.find(requestedName, false);
+    }
+
+    /** 网盘文件夹点选：仅当 mark 精确等于某集名、且该文件名 URL 唯一时认领，避免普通备注被当成选集。 */
+    private Episode findFolderPlaybackEpisode(List<Episode> episodes) {
+        String mark = getMarkText();
+        if (isResumeFromHistory() || TextUtils.isEmpty(mark)
+                || !TextUtils.isEmpty(getIntentPlaybackFlag()) || !TextUtils.isEmpty(getIntentPlaybackFlagKey())
+                || !TextUtils.isEmpty(getIntentPlaybackEpisodeName()) || !TextUtils.isEmpty(getIntentPlaybackEpisodeUrl())) return null;
+        Episode matched = null;
+        for (Episode episode : episodes) {
+            if (!mark.equalsIgnoreCase(episode.getName())) continue;
+            if (matched != null && !TextUtils.equals(matched.getUrl(), episode.getUrl())) return null;
+            matched = episode;
+        }
+        return matched;
     }
 
     private MaterialButton createChipButton(String text) {

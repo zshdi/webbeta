@@ -3968,20 +3968,33 @@ private final Task.Scope mPersonalRecommendationTasks = new Task.Scope(Task.reco
     }
 
     private boolean seamless(Flag flag) {
+        // 网盘文件夹点选：mark 就是被点集名，优先于历史身份认领，否则旧集 URL 会先命中覆盖本次点选。
+        Episode folderEpisode = findFolderClickEpisode(flag);
         // 与 leanback 对齐：先按历史集身份定位（URL 优先、集号容错），刮削标题只作兜底。
         Episode episode = mHistory == null ? null : flag.find(mHistory.getEpisode(), true);
+        if (folderEpisode != null) episode = folderEpisode;
         if (episode == null && !getMark().isEmpty()) episode = flag.find(getMark(), false);
         setQualityVisible(episode != null && episode.isSelected() && mQualityAdapter.getItemCount() > 1);
         if (episode == null || (isPlaybackFlag(flag) && episode.isSelected())) return false;
         // 防御性守卫：mHistory 在历史创建/恢复之后恒非空（:1379 定位结果、:6010 resumeHistory、:6013 createHistory 兜底），
         // 此处仅防止早期回调路径在历史尚未建立时解引用；返回 false 表示未处理。
         if (mHistory == null) return false;
-        // 只有定位到的集与历史身份一致（或历史尚无 URL）时才回写，避免把错版本固化成下次续播目标。
         boolean sameHistoryIdentity = TextUtils.isEmpty(mHistory.getEpisodeUrl()) || episode.matchesPlayback(mHistory.getEpisode(), flag.containsEpisodeUrl(mHistory.getEpisode()));
-        // 集名与 URL 同为身份键（Flag.find 按 remarks 打分、History.matchesEpisode 严格比对），必须同进同退，
-        // 否则会落库 (remarks=兜底集标题, url=旧URL) 的矛盾身份。
-        if (sameHistoryIdentity) mHistory.setVodRemarks(getHistoryEpisodeName(episode));
-        if (sameHistoryIdentity) mHistory.setEpisodeUrl(episode.getUrl());
+        if (folderEpisode != null) {
+            // 文件夹点选是明确的用户意图：命中不同集时把历史身份切到该集并重置进度，
+            // 命中同一集时保留进度（与上游"同集保留进度、异集重置"一致）。
+            mHistory.setVodRemarks(getHistoryEpisodeName(episode));
+            mHistory.setEpisodeUrl(episode.getUrl());
+            if (!sameHistoryIdentity) {
+                mHistory.setPosition(C.TIME_UNSET);
+                mHistory.setDuration(C.TIME_UNSET);
+            }
+        } else if (sameHistoryIdentity) {
+            // 只有定位到的集与历史身份一致（或历史尚无 URL）时才回写，避免把错版本固化成下次续播目标。
+            // 集名与 URL 同为身份键，必须同进同退，否则落库 (remarks=兜底集标题, url=旧URL) 的矛盾身份。
+            mHistory.setVodRemarks(getHistoryEpisodeName(episode));
+            mHistory.setEpisodeUrl(episode.getUrl());
+        }
         onItemClick(episode);
         return true;
     }
@@ -6374,7 +6387,9 @@ private final Task.Scope mPersonalRecommendationTasks = new Task.Scope(Task.reco
                 : isOriginSession() ? resumeHistory : resumeHistory.forPlaybackKey(getHistoryKey(), VodConfig.getCid());
         mHistory = mHistory == null ? createHistory(item) : mHistory;
         if (!TextUtils.isEmpty(getWallPic())) mHistory.setWallPic(getWallPic());
-        if (!TextUtils.isEmpty(getMark())) mHistory.setVodRemarks(getMark());
+        // 文件夹点选的 mark 是被点文件名，不是历史集备注；写入会与旧 URL 组成矛盾身份，
+        // 让后续 seamless() 按历史身份定位时命中旧集。交给选集链路按文件名认领，这里不写。
+        if (!TextUtils.isEmpty(getMark()) && !isFolderClick(item)) mHistory.setVodRemarks(getMark());
         applyIntentPlaybackSelection(item);
         if (resumeHistory == null && Setting.isIncognito() && mHistory.getKey().equals(getHistoryKey())) mHistory.delete();
         setOpeningEndingText();
@@ -6562,7 +6577,48 @@ private final Task.Scope mPersonalRecommendationTasks = new Task.Scope(Task.reco
         if (!TextUtils.isEmpty(playUrl)) {
             for (Episode episode : flag.getEpisodes()) if (TextUtils.equals(playUrl, episode.getUrl())) return episode;
         }
-        return TextUtils.isEmpty(playName) ? null : flag.find(playName, true);
+        if (!TextUtils.isEmpty(playName)) return flag.find(playName, true);
+        // 无显式集身份时（网盘文件夹点选只带 mark），先按文件名认领，避免落到历史身份误播旧集。
+        return findFolderClickEpisode(flag);
+    }
+
+    /**
+     * 网盘文件夹点选：intent 只带 mark（被点文件名），爬虫详情返回整个目录。
+     * 仅当 mark 与某集名完全一致、且该文件名对应的 URL 唯一时才认定为选集请求；
+     * 同名不同 URL 无法判定版本，返回 null 交给历史链路，避免误覆盖版本。
+     */
+    private Episode findFolderClickEpisode(Flag flag) {
+        if (flag == null || !isFolderClickRequest()) return null;
+        String mark = getMark();
+        Episode matched = null;
+        for (Episode episode : flag.getEpisodes()) {
+            if (!mark.equalsIgnoreCase(episode.getName())) continue;
+            if (matched != null && !TextUtils.equals(matched.getUrl(), episode.getUrl())) return null;
+            matched = episode;
+        }
+        return matched;
+    }
+
+    /** mark 是否是一次文件夹点选（而非普通备注/历史续播/显式集身份）。 */
+    private boolean isFolderClickRequest() {
+        return !isResumeFromHistory() && !TextUtils.isEmpty(getMark())
+                && TextUtils.isEmpty(getIntentPlaybackFlag()) && TextUtils.isEmpty(getIntentPlaybackFlagKey())
+                && TextUtils.isEmpty(getIntentPlaybackEpisodeName()) && TextUtils.isEmpty(getIntentPlaybackEpisodeUrl());
+    }
+
+    /** 整部 Vod 范围内 mark 是否唯一指向一个文件名（跨线路同名不同 URL 不算）。 */
+    private boolean isFolderClick(Vod item) {
+        if (!isFolderClickRequest() || item == null || item.getFlags() == null) return false;
+        String mark = getMark();
+        Episode matched = null;
+        for (Flag flag : item.getFlags()) {
+            for (Episode episode : flag.getEpisodes()) {
+                if (!mark.equalsIgnoreCase(episode.getName())) continue;
+                if (matched != null && !TextUtils.equals(matched.getUrl(), episode.getUrl())) return false;
+                matched = episode;
+            }
+        }
+        return matched != null;
     }
 
     private void saveHistory() {
