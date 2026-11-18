@@ -732,9 +732,18 @@ public class LiveActivity extends PlaybackActivity implements GroupAdapter.OnCli
 
     @Override
     protected void onPlayingChanged(boolean isPlaying) {
-        if (isPlaying) App.removeCallbacks(mBufferingTimeout);
+        if (isPlaying) {
+            App.removeCallbacks(mBufferingTimeout);
+            hideError();
+        }
         if (!isPlaying && isPaused()) cancelKeySeek();
         if (isPlaying || isPaused()) updatePlayControl(isPlaying);
+    }
+
+    @Override
+    protected void onFirstFrameRendered() {
+        App.removeCallbacks(mBufferingTimeout);
+        hideError();
     }
 
     @Override

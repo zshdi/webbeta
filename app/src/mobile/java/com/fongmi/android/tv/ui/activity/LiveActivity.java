@@ -1677,8 +1677,17 @@ public class LiveActivity extends PlaybackActivity implements CustomKeyDown.List
 
     @Override
     protected void onPlayingChanged(boolean isPlaying) {
-        if (isPlaying) App.removeCallbacks(mBufferingTimeout);
+        if (isPlaying) {
+            App.removeCallbacks(mBufferingTimeout);
+            hideError();
+        }
         if (isPlaying || isPaused()) updatePlayControl(isPlaying);
+    }
+
+    @Override
+    protected void onFirstFrameRendered() {
+        App.removeCallbacks(mBufferingTimeout);
+        hideError();
     }
 
     @Override
