@@ -16,6 +16,7 @@ import com.fongmi.android.tv.api.loader.BaseLoader;
 import com.fongmi.android.tv.db.AppDatabase;
 import com.fongmi.android.tv.gson.ExtAdapter;
 import com.fongmi.android.tv.gson.HeaderAdapter;
+import com.fongmi.android.tv.setting.PlayerSetting;
 import com.fongmi.android.tv.setting.SiteNameStore;
 import com.fongmi.android.tv.utils.UrlUtil;
 import com.github.catvod.crawler.Spider;
@@ -92,6 +93,14 @@ public class Site implements Parcelable {
     @SerializedName("type")
     private Integer type;
 
+    /**
+     * 站点级播放器内核覆盖。空表示配置里没有该字段，沿用历史记忆/全局默认；
+     * 非空时必须是 {@link PlayerSetting} 的合法内核常量（0/1/2/3），非法值视为未配置。
+     */
+    @Ignore
+    @SerializedName("playerType")
+    private Integer playerType;
+
     @Ignore
     @SerializedName("hide")
     private Integer hide;
@@ -156,6 +165,7 @@ public class Site implements Parcelable {
         String chrome = in.readString();
         this.webHomeChrome = TextUtils.isEmpty(chrome) ? null : App.gson().fromJson(chrome, JsonElement.class);
         this.type = (Integer) in.readValue(Integer.class.getClassLoader());
+        this.playerType = (Integer) in.readValue(Integer.class.getClassLoader());
         this.indexs = (Integer) in.readValue(Integer.class.getClassLoader());
         this.timeout = (Integer) in.readValue(Integer.class.getClassLoader());
         this.searchable = (Integer) in.readValue(Integer.class.getClassLoader());
@@ -300,6 +310,20 @@ public class Site implements Parcelable {
 
     public void setType(Integer type) {
         this.type = type;
+    }
+
+    /** 配置里的原始 playerType；未配置返回 null。 */
+    public Integer getPlayerTypeOrNull() {
+        return playerType;
+    }
+
+    /** 仅在配置里写了合法内核值时返回该值，否则返回 {@link PlayerSetting#NONE}。 */
+    public int getPlayerTypeOrNone() {
+        return playerType != null && PlayerSetting.isPlayer(playerType) ? playerType : PlayerSetting.NONE;
+    }
+
+    public void setPlayerType(Integer playerType) {
+        this.playerType = playerType;
     }
 
     public Integer getHide() {
@@ -543,6 +567,7 @@ public class Site implements Parcelable {
         dest.writeString(this.chromeMode);
         dest.writeString(this.webHomeChrome == null ? "" : this.webHomeChrome.toString());
         dest.writeValue(this.type);
+        dest.writeValue(this.playerType);
         dest.writeValue(this.indexs);
         dest.writeValue(this.timeout);
         dest.writeValue(this.searchable);
