@@ -47,6 +47,10 @@ public class DialogGlassThemeTest {
         assertTrue(source.contains("getMethod(\"getStrokeColor\")"));
         assertTrue("must not call API29 getStrokeWidth directly", !source.contains("source.getStrokeWidth()"));
         assertTrue("must not call API29 getStrokeColor directly", !source.contains("source.getStrokeColor()"));
+        // 识别渐变 stop 时必须抹掉 base 的 alpha（Color.parseColor 带 FF），
+        // 否则 0x00xxxxxx 永远不等于 0xFFxxxxxx，识别恒失败、覆盖完全无效。
+        assertTrue("base color comparison must mask alpha",
+                source.contains("rgb == (base & 0x00FFFFFF)"));
     }
 
     @Test

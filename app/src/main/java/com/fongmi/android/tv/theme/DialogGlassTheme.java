@@ -84,7 +84,9 @@ public final class DialogGlassTheme {
 
     private static boolean isBaseColor(int argb) {
         int rgb = argb & 0x00FFFFFF;
-        for (int base : BASE_COLORS) if (rgb == base) return true;
+        // BASE_COLORS 由 Color.parseColor 得到，带 FF alpha；比较前必须同样抹掉 alpha，
+        // 否则 0x00xxxxxx 永远不等于 0xFFxxxxxx，渐变永远识别不到、覆盖完全不生效。
+        for (int base : BASE_COLORS) if (rgb == (base & 0x00FFFFFF)) return true;
         return false;
     }
 
