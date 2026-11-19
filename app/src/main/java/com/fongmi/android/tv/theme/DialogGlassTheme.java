@@ -1,15 +1,16 @@
 package com.fongmi.android.tv.theme;
 
 import android.graphics.Color;
+import android.content.res.ColorStateList;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.view.View;
 import android.view.ViewGroup;
 
 import androidx.core.graphics.ColorUtils;
-
 import com.fongmi.android.tv.setting.Setting;
-
+import com.fongmi.android.tv.utils.ResUtil;
+import java.lang.reflect.Method;
 import java.util.WeakHashMap;
 
 /**
@@ -101,7 +102,32 @@ public final class DialogGlassTheme {
         float[] radii = source.getCornerRadii();
         if (radii != null) drawable.setCornerRadii(radii);
         else drawable.setCornerRadius(source.getCornerRadius());
-        drawable.setStroke(source.getStrokeWidth(), source.getStrokeColor());
+        drawable.setStroke(strokeWidth(source), strokeColor(source));
         return drawable;
+    }
+
+    /**
+     * GradientDrawable.getStrokeWidth()/getStrokeColor() 是 API 29 才公开的，
+     * 项目 minSdk 24、CI 还用 API 28 平台编译，直接调用会编译不过且低版本运行时崩溃。
+     * 这里反射读取；读不到时回退到玻璃 drawable 写死的 1dp / #66FFFFFF 描边，视觉不变。
+     */
+    private static int strokeWidth(GradientDrawable source) {
+        try {
+            Method m = GradientDrawable.class.getMethod("getStrokeWidth");
+            return (int) m.invoke(source);
+        } catch (Exception ignored) {
+            return ResUtil.dp2px(1);
+        }
+    }
+
+    private static int strokeColor(GradientDrawable source) {
+        try {
+            Method m = GradientDrawable.class.getMethod("getStrokeColor");
+            Object result = m.invoke(source);
+            if (result instanceof ColorStateList list) return list.getColorForState(new int[0], list.getDefaultColor());
+        } catch (Exception ignored) {
+            // 反射不可用则走下面的固定描边回退
+        }
+        return 0x66FFFFFF;
     }
 }
