@@ -15,6 +15,7 @@ import androidx.core.view.WindowCompat;
 import androidx.viewbinding.ViewBinding;
 
 import com.fongmi.android.tv.R;
+import com.fongmi.android.tv.theme.DialogGlassTheme;
 import com.fongmi.android.tv.theme.ThemeController;
 import com.fongmi.android.tv.utils.ResUtil;
 import com.fongmi.android.tv.utils.Util;
@@ -59,6 +60,8 @@ public abstract class BaseBottomSheetDialog extends BottomSheetDialogFragment {
         super.onViewCreated(view, savedInstanceState);
         initView();
         bindDialogTheme();
+        Dialog dialog = getDialog();
+        DialogGlassTheme.apply(dialog != null && dialog.getWindow() != null ? dialog.getWindow().getDecorView() : view);
         initEvent();
     }
 

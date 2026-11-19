@@ -866,6 +866,11 @@
     <string name="setting_theme_mode_light">淺色</string>
     <string name="setting_theme_mode_dark">深色</string>
     <string name="setting_theme_color">主題色彩</string>
+    <string name="setting_dialog_glass_color">彈窗底色</string>
+    <string name="setting_dialog_glass_color_default">預設紫藍</string>
+    <string name="setting_dialog_glass_alpha">彈窗透明度</string>
+    <string name="setting_dialog_glass_alpha_default">預設</string>
+    <string name="setting_dialog_glass_alpha_hint">數值越大越不透明，100 為完全不透明</string>
     <string name="setting_theme_editor">自訂主題</string>
     <string name="theme_editor_edit_mode">預覽與編輯</string>
     <string name="theme_editor_dark">深色</string>
@@ -965,7 +970,7 @@
     <string name="theme_import_no_warnings">只會匯入支援的顏色角色。</string>
     <string name="theme_import_warnings">匯入提示：\n%1$s</string>
     <string name="setting_appearance">外觀與語言</string>
-    <string name="setting_appearance_summary">5 項</string>
+    <string name="setting_appearance_summary">7 項</string>
     <string name="setting_auto">自動</string>
     <string name="setting_custom">自訂</string>
     <string name="setting_language">語言</string>
