@@ -868,6 +868,7 @@
     <string name="setting_theme_color">主題色彩</string>
     <string name="setting_dialog_glass_color">彈窗底色</string>
     <string name="setting_dialog_glass_color_default">預設紫藍</string>
+    <string name="setting_dialog_glass_color_black">黑色</string>
     <string name="setting_dialog_glass_alpha">彈窗透明度</string>
     <string name="setting_dialog_glass_alpha_default">預設</string>
     <string name="setting_dialog_glass_alpha_hint">數值越大越不透明，100 為完全不透明</string>

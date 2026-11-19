@@ -161,6 +161,7 @@ public final class AppearanceDialog extends DialogFragment {
     private String getGlassColorText() {
         int color = Setting.getDialogGlassColor();
         if (color == -1) return getString(R.string.setting_dialog_glass_color_default);
+        if ((color & 0x00FFFFFF) == Color.BLACK) return getString(R.string.setting_dialog_glass_color_black);
         return String.format(Locale.ROOT, "#%06X", color & 0xFFFFFF);
     }
 
