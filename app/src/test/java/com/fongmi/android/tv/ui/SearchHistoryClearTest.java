@@ -28,6 +28,7 @@ public class SearchHistoryClearTest {
     @Test
     public void tvRecordAdapterClearsAndPersists() throws IOException {
         String source = read("src/leanback/java/com/fongmi/android/tv/ui/adapter/RecordAdapter.java");
+        assertContains(source, "listener.onDataChanged(getItemCount());\n        Setting.putKeyword(App.gson().toJson(mItems));", "TV add() 应持久化新增历史");
         assertContains(source, "public void clear()", "TV RecordAdapter 应提供 clear()");
         assertContains(source, "mItems.clear()", "clear() 应清空内存列表");
         assertContains(source, "Setting.putKeyword(\"\")", "clear() 应持久化空历史");

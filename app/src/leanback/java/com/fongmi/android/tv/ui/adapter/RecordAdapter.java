@@ -48,6 +48,7 @@ public class RecordAdapter extends RecyclerView.Adapter<RecordAdapter.ViewHolder
         checkToAdd(item);
         notifyDataSetChanged();
         listener.onDataChanged(getItemCount());
+        Setting.putKeyword(App.gson().toJson(mItems));
     }
 
     public void clear() {
