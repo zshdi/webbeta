@@ -46,7 +46,7 @@ public class SitePlayerTypeTest {
             assertTrue(path + " must apply the site playerType as kernel override",
                     source.contains("PlayerSetting.resolveSitePlayer(fallback, getSite().getPlayerTypeOrNull())"));
             assertTrue(path + " must still fall back to remembered/global kernel",
-                    source.contains("mHistory.getPlayerOrDefault()"));
+                    source.contains("mHistory.getPlaybackPlayerOrDefault(kernelFlag())"));
         }
     }
 
@@ -89,7 +89,7 @@ public class SitePlayerTypeTest {
         assertTrue("inline playback must resolve the kernel with the site playerType",
                 source.contains("PlayerSetting.resolveSitePlayer(fallback, VodConfig.get().getSite(getKeyText()).getPlayerTypeOrNull())"));
         assertTrue("inline playback must still fall back to remembered/global kernel",
-                source.contains("history.getPlayerOrDefault()"));
+                source.contains("history.getPlaybackPlayerOrDefault(inlineKernelFlag())"));
     }
 
     private static void assertContainsAll(String source, String... values) {

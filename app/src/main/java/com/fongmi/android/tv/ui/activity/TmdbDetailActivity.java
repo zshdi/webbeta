@@ -12030,13 +12030,18 @@ public class TmdbDetailActivity extends PlaybackActivity implements TrackDialog.
      */
     private void rememberInlinePlayerKernel(int type) {
         if (history == null || !PlayerSetting.isPlayer(type)) return;
-        history.setPlayer(type);
+        history.setKernelForFlag(inlineKernelFlag(), type);
     }
 
-    /** 本剧记住的内核；站点配置写了 playerType 时以它为准，否则沿用历史记忆/全局默认。 */
+    /** 本剧当前线路记住的内核；站点配置写了 playerType 时以它为准，否则沿用线路记忆/全局默认。 */
     private int inlineHistoryPlayerKernel() {
-        int fallback = history == null ? PlayerSetting.getPlayer() : history.getPlayerOrDefault();
+        int fallback = history == null ? PlayerSetting.getPlayer() : history.getPlaybackPlayerOrDefault(inlineKernelFlag());
         return PlayerSetting.resolveSitePlayer(fallback, VodConfig.get().getSite(getKeyText()).getPlayerTypeOrNull());
+    }
+
+    /** 内联播放当前线路名：内核记忆按线路存，读写都必须带它。 */
+    private String inlineKernelFlag() {
+        return selectedFlag == null ? "" : selectedFlag.getFlag();
     }
 
     private void requestIntroSkipPlan() {
