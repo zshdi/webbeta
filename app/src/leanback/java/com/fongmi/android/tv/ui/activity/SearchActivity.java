@@ -185,6 +185,7 @@ public class SearchActivity extends BaseActivity implements WordAdapter.OnClickL
                 mBinding.keyword.requestFocus();
             }
         });
+        mBinding.recordClear.setOnClickListener(v -> mRecordAdapter.clear());
     }
 
     private void setRecyclerView() {
