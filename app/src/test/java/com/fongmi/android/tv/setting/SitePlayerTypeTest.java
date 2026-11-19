@@ -58,6 +58,32 @@ public class SitePlayerTypeTest {
     }
 
     @Test
+    public void liveCanParsePlayerTypeWithNullSentinel() throws Exception {
+        String live = read(Path.of("app", "src", "main", "java", "com", "fongmi", "android", "tv", "bean", "Live.java"));
+        assertContainsAll(live,
+                "@SerializedName(\"playerType\")",
+                "private Integer playerType;",
+                "public Integer getPlayerTypeOrNull()");
+    }
+
+    @Test
+    public void bothLiveActivitiesApplyLivePlayerTypeOverride() throws Exception {
+        for (String path : new String[]{
+                "app/src/mobile/java/com/fongmi/android/tv/ui/activity/LiveActivity.java",
+                "app/src/leanback/java/com/fongmi/android/tv/ui/activity/LiveActivity.java"}) {
+            String source = read(Path.of(path));
+            assertTrue(path + " must apply the live playerType as kernel override",
+                    source.contains("PlayerSetting.resolveSitePlayer(fallback, live == null ? null : live.getPlayerTypeOrNull())"));
+            assertTrue(path + " must fall back to the global setting when the field is absent",
+                    source.contains("int fallback = PlayerSetting.getPlayer();"));
+            assertTrue(path + " must apply on source switch",
+                    source.contains("LiveConfig.get().setHome(item);\n        applyLivePlayerKernel();"));
+            assertTrue(path + " must apply when the playback service connects",
+                    source.contains("applyLivePlayerKernel();\n        setPlayerKernel();"));
+        }
+    }
+
+    @Test
     public void tmdbInlinePlaybackAppliesSitePlayerTypeOverride() throws Exception {
         String source = read(Path.of("app", "src", "main", "java", "com", "fongmi", "android", "tv", "ui", "activity", "TmdbDetailActivity.java"));
         assertTrue("inline playback must resolve the kernel with the site playerType",
