@@ -42,6 +42,7 @@ import com.fongmi.android.tv.model.SiteViewModel;
 import com.fongmi.android.tv.setting.Setting;
 import com.fongmi.android.tv.setting.SiteGroupOrderStore;
 import com.fongmi.android.tv.setting.SiteHealthStore;
+import com.fongmi.android.tv.theme.DialogGlassTheme;
 import com.fongmi.android.tv.ui.adapter.CollectAdapter;
 import com.fongmi.android.tv.ui.adapter.SearchAdapter;
 import com.fongmi.android.tv.ui.base.BaseActivity;
@@ -402,6 +403,8 @@ public class CollectActivity extends BaseActivity implements CollectAdapter.OnCl
         if (mGroupPopup != null) mGroupPopup.dismiss();
         ScrollView scroll = new ScrollView(this);
         scroll.setBackgroundResource(R.drawable.shape_search_scope_popup);
+        // 分组下拉是 PopupWindow，不走 Dialog 的 bindDialog 通道，这里手动覆盖玻璃底色。
+        DialogGlassTheme.apply(scroll);
         scroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
         LinearLayout content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
