@@ -32,6 +32,7 @@ import com.fongmi.android.tv.player.lut.LutPreset;
 import com.fongmi.android.tv.setting.PlayerButtonSetting;
 import com.fongmi.android.tv.setting.PlayerSetting;
 import com.fongmi.android.tv.setting.Setting;
+import com.fongmi.android.tv.theme.ControlTextColor;
 import com.fongmi.android.tv.ui.adapter.ParseAdapter;
 import com.fongmi.android.tv.ui.custom.SpaceItemDecoration;
 import com.fongmi.android.tv.utils.ResUtil;
@@ -130,6 +131,7 @@ public class ControlDialog extends BaseBottomSheetDialog implements ParseAdapter
         scrollBasePaddingBottom = binding.controlScroll.getPaddingBottom();
         setControlPadding();
         setSheetBackground();
+        ControlTextColor.apply(binding.getRoot());
         binding.decode.setText(parent.control.action.decode.getText());
         setLut();
         binding.ending.setText(parent.control.action.ending.getText());

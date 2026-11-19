@@ -4,5 +4,5 @@
     <item android:color="@color/white" android:state_pressed="true" />
     <item android:color="@color/white" android:state_selected="true" />
     <item android:alpha="0.45" android:color="@color/white" android:state_enabled="false" />
-    <item android:color="@color/white_90" />
+    <item android:color="@color/white" />
 </selector>

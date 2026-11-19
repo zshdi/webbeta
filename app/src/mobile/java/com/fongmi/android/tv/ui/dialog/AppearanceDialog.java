@@ -42,6 +42,7 @@ public final class AppearanceDialog extends DialogFragment {
     private MaterialTextView themeValue;
     private MaterialTextView dialogGlassColorValue;
     private MaterialTextView dialogGlassAlphaValue;
+    private MaterialTextView controlTextColorValue;
     private MaterialTextView imageSizeValue;
     private MaterialTextView languageValue;
 
@@ -70,6 +71,7 @@ public final class AppearanceDialog extends DialogFragment {
         themeValue = addRow(content, R.string.setting_theme_color, getThemeText(), view -> ThemeDialog.show(this));
         dialogGlassColorValue = addRow(content, R.string.setting_dialog_glass_color, getGlassColorText(), this::chooseGlassColor);
         dialogGlassAlphaValue = addRow(content, R.string.setting_dialog_glass_alpha, getGlassAlphaText(), this::chooseGlassAlpha);
+        controlTextColorValue = addRow(content, R.string.setting_control_text_color, getControlTextColorText(), this::chooseControlTextColor);
         imageSizeValue = addRow(content, R.string.setting_size, imageSizes[PlayerSetting.getSize()], this::chooseImageSize);
         languageValue = addRow(content, R.string.setting_language, languages[Setting.getLanguageIndex()], this::chooseLanguage);
         return content;
@@ -204,7 +206,30 @@ public final class AppearanceDialog extends DialogFragment {
         DialogGlassTheme.invalidate();
         RefreshEvent.theme();
     }
-
+    private String getControlTextColorText() {
+        int color = Setting.getControlTextColor();
+        if (color == -1) return getString(R.string.setting_control_text_color_default);
+        return String.format(Locale.ROOT, "#%06X", color & 0xFFFFFF);
+    }
+    private void chooseControlTextColor(View view) {
+        String[] options = {getString(R.string.setting_control_text_color_default), getString(R.string.setting_custom)};
+        int current = Setting.getControlTextColor() == -1 ? 0 : 1;
+        ChoiceDialog.showSingle(this, R.string.setting_control_text_color, options, current, which -> {
+            if (which == 0) {
+                Setting.putControlTextColor(-1);
+                controlTextColorValue.setText(getControlTextColorText());
+                RefreshEvent.theme();
+            } else {
+                int initial = Setting.getControlTextColor() == -1 ? Color.WHITE : Setting.getControlTextColor();
+                String hex = String.format(Locale.ROOT, "#%06X", initial & 0xFFFFFF);
+                ThemeColorPickerDialog.create(requireContext(), getString(R.string.setting_control_text_color), hex, picked -> {
+                    Setting.putControlTextColor(Color.parseColor(picked));
+                    controlTextColorValue.setText(getControlTextColorText());
+                    RefreshEvent.theme();
+                }).show();
+            }
+        });
+    }
     private void chooseImageSize(View view) {
         ChoiceDialog.showSingle(this, R.string.setting_size, imageSizes, PlayerSetting.getSize(), which -> {
             imageSizeValue.setText(imageSizes[which]);
