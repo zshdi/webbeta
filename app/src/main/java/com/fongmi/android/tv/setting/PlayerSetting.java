@@ -193,6 +193,14 @@ public class PlayerSetting {
         return isPlayer(player) ? player : getPlayer();
     }
 
+    /**
+     * 站点配置里的 playerType 优先：写了合法内核（0/1/2/3）就用它，
+     * 没写或写了非法值则沿用传入的历史记忆/全局默认内核。
+     */
+    public static int resolveSitePlayer(int fallback, Integer sitePlayerType) {
+        return sitePlayerType != null && isPlayer(sitePlayerType) ? sitePlayerType : resolvePlayer(fallback);
+    }
+
     public static boolean isPlayerAvailable(int player) {
         return player != IJK || isIjkAvailable();
     }

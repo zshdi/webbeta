@@ -12033,9 +12033,10 @@ public class TmdbDetailActivity extends PlaybackActivity implements TrackDialog.
         history.setPlayer(type);
     }
 
-    /** 本剧记住的内核；没有记录时退回设置页的全局默认。 */
+    /** 本剧记住的内核；站点配置写了 playerType 时以它为准，否则沿用历史记忆/全局默认。 */
     private int inlineHistoryPlayerKernel() {
-        return history == null ? PlayerSetting.getPlayer() : history.getPlayerOrDefault();
+        int fallback = history == null ? PlayerSetting.getPlayer() : history.getPlayerOrDefault();
+        return PlayerSetting.resolveSitePlayer(fallback, VodConfig.get().getSite(getKeyText()).getPlayerTypeOrNull());
     }
 
     private void requestIntroSkipPlan() {

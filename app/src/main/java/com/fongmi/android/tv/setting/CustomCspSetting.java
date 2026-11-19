@@ -1170,6 +1170,7 @@ public class CustomCspSetting {
             site.setKey(getKey());
             site.setName(getName());
             site.setType(getType());
+            site.setPlayerType(getPlayerType());
             site.setApi(webHomeOnly ? API_BUILTIN : UrlUtil.convert(getApi()));
             site.setExt(webHomeOnly ? "" : UrlUtil.convert(getExt()));
             site.setJar(webHomeOnly ? "" : getJar());
