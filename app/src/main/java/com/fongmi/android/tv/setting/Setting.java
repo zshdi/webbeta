@@ -941,6 +941,14 @@ public class Setting {
     public static void putDialogGlassAlpha(int alpha) {
         Prefers.put("dialog_glass_alpha", alpha);
     }
+    // 播放控制面板文字颜色。-1 表示沿用 style 的纯白默认色，其它值为用户挑选的 ARGB。
+    private static final int CONTROL_TEXT_COLOR_DEFAULT = -1;
+    public static int getControlTextColor() {
+        return Prefers.getInt("control_text_color", CONTROL_TEXT_COLOR_DEFAULT);
+    }
+    public static void putControlTextColor(int color) {
+        Prefers.put("control_text_color", color);
+    }
 
     public static int getWallColor() {
         return Prefers.getInt("wall_color", 0);

@@ -922,6 +922,8 @@
     <string name="setting_dialog_glass_alpha">Dialog opacity</string>
     <string name="setting_dialog_glass_alpha_default">Default</string>
     <string name="setting_dialog_glass_alpha_hint">Higher is more opaque; 100 is fully opaque</string>
+    <string name="setting_control_text_color">Control text color</string>
+    <string name="setting_control_text_color_default">Default white</string>
     <string name="setting_theme_editor">Customize theme</string>
     <string name="theme_editor_edit_mode">Preview &amp; edit</string>
     <string name="theme_editor_dark">Dark</string>
