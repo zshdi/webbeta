@@ -27,6 +27,7 @@ import com.fongmi.android.tv.bean.Episode;
 import com.fongmi.android.tv.bean.Flag;
 import com.fongmi.android.tv.databinding.DialogEpisodeListBinding;
 import com.fongmi.android.tv.setting.PlayerSetting;
+import com.fongmi.android.tv.theme.DialogGlassTheme;
 import com.fongmi.android.tv.ui.adapter.EpisodeAdapter;
 import com.fongmi.android.tv.ui.adapter.EpisodeGroupAdapter;
 import com.fongmi.android.tv.ui.adapter.FlagAdapter;
@@ -127,8 +128,12 @@ public class EpisodeListDialog extends AppCompatDialogFragment implements FlagAd
     public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
         super.onViewCreated(view, savedInstanceState);
         initView();
+        // 本弹窗继承 AppCompatDialogFragment，不走 BaseAlertDialog/BaseBottomSheet 的
+        // bindDialog 通道，背景 shape_dialog_glass_panel 在 binding.getRoot() 上，
+        // 必须在此单独覆盖，否则全屏选集面板始终是写死的紫蓝渐变。
+        DialogGlassTheme.apply(view);
+        view.post(() -> DialogGlassTheme.apply(view));
     }
-
     private int getWidth() {
         int screen = ResUtil.getScreenWidth(requireContext());
         return Math.max(ResUtil.dp2px(360), Math.min(ResUtil.dp2px(560), Math.round(screen * 0.44f)));

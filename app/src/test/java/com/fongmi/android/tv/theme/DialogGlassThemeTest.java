@@ -61,6 +61,10 @@ public class DialogGlassThemeTest {
         assertTrue(controller.contains("decorView.post(() -> DialogGlassTheme.apply(decorView))"));
         String sheet = read("src/main/java/com/fongmi/android/tv/ui/dialog/BaseBottomSheetDialog.java");
         assertTrue(sheet.contains("DialogGlassTheme.apply("));
+        // 全屏选集面板继承 AppCompatDialogFragment，不走上面两个基类，必须单独注入。
+        String episodeList = read("src/mobile/java/com/fongmi/android/tv/ui/dialog/EpisodeListDialog.java");
+        assertTrue("fullscreen episode list must apply glass theme",
+                episodeList.contains("DialogGlassTheme.apply(view)"));
     }
 
     @Test
