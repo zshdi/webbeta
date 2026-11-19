@@ -6,6 +6,7 @@ import android.content.pm.ApplicationInfo;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.content.res.Configuration;
+import android.graphics.Color;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Environment;
@@ -919,10 +920,14 @@ public class Setting {
         Prefers.put("theme_color_enabled", enabled);
     }
 
-    // 设置/播放类玻璃弹窗的背景色与透明度。-1 表示沿用 drawable 自带的编译期渐变，
-    // 其它值为用户挑选的 ARGB。alpha 单位为百分比，-1 表示沿用渐变各 stop 的原始 alpha。
+    // 设置/播放类玻璃弹窗的背景色与透明度。默认黑底 80% 不透明度（遮光好、白字对比度高），
+    // -1 表示恢复 drawable 自带的紫蓝渐变，其它值为用户挑选的 ARGB。
+    // alpha 单位为百分比，-1 表示沿用渐变各 stop 的原始 alpha。
+    private static final int DIALOG_GLASS_DEFAULT_COLOR = Color.BLACK;
+    private static final int DIALOG_GLASS_DEFAULT_ALPHA = 80;
+
     public static int getDialogGlassColor() {
-        return Prefers.getInt("dialog_glass_color", -1);
+        return Prefers.getInt("dialog_glass_color", DIALOG_GLASS_DEFAULT_COLOR);
     }
 
     public static void putDialogGlassColor(int color) {
@@ -930,7 +935,7 @@ public class Setting {
     }
 
     public static int getDialogGlassAlpha() {
-        return Prefers.getInt("dialog_glass_alpha", -1);
+        return Prefers.getInt("dialog_glass_alpha", DIALOG_GLASS_DEFAULT_ALPHA);
     }
 
     public static void putDialogGlassAlpha(int alpha) {

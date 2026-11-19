@@ -22,7 +22,8 @@ import java.util.WeakHashMap;
  * drawable（与来源无关，布局 inflate 或代码 setBackgroundResource 都能命中），再用用户
  * 设置的颜色/透明度重建渐变，保留原有的圆角、描边与方向。
  *
- * <p>默认（颜色 -1、透明度 -1）时完全不改动，回到编译期的静态外观，保证零回归。
+ * <p>出厂默认由 {@link com.fongmi.android.tv.setting.Setting} 提供（黑底、80% 不透明度）；
+ * 用户在设置里选「默认紫蓝」（颜色 -1、透明度 -1）时本类短路不改动，回到编译期的静态渐变。
  */
 public final class DialogGlassTheme {
 

@@ -24,8 +24,11 @@ public class DialogGlassThemeTest {
         assertTrue(setting.contains("public static void putDialogGlassColor(int color)"));
         assertTrue(setting.contains("public static int getDialogGlassAlpha()"));
         assertTrue(setting.contains("public static void putDialogGlassAlpha(int alpha)"));
-        assertTrue(setting.contains("Prefers.getInt(\"dialog_glass_color\", -1)"));
-        assertTrue(setting.contains("Prefers.getInt(\"dialog_glass_alpha\", -1)"));
+        assertTrue(setting.contains("Prefers.getInt(\"dialog_glass_color\", DIALOG_GLASS_DEFAULT_COLOR)"));
+        assertTrue(setting.contains("Prefers.getInt(\"dialog_glass_alpha\", DIALOG_GLASS_DEFAULT_ALPHA)"));
+        // 出厂默认：黑底 80% 不透明度
+        assertTrue(setting.contains("DIALOG_GLASS_DEFAULT_COLOR = Color.BLACK"));
+        assertTrue(setting.contains("DIALOG_GLASS_DEFAULT_ALPHA = 80"));
     }
 
     @Test
@@ -73,6 +76,8 @@ public class DialogGlassThemeTest {
                     strings.contains("name=\"setting_dialog_glass_color\""));
             assertTrue(locale + " missing dialog glass alpha label",
                     strings.contains("name=\"setting_dialog_glass_alpha\""));
+            assertTrue(locale + " missing dialog glass black label",
+                    strings.contains("name=\"setting_dialog_glass_color_black\""));
         }
     }
 

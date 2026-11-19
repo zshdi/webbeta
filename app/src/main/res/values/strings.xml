@@ -918,6 +918,7 @@
     <string name="setting_theme_color">Theme color</string>
     <string name="setting_dialog_glass_color">Dialog background</string>
     <string name="setting_dialog_glass_color_default">Default purple</string>
+    <string name="setting_dialog_glass_color_black">Black</string>
     <string name="setting_dialog_glass_alpha">Dialog opacity</string>
     <string name="setting_dialog_glass_alpha_default">Default</string>
     <string name="setting_dialog_glass_alpha_hint">Higher is more opaque; 100 is fully opaque</string>
