@@ -191,7 +191,7 @@ public class HomeActivity extends BaseActivity implements ExitConfirmDialog.List
         SpiderDebug.log("startup", "home initView start cost=%sms", System.currentTimeMillis() - App.time());
         mResult = Result.empty();
         mHomeResult = Result.empty();
-        mClock = Clock.create(mBinding.clock);
+        mClock = Clock.create(mBinding.clock).format("yyyy年MM月dd日 E HH:mm:ss");
         setLogo();
         syncHomeSiteLock();
         mBinding.progressLayout.showProgress();
