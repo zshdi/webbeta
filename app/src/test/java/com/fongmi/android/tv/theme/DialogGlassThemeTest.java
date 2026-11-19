@@ -42,6 +42,11 @@ public class DialogGlassThemeTest {
         assertTrue(source.contains("public static void invalidate()"));
         assertTrue(source.contains("instanceof GradientDrawable"));
         assertTrue(source.contains("ColorUtils.setAlphaComponent"));
+        // stroke getter 是 API 29 才公开的，CI 用 API 28 平台编译；必须走反射而非直接调用。
+        assertTrue(source.contains("getMethod(\"getStrokeWidth\")"));
+        assertTrue(source.contains("getMethod(\"getStrokeColor\")"));
+        assertTrue(!source.contains("source.getStrokeWidth()"), "must not call API29 getStrokeWidth directly");
+        assertTrue(!source.contains("source.getStrokeColor()"), "must not call API29 getStrokeColor directly");
     }
 
     @Test
