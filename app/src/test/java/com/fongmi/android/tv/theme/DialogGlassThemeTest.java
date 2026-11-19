@@ -1,0 +1,83 @@
+package com.fongmi.android.tv.theme;
+
+import static org.junit.Assert.assertTrue;
+
+import org.junit.Test;
+
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+
+/**
+ * 玻璃弹窗底色/透明度设置必须真正接入全部弹窗入口：偏好层、识别与重建工具、
+ * BottomSheet 与其它 Dialog 的注入点、以及两端的外观设置行。
+ *
+ * <p>此前这一族面板的背景是写死的紫蓝渐变，ThemeBinder 的 baseline 角色色路径碰不到，
+ * 用户改「主题色彩」毫无反应。本测试锁定新增的第二条通道没有被后续改动悄悄断掉。
+ */
+public class DialogGlassThemeTest {
+
+    @Test
+    public void settingExposesGlassColorAndAlphaPreferences() throws Exception {
+        String setting = read("src/main/java/com/fongmi/android/tv/setting/Setting.java");
+        assertTrue(setting.contains("public static int getDialogGlassColor()"));
+        assertTrue(setting.contains("public static void putDialogGlassColor(int color)"));
+        assertTrue(setting.contains("public static int getDialogGlassAlpha()"));
+        assertTrue(setting.contains("public static void putDialogGlassAlpha(int alpha)"));
+        assertTrue(setting.contains("Prefers.getInt(\"dialog_glass_color\", -1)"));
+        assertTrue(setting.contains("Prefers.getInt(\"dialog_glass_alpha\", -1)"));
+    }
+
+    @Test
+    public void glassThemeRecognizesTheThreeHardcodedGradientStops() throws Exception {
+        String source = read("src/main/java/com/fongmi/android/tv/theme/DialogGlassTheme.java");
+        assertTrue(source.contains("Color.parseColor(\"#2F315E\")"));
+        assertTrue(source.contains("Color.parseColor(\"#282955\")"));
+        assertTrue(source.contains("Color.parseColor(\"#303463\")"));
+        // 默认必须零改动，否则未设置的用户会看到外观漂移。
+        assertTrue(source.contains("if (color == -1 && alpha == -1) return;"));
+        assertTrue(source.contains("public static void invalidate()"));
+        assertTrue(source.contains("instanceof GradientDrawable"));
+        assertTrue(source.contains("ColorUtils.setAlphaComponent"));
+    }
+
+    @Test
+    public void everyDialogEntryPointAppliesTheGlassOverride() throws Exception {
+        String controller = read("src/main/java/com/fongmi/android/tv/theme/ThemeController.java");
+        assertTrue(controller.contains("DialogGlassTheme.apply(decorView)"));
+        // AlertController 在 show() 时才挂内容，必须 post 一次补上。
+        assertTrue(controller.contains("decorView.post(() -> DialogGlassTheme.apply(decorView))"));
+        String sheet = read("src/main/java/com/fongmi/android/tv/ui/dialog/BaseBottomSheetDialog.java");
+        assertTrue(sheet.contains("DialogGlassTheme.apply("));
+    }
+
+    @Test
+    public void bothAppearanceDialogsExposeColorAndAlphaRows() throws Exception {
+        for (String flavour : new String[]{"mobile", "leanback"}) {
+            String dialog = read("src/" + flavour + "/java/com/fongmi/android/tv/ui/dialog/AppearanceDialog.java");
+            assertTrue(flavour + " must expose the dialog colour row",
+                    dialog.contains("R.string.setting_dialog_glass_color"));
+            assertTrue(flavour + " must expose the dialog opacity row",
+                    dialog.contains("R.string.setting_dialog_glass_alpha"));
+            assertTrue(flavour + " must invalidate cached backgrounds after a change",
+                    dialog.contains("DialogGlassTheme.invalidate()"));
+        }
+    }
+
+    @Test
+    public void allLocalesShipTheNewLabels() throws Exception {
+        String[] locales = {"values", "values-zh-rCN", "values-zh-rTW"};
+        for (String locale : locales) {
+            String strings = read("src/main/res/" + locale + "/strings.xml");
+            assertTrue(locale + " missing dialog glass colour label",
+                    strings.contains("name=\"setting_dialog_glass_color\""));
+            assertTrue(locale + " missing dialog glass alpha label",
+                    strings.contains("name=\"setting_dialog_glass_alpha\""));
+        }
+    }
+
+    private static String read(String path) throws Exception {
+        Path root = Files.exists(Path.of("src")) ? Path.of("") : Path.of("app");
+        return Files.readString(root.resolve(path), StandardCharsets.UTF_8);
+    }
+}

@@ -916,6 +916,11 @@
     <string name="setting_theme_mode_light">Light</string>
     <string name="setting_theme_mode_dark">Dark</string>
     <string name="setting_theme_color">Theme color</string>
+    <string name="setting_dialog_glass_color">Dialog background</string>
+    <string name="setting_dialog_glass_color_default">Default purple</string>
+    <string name="setting_dialog_glass_alpha">Dialog opacity</string>
+    <string name="setting_dialog_glass_alpha_default">Default</string>
+    <string name="setting_dialog_glass_alpha_hint">Higher is more opaque; 100 is fully opaque</string>
     <string name="setting_theme_editor">Customize theme</string>
     <string name="theme_editor_edit_mode">Preview &amp; edit</string>
     <string name="theme_editor_dark">Dark</string>
@@ -1015,7 +1020,7 @@
     <string name="theme_import_no_warnings">Only supported color roles will be imported.</string>
     <string name="theme_import_warnings">Import warnings:\n%1$s</string>
     <string name="setting_appearance">Appearance &amp; language</string>
-    <string name="setting_appearance_summary">5 options</string>
+    <string name="setting_appearance_summary">7 options</string>
     <string name="setting_auto">Auto</string>
     <string name="setting_custom">Custom</string>
     <string name="setting_language">Language</string>

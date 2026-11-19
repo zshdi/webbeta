@@ -379,7 +379,12 @@ public final class ThemeController {
     /** Same controlled channel for a dialog or bottom-sheet window. */
     public static void bindDialog(Dialog dialog) {
         if (dialog == null || dialog.getWindow() == null) return;
-        bindTheme(dialog.getWindow().getDecorView());
+        View decorView = dialog.getWindow().getDecorView();
+        bindTheme(decorView);
+        // AlertController 在 show() 时才把内容挂到 decorView，这里先补一次（可能命中
+        // 已存在的视图），再 post 一次覆盖内容 inflate 完成的情况。
+        DialogGlassTheme.apply(decorView);
+        decorView.post(() -> DialogGlassTheme.apply(decorView));
     }
 
     /**

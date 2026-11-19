@@ -919,6 +919,24 @@ public class Setting {
         Prefers.put("theme_color_enabled", enabled);
     }
 
+    // 设置/播放类玻璃弹窗的背景色与透明度。-1 表示沿用 drawable 自带的编译期渐变，
+    // 其它值为用户挑选的 ARGB。alpha 单位为百分比，-1 表示沿用渐变各 stop 的原始 alpha。
+    public static int getDialogGlassColor() {
+        return Prefers.getInt("dialog_glass_color", -1);
+    }
+
+    public static void putDialogGlassColor(int color) {
+        Prefers.put("dialog_glass_color", color);
+    }
+
+    public static int getDialogGlassAlpha() {
+        return Prefers.getInt("dialog_glass_alpha", -1);
+    }
+
+    public static void putDialogGlassAlpha(int alpha) {
+        Prefers.put("dialog_glass_alpha", alpha);
+    }
+
     public static int getWallColor() {
         return Prefers.getInt("wall_color", 0);
     }

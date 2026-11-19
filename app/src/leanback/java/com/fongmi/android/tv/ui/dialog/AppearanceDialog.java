@@ -1,6 +1,7 @@
 package com.fongmi.android.tv.ui.dialog;
 
 import android.app.Dialog;
+import android.graphics.Color;
 import android.os.Bundle;
 import android.text.TextUtils;
 import android.view.Gravity;
@@ -19,6 +20,8 @@ import com.fongmi.android.tv.event.RefreshEvent;
 import com.fongmi.android.tv.setting.PlayerSetting;
 import com.fongmi.android.tv.setting.Setting;
 import com.fongmi.android.tv.theme.AppearanceRowTheme;
+import com.fongmi.android.tv.theme.DialogGlassTheme;
+import com.fongmi.android.tv.theme.ThemeColorPickerDialog;
 import com.fongmi.android.tv.theme.ThemeController;
 import com.fongmi.android.tv.theme.ThemeProfile;
 import com.fongmi.android.tv.theme.ThemeProfileStore;
@@ -27,6 +30,7 @@ import com.google.android.material.textview.MaterialTextView;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 public final class AppearanceDialog extends DialogFragment {
 
@@ -37,6 +41,8 @@ public final class AppearanceDialog extends DialogFragment {
     private MaterialTextView uiScaleValue;
     private MaterialTextView themeModeValue;
     private MaterialTextView themeValue;
+    private MaterialTextView dialogGlassColorValue;
+    private MaterialTextView dialogGlassAlphaValue;
     private MaterialTextView imageSizeValue;
     private MaterialTextView languageValue;
 
@@ -67,6 +73,8 @@ public final class AppearanceDialog extends DialogFragment {
         uiScaleValue = addRow(content, R.string.setting_ui_scale, uiScales[Setting.getUiScaleIndex()], this::chooseUiScale);
         themeModeValue = addRow(content, R.string.setting_theme_mode, getThemeModeText(), this::chooseThemeMode);
         themeValue = addRow(content, R.string.setting_theme_color, getThemeText(), view -> ThemeDialog.show(this));
+        dialogGlassColorValue = addRow(content, R.string.setting_dialog_glass_color, getGlassColorText(), this::chooseGlassColor);
+        dialogGlassAlphaValue = addRow(content, R.string.setting_dialog_glass_alpha, getGlassAlphaText(), this::chooseGlassAlpha);
         imageSizeValue = addRow(content, R.string.setting_size, imageSizes[PlayerSetting.getSize()], this::chooseImageSize);
         languageValue = addRow(content, R.string.setting_language, languages[Setting.getLanguageIndex()], this::chooseLanguage);
         return content;
@@ -153,6 +161,51 @@ public final class AppearanceDialog extends DialogFragment {
             case 1 -> getString(R.string.setting_theme_mode_dark);
             default -> getString(R.string.setting_theme_mode_system);
         };
+    }
+
+    private String getGlassColorText() {
+        int color = Setting.getDialogGlassColor();
+        if (color == -1) return getString(R.string.setting_dialog_glass_color_default);
+        return String.format(Locale.ROOT, "#%06X", color & 0xFFFFFF);
+    }
+
+    private String getGlassAlphaText() {
+        int alpha = Setting.getDialogGlassAlpha();
+        return alpha == -1 ? getString(R.string.setting_dialog_glass_alpha_default) : alpha + "%";
+    }
+
+    private void chooseGlassColor(View view) {
+        String[] options = {getString(R.string.setting_dialog_glass_color_default), getString(R.string.setting_custom)};
+        int current = Setting.getDialogGlassColor() == -1 ? 0 : 1;
+        ChoiceDialog.showSingle(this, R.string.setting_dialog_glass_color, options, current, which -> {
+            if (which == 0) {
+                Setting.putDialogGlassColor(-1);
+                refreshGlass();
+            } else {
+                int initial = Setting.getDialogGlassColor() == -1 ? Color.parseColor("#2F315E") : Setting.getDialogGlassColor();
+                String hex = String.format(Locale.ROOT, "#%06X", initial & 0xFFFFFF);
+                ThemeColorPickerDialog.create(requireContext(), getString(R.string.setting_dialog_glass_color), hex, picked -> {
+                    Setting.putDialogGlassColor(Color.parseColor(picked));
+                    refreshGlass();
+                }).show();
+            }
+        });
+    }
+
+    private void chooseGlassAlpha(View view) {
+        int current = Setting.getDialogGlassAlpha();
+        SliderNumberDialog.show(requireActivity(), R.string.setting_dialog_glass_alpha,
+                current == -1 ? 0 : current, 0, 100, "%", R.string.setting_dialog_glass_alpha_hint, value -> {
+                    Setting.putDialogGlassAlpha(value == 0 ? -1 : value);
+                    refreshGlass();
+                });
+    }
+
+    private void refreshGlass() {
+        dialogGlassColorValue.setText(getGlassColorText());
+        dialogGlassAlphaValue.setText(getGlassAlphaText());
+        DialogGlassTheme.invalidate();
+        RefreshEvent.theme();
     }
 
     private void chooseImageSize(View view) {
