@@ -178,6 +178,8 @@ public class EpisodeAdapterTest {
         assertTrue("a wide native button keeps the badge beside the title like upstream",
                 gridLayout.contains("android:id=\"@+id/nativeFileSize\"")
                         && gridHolder.contains("else binding.text.setPadding(visible ? ResUtil.dp2px(96) : horizontalPadding, 0, horizontalPadding, 0);"));
+        assertTrue("narrow native episode buttons must keep a small side padding so 第N集 fits without START ellipsis",
+                gridHolder.contains("this.horizontalPadding = ResUtil.dp2px(6);"));
         assertTrue("a narrow native button must stack the badge above the title instead of squeezing it to zero width",
                 gridHolder.contains("boolean stacked = !TextUtils.isEmpty(fileSize) && !hasRoomForSideFileSize();")
                         && gridHolder.contains("if (stacked) binding.text.setPadding(horizontalPadding, ResUtil.dp2px(28), horizontalPadding, 0);")

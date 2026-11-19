@@ -55,7 +55,10 @@ public class EpisodeGridHolder extends BaseEpisodeHolder {
         this.listener = listener;
         this.recycler = recycler;
         this.maxSingleWidth = ResUtil.getScreenWidth();
-        this.horizontalPadding = ResUtil.dp2px(12);
+        // 纯文本集数按钮左右各留 12dp 时，4 列窄格会吃掉一个中文字的宽度，
+        // "第245集" 被 ellipsize=start 截成 "…245集"。缩到 6dp 让集号在窄格完整显示；
+        // 文件大小徽标模式另用 96dp start padding，不受此值影响。
+        this.horizontalPadding = ResUtil.dp2px(6);
         this.cardMargin = ResUtil.dp2px(6);
         // 徽标 96dp + 右内边距 + 至少 4 个字的标题空间，低于此宽度就改用纵向堆叠
         this.sideFileSizeMinWidth = ResUtil.dp2px(96 + 12 + 64);
