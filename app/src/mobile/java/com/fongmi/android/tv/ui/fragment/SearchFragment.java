@@ -435,6 +435,7 @@ public class SearchFragment extends BaseFragment implements MenuProvider, WordAd
         mBinding.record.setVisibility(size == 0 ? View.GONE : View.VISIBLE);
         mBinding.recordRecycler.setVisibility(size == 0 ? View.GONE : View.VISIBLE);
         mBinding.recordRecycler.postDelayed(() -> mBinding.recordRecycler.requestLayout(), 250);
+        if (getActivity() != null) getActivity().invalidateOptionsMenu();
     }
 
     @Override
@@ -445,6 +446,7 @@ public class SearchFragment extends BaseFragment implements MenuProvider, WordAd
     @Override
     public void onPrepareMenu(@NonNull Menu menu) {
         menu.findItem(R.id.action_reset).setVisible(!empty());
+        menu.findItem(R.id.action_clear_history).setVisible(mRecordAdapter != null && mRecordAdapter.getItemCount() > 0);
         menu.findItem(R.id.action_scope).setTitle(mCurrentSite ? getString(R.string.search_scope_current) : TextUtils.isEmpty(mGroup) ? getString(R.string.search_scope_all) : mGroup);
     }
 
@@ -452,6 +454,7 @@ public class SearchFragment extends BaseFragment implements MenuProvider, WordAd
     public boolean onMenuItemSelected(@NonNull MenuItem menuItem) {
         if (menuItem.getItemId() == android.R.id.home) requireActivity().getOnBackPressedDispatcher().onBackPressed();
         if (menuItem.getItemId() == R.id.action_reset) onReset();
+        if (menuItem.getItemId() == R.id.action_clear_history && mRecordAdapter != null) mRecordAdapter.clear();
         if (menuItem.getItemId() == R.id.action_scope) onScope();
         if (menuItem.getItemId() == R.id.action_site) onSite();
         return true;

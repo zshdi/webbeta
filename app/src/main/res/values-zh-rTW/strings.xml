@@ -1609,6 +1609,7 @@
     <string name="site_group_sort_saved">分組順序已儲存</string>
     <string name="site_group_sort_cancelled">已取消分組排序</string>
     <string name="search_record">歷史</string>
+    <string name="search_record_clear">清空歷史</string>
     <string name="search_suggest">建議</string>
     <string name="search_hot">熱搜</string>
     <string name="search_hot_tv">電視榜</string>

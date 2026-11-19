@@ -10,6 +10,11 @@
         app:showAsAction="always" />
 
     <item
+        android:id="@+id/action_clear_history"
+        android:icon="@drawable/ic_action_delete"
+        android:title="@string/search_record_clear"
+        app:showAsAction="always" />
+    <item
         android:id="@+id/action_scope"
         android:title="@string/search_scope_all"
         app:showAsAction="always|withText" />
