@@ -189,6 +189,7 @@ public class LiveActivity extends PlaybackActivity implements GroupAdapter.OnCli
     @Override
     protected void onServiceConnected() {
         player().setDanmakuController(mBinding.exo.getDanmakuController());
+        applyLivePlayerKernel();
         setPlayerKernel();
         setDecode();
         mBinding.control.action.speed.setText(player().getSpeedText());
@@ -334,6 +335,20 @@ public class LiveActivity extends PlaybackActivity implements GroupAdapter.OnCli
 
     private void setPlayerKernel() {
         mBinding.control.action.player.setText(player().getPlayerText());
+    }
+
+    /**
+     * 直播源可配 playerType 指定内核（合法值 0/1/2/3）；没配或非法时沿用设置里的全局内核。
+     * 换源与服务连上后都要应用：取流（Source.fetch）读会话内核，引擎由 preparePlayer 重建。
+     */
+    private void applyLivePlayerKernel() {
+        Live live = getHome();
+        int fallback = PlayerSetting.getPlayer();
+        int kernel = PlayerSetting.resolveSitePlayer(fallback, live == null ? null : live.getPlayerTypeOrNull());
+        PlayerSetting.putActivePlayer(kernel);
+        if (service() == null) return;
+        player().preparePlayer(kernel);
+        setPlayerKernel();
     }
 
     private void setScale(int scale) {
@@ -1113,6 +1128,7 @@ public class LiveActivity extends PlaybackActivity implements GroupAdapter.OnCli
     @Override
     public void setLive(Live item) {
         LiveConfig.get().setHome(item);
+        applyLivePlayerKernel();
         player().reset();
         player().clear();
         cancelKeySeek();

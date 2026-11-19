@@ -207,6 +207,11 @@ public class Live {
         return playerType == null ? 0 : playerType;
     }
 
+    /** 配置里的原始 playerType；未配置返回 null（区别于显式的 0=EXO）。 */
+    public Integer getPlayerTypeOrNull() {
+        return playerType;
+    }
+
     public void setPlayerType(Integer playerType) {
         this.playerType = playerType;
     }
