@@ -51,6 +51,9 @@ public class DialogGlassThemeTest {
         // 否则 0x00xxxxxx 永远不等于 0xFFxxxxxx，识别恒失败、覆盖完全无效。
         assertTrue("base color comparison must mask alpha",
                 source.contains("rgb == (base & 0x00FFFFFF)"));
+        // 顶部白色高光层必须一并抹成全透明，否则纯黑背景顶部泛灰、看起来像渐变。
+        assertTrue("glass highlight scrim must be neutralized",
+                source.contains("isGlassScrim(colors)") && source.contains("new int[]{Color.TRANSPARENT, Color.TRANSPARENT}"));
     }
 
     @Test
