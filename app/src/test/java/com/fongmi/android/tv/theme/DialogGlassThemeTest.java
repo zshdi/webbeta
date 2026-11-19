@@ -26,9 +26,9 @@ public class DialogGlassThemeTest {
         assertTrue(setting.contains("public static void putDialogGlassAlpha(int alpha)"));
         assertTrue(setting.contains("Prefers.getInt(\"dialog_glass_color\", DIALOG_GLASS_DEFAULT_COLOR)"));
         assertTrue(setting.contains("Prefers.getInt(\"dialog_glass_alpha\", DIALOG_GLASS_DEFAULT_ALPHA)"));
-        // 出厂默认：黑底 80% 不透明度
+        // 出厂默认：黑底 100% 完全不透明
         assertTrue(setting.contains("DIALOG_GLASS_DEFAULT_COLOR = Color.BLACK"));
-        assertTrue(setting.contains("DIALOG_GLASS_DEFAULT_ALPHA = 80"));
+        assertTrue(setting.contains("DIALOG_GLASS_DEFAULT_ALPHA = 100"));
     }
 
     @Test
