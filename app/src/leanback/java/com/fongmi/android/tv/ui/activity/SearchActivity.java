@@ -31,6 +31,7 @@ import com.fongmi.android.tv.databinding.ActivitySearchBinding;
 import com.fongmi.android.tv.impl.Callback;
 import com.fongmi.android.tv.setting.Setting;
 import com.fongmi.android.tv.setting.SiteGroupOrderStore;
+import com.fongmi.android.tv.theme.DialogGlassTheme;
 import com.fongmi.android.tv.ui.adapter.HotWordAdapter;
 import com.fongmi.android.tv.ui.adapter.RecordAdapter;
 import com.fongmi.android.tv.ui.adapter.WordAdapter;
@@ -338,6 +339,8 @@ public class SearchActivity extends BaseActivity implements WordAdapter.OnClickL
         content.setPadding(padding, padding, padding, padding);
         ScrollView scroll = new ScrollView(this);
         scroll.setBackgroundResource(R.drawable.shape_search_scope_popup);
+        // 站点下拉是 PopupWindow，不走 Dialog 的 bindDialog 通道，这里手动覆盖玻璃底色。
+        DialogGlassTheme.apply(scroll);
         scroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
         scroll.addView(content, new ScrollView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         int width = Math.max(ResUtil.getTextWidth(getString(R.string.search_scope_all), 18), ResUtil.getTextWidth(getString(R.string.search_scope_current), 18));
