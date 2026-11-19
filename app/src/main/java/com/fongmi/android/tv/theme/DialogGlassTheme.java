@@ -35,6 +35,12 @@ public final class DialogGlassTheme {
             Color.parseColor("#303463"),
     };
 
+    /** 玻璃面板顶部的白色高光层（shape_dialog_control_glass_scrim，
+     *  #26FFFFFF → #00000000）。盖在纯黑背景上会让顶部泛灰、看起来像渐变，
+     *  用户自定义底色时必须一并抹成全透明，才是真正的纯色。 */
+    private static final int SCRIM_WHITE = 0x00FFFFFF;
+    private static final int SCRIM_CLEAR = 0x00000000;
+
     /** 已重建的 view 及其应用的参数签名；WeakHashMap 避免持有 view 造成泄漏。 */
     private static final WeakHashMap<View, Long> APPLIED = new WeakHashMap<>();
 
@@ -72,9 +78,31 @@ public final class DialogGlassTheme {
         if (colors == null || colors.length < 2) return;
         Long applied = APPLIED.get(view);
         if (applied != null && applied == sig) return;
-        if (!isGlassGradient(colors)) return;
-        view.setBackground(rebuild(shape, colors, color, alpha));
-        APPLIED.put(view, sig);
+        if (isGlassGradient(colors)) {
+            view.setBackground(rebuild(shape, colors, color, alpha));
+            APPLIED.put(view, sig);
+        } else if (isGlassScrim(colors)) {
+            // 顶部白色高光层：抹成全透明，让下面的纯色背景完整显示，避免泛灰渐变感。
+            view.setBackground(clearScrim(shape));
+            APPLIED.put(view, sig);
+        }
+    }
+
+    /** 只命中 #26FFFFFF → #00000000 这层玻璃高光，正常运行期 getColors() 返回 2 个 stop。 */
+    private static boolean isGlassScrim(int[] colors) {
+        if (colors.length != 2) return false;
+        int a = colors[0] & 0x00FFFFFF;
+        int b = colors[1] & 0x00FFFFFF;
+        return (a == SCRIM_WHITE && b == SCRIM_CLEAR) || (a == SCRIM_CLEAR && b == SCRIM_WHITE);
+    }
+
+    private static GradientDrawable clearScrim(GradientDrawable source) {
+        GradientDrawable drawable = new GradientDrawable(source.getOrientation(),
+                new int[]{Color.TRANSPARENT, Color.TRANSPARENT});
+        float[] radii = source.getCornerRadii();
+        if (radii != null) drawable.setCornerRadii(radii);
+        else drawable.setCornerRadius(source.getCornerRadius());
+        return drawable;
     }
 
     private static boolean isGlassGradient(int[] colors) {
