@@ -80,12 +80,21 @@ public final class DialogGlassTheme {
         Long applied = APPLIED.get(view);
         if (applied != null && applied == sig) return;
         if (isGlassGradient(colors)) {
-            view.setBackground(rebuild(shape, colors, color, alpha));
-            APPLIED.put(view, sig);
+            try {
+                view.setBackground(rebuild(shape, colors, color, alpha));
+                APPLIED.put(view, sig);
+            } catch (Exception ignored) {
+                // 某些 API 的 GradientDrawable 读取圆角/描边会抛异常，跳过该 view 保持原样，
+                // 绝不让主题覆盖把打开弹窗变成崩溃。
+            }
         } else if (isGlassScrim(colors)) {
             // 顶部白色高光层：抹成全透明，让下面的纯色背景完整显示，避免泛灰渐变感。
-            view.setBackground(clearScrim(shape));
-            APPLIED.put(view, sig);
+            try {
+                view.setBackground(clearScrim(shape));
+                APPLIED.put(view, sig);
+            } catch (Exception ignored) {
+                // 同上，兼容性异常时保留原 scrim。
+            }
         }
     }
 
