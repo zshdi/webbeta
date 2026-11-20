@@ -947,7 +947,6 @@
     <string name="theme_editor_clear_short">↺</string>
     <string name="theme_editor_value_auto">%1$s · 自動</string>
     <string name="theme_editor_value_adjusted">輸入 %1$s\n顯示 %2$s</string>
-    <string name="theme_editor_group_dialog">彈窗外觀</string>
     <string name="theme_editor_group_accent">強調與互動</string>
     <string name="theme_editor_group_surfaces">背景與表面</string>
     <string name="theme_editor_group_text">文字與輪廓</string>

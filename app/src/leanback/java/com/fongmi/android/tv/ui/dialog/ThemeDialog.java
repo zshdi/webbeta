@@ -1,7 +1,6 @@
 package com.fongmi.android.tv.ui.dialog;
 
 import android.app.Dialog;
-import android.graphics.Color;
 import android.graphics.drawable.Drawable;
 import android.os.Bundle;
 import android.view.Gravity;
@@ -25,7 +24,6 @@ import androidx.fragment.app.Fragment;
 import com.fongmi.android.tv.R;
 import com.fongmi.android.tv.event.RefreshEvent;
 import com.fongmi.android.tv.setting.Setting;
-import com.fongmi.android.tv.theme.DialogGlassTheme;
 import com.fongmi.android.tv.theme.ThemeColorPickerDialog;
 import com.fongmi.android.tv.theme.ThemeController;
 import com.fongmi.android.tv.theme.ThemeEditor;
@@ -42,7 +40,6 @@ import com.fongmi.android.tv.utils.ResUtil;
 import com.fongmi.android.tv.utils.Util;
 
 import java.util.EnumMap;
-import java.util.Locale;
 
 /** Locally themed editing session. Only Save publishes the draft to the rest of the app. */
 public final class ThemeDialog extends DialogFragment implements ThemePreviewView.Callbacks {
@@ -71,11 +68,7 @@ public final class ThemeDialog extends DialogFragment implements ThemePreviewVie
     private TextView presetTitle;
     private TextView paletteTitle;
     private TextView modeTitle;
-    private TextView dialogGroupTitle;
     private TextView status;
-    private TextView dialogGlassColorValue;
-    private TextView dialogGlassAlphaValue;
-    private TextView controlTextColorValue;
     private Button lightButton;
     private Button darkButton;
     private Button importButton;
@@ -124,11 +117,6 @@ public final class ThemeDialog extends DialogFragment implements ThemePreviewVie
         paletteTitle = heading(R.string.theme_editor_palette_style);
         content.addView(paletteTitle, ThemeEditorUi.fullWidth(requireContext(), 12));
         content.addView(buildPaletteRow(), ThemeEditorUi.fullWidth(requireContext(), 8));
-        dialogGroupTitle = heading(R.string.theme_editor_group_dialog);
-        content.addView(dialogGroupTitle, ThemeEditorUi.fullWidth(requireContext(), 14));
-        dialogGlassColorValue = addDialogRow(content, R.string.setting_dialog_glass_color, getGlassColorText(), this::chooseGlassColor);
-        dialogGlassAlphaValue = addDialogRow(content, R.string.setting_dialog_glass_alpha, getGlassAlphaText(), this::chooseGlassAlpha);
-        controlTextColorValue = addDialogRow(content, R.string.setting_control_text_color, getControlTextColorText(), this::chooseControlTextColor);
         panel = ThemePreviewView.createPanel(requireContext(), editor, dark, previewTokens, this);
         content.addView(panel);
         scroll.addView(content);
@@ -233,11 +221,8 @@ public final class ThemeDialog extends DialogFragment implements ThemePreviewVie
         ThemeTokens tokens = previewTokens;
         title.setTextColor(tokens.colorOnSurface());
         note.setTextColor(tokens.colorOnSurfaceVariant());
-        for (TextView heading : new TextView[]{presetTitle, paletteTitle, modeTitle, dialogGroupTitle}) {
+        for (TextView heading : new TextView[]{presetTitle, paletteTitle, modeTitle}) {
             heading.setTextColor(tokens.colorOnSurfaceVariant());
-        }
-        for (TextView value : new TextView[]{dialogGlassColorValue, dialogGlassAlphaValue, controlTextColorValue}) {
-            if (value != null) value.setTextColor(tokens.colorOnSurface());
         }
         ThemeEditorUi.buttonColors(importButton, tokens.colorSecondaryContainer(), tokens.colorOnSecondaryContainer(), tokens, false);
         modeButton(lightButton, !dark);
@@ -521,93 +506,6 @@ public final class ThemeDialog extends DialogFragment implements ThemePreviewVie
         TextView heading = ThemeEditorUi.text(requireContext(), getString(label), 13, previewTokens.colorOnSurfaceVariant());
         ThemeEditorUi.heading(heading);
         return heading;
-    }
-
-    /** A tappable "label + value" row for the dialog-appearance settings moved here from AppearanceDialog. */
-    private TextView addDialogRow(LinearLayout container, int titleRes, String value, View.OnClickListener listener) {
-        LinearLayout row = ThemeEditorUi.row(requireContext());
-        row.setPadding(0, dp(4), 0, dp(4));
-        row.setClickable(true);
-        row.setFocusable(true);
-        row.setOnClickListener(listener);
-        TextView title = ThemeEditorUi.text(requireContext(), getString(titleRes), 14, previewTokens.colorOnSurface());
-        row.addView(title, ThemeEditorUi.weighted());
-        TextView valueView = ThemeEditorUi.text(requireContext(), value, 14, previewTokens.colorOnSurface());
-        row.addView(valueView);
-        container.addView(row, ThemeEditorUi.fullWidth(requireContext(), 2));
-        return valueView;
-    }
-
-    private String getGlassColorText() {
-        int color = Setting.getDialogGlassColor();
-        if (color == -1) return getString(R.string.setting_dialog_glass_color_default);
-        if ((color & 0x00FFFFFF) == Color.BLACK) return getString(R.string.setting_dialog_glass_color_black);
-        return String.format(Locale.ROOT, "#%06X", color & 0xFFFFFF);
-    }
-
-    private String getGlassAlphaText() {
-        int alpha = Setting.getDialogGlassAlpha();
-        return alpha == -1 ? getString(R.string.setting_dialog_glass_alpha_default) : alpha + "%";
-    }
-
-    private void chooseGlassColor(View view) {
-        String[] options = {getString(R.string.setting_dialog_glass_color_default), getString(R.string.setting_custom)};
-        int current = Setting.getDialogGlassColor() == -1 ? 0 : 1;
-        ChoiceDialog.showSingle(this, R.string.setting_dialog_glass_color, options, current, which -> {
-            if (which == 0) {
-                Setting.putDialogGlassColor(-1);
-                refreshGlass();
-            } else {
-                int initial = Setting.getDialogGlassColor() == -1 ? Color.parseColor("#2F315E") : Setting.getDialogGlassColor();
-                String hex = String.format(Locale.ROOT, "#%06X", initial & 0xFFFFFF);
-                ThemeColorPickerDialog.create(requireContext(), getString(R.string.setting_dialog_glass_color), hex, picked -> {
-                    Setting.putDialogGlassColor(Color.parseColor(picked));
-                    refreshGlass();
-                }).show();
-            }
-        });
-    }
-
-    private void chooseGlassAlpha(View view) {
-        int current = Setting.getDialogGlassAlpha();
-        SliderNumberDialog.show(requireActivity(), R.string.setting_dialog_glass_alpha,
-                current == -1 ? 0 : current, 0, 100, "%", R.string.setting_dialog_glass_alpha_hint, value -> {
-                    Setting.putDialogGlassAlpha(value == 0 ? -1 : value);
-                    refreshGlass();
-                });
-    }
-
-    private void refreshGlass() {
-        dialogGlassColorValue.setText(getGlassColorText());
-        dialogGlassAlphaValue.setText(getGlassAlphaText());
-        DialogGlassTheme.invalidate();
-        RefreshEvent.theme();
-    }
-
-    private String getControlTextColorText() {
-        int color = Setting.getControlTextColor();
-        if (color == -1) return getString(R.string.setting_control_text_color_default);
-        return String.format(Locale.ROOT, "#%06X", color & 0xFFFFFF);
-    }
-
-    private void chooseControlTextColor(View view) {
-        String[] options = {getString(R.string.setting_control_text_color_default), getString(R.string.setting_custom)};
-        int current = Setting.getControlTextColor() == -1 ? 0 : 1;
-        ChoiceDialog.showSingle(this, R.string.setting_control_text_color, options, current, which -> {
-            if (which == 0) {
-                Setting.putControlTextColor(-1);
-                controlTextColorValue.setText(getControlTextColorText());
-                RefreshEvent.theme();
-            } else {
-                int initial = Setting.getControlTextColor() == -1 ? Color.WHITE : Setting.getControlTextColor();
-                String hex = String.format(Locale.ROOT, "#%06X", initial & 0xFFFFFF);
-                ThemeColorPickerDialog.create(requireContext(), getString(R.string.setting_control_text_color), hex, picked -> {
-                    Setting.putControlTextColor(Color.parseColor(picked));
-                    controlTextColorValue.setText(getControlTextColorText());
-                    RefreshEvent.theme();
-                }).show();
-            }
-        });
     }
 
     private void setStatus(String message) {
