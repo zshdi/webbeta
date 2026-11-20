@@ -141,11 +141,14 @@ public final class ThemeColorPickerDialog {
                 .setPositiveButton(R.string.theme_editor_confirm, null)
                 .setNegativeButton(R.string.theme_editor_cancel, null)
                 .create();
+        // 窗口背景必须在 show() 之前设好：WindowManager 在 addView 时按当时的窗口参数
+        // 计算居中位置，若放到 onShow 里再换背景，窗口会先按默认背景定位一次、换完再
+        // 重新居中，表现为弹窗「跳到居中位置」。
+        if (dialog.getWindow() != null) {
+            dialog.getWindow().setBackgroundDrawable(ThemeEditorUi.shape(context, tokens.colorSurface(), 0, 0, 20));
+        }
         // Validate before dismissing so an invalid hex never closes the picker.
         dialog.setOnShowListener(ignored -> {
-            if (dialog.getWindow() != null) {
-                dialog.getWindow().setBackgroundDrawable(ThemeEditorUi.shape(context, tokens.colorSurface(), 0, 0, 20));
-            }
             TextView dialogTitle = dialog.findViewById(androidx.appcompat.R.id.alertTitle);
             if (dialogTitle != null) dialogTitle.setTextColor(tokens.colorOnSurface());
             ThemeEditorUi.buttonColors(dialog.getButton(AlertDialog.BUTTON_POSITIVE), tokens.colorPrimary(), tokens.colorOnPrimary(), tokens, false);

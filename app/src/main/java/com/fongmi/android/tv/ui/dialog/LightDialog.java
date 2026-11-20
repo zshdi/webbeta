@@ -156,11 +156,12 @@ public final class LightDialog {
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
         dialog.setContentView(root(context, title, content, positive, listener(dialog, onPositive), negative, listener(dialog, onNegative), neutral, listener(dialog, onNeutral), heightPx > 0));
         dialog.setCanceledOnTouchOutside(true);
-        dialog.setOnShowListener(d -> {
-            applyWindow(dialog, context, landFactor, portFactor, maxDp, heightPx);
-            TouchOptimizationHelper.sync(dialog);
-            ThemeController.bindDialog(dialog);
-        });
+        // 窗口尺寸/背景必须在 show() 之前定好：WindowManager 在 addView 时按当时的
+        // LayoutParams 计算居中位置。若放到 onShow 里再改宽高/背景，窗口会先按默认尺寸
+        // 定位一次、改完参数后再重新居中，表现为弹窗「从上往下跳到居中位置」。
+        applyWindow(dialog, context, landFactor, portFactor, maxDp, heightPx);
+        ThemeController.bindDialog(dialog);
+        dialog.setOnShowListener(d -> TouchOptimizationHelper.sync(dialog));
         return dialog;
     }
 
