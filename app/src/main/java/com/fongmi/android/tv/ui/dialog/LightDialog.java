@@ -154,6 +154,12 @@ public final class LightDialog {
     private static Dialog createInternal(Context context, CharSequence title, View content, String positive, View.OnClickListener onPositive, String negative, View.OnClickListener onNegative, String neutral, View.OnClickListener onNeutral, float landFactor, float portFactor, int maxDp, int heightPx) {
         Dialog dialog = new Dialog(context);
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        // 首帧闪蓝根因（仅 TV 复现）：new Dialog 继承 activity 的 windowBackground，而
+        // leanback 的 Theme.Base 显式设为 ?attr/colorSurface（夜间表/自定义主题解析为蓝紫色），
+        // 手机主题没有这一项所以用 Material 默认、不闪。原先把窗口透明化拖到 onShow 回调，
+        // 首帧已按蓝底绘制。改为 show 之前就置透明，首帧即无默认蓝底。
+        Window window = dialog.getWindow();
+        if (window != null) window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
         dialog.setContentView(root(context, title, content, positive, listener(dialog, onPositive), negative, listener(dialog, onNegative), neutral, listener(dialog, onNeutral), heightPx > 0));
         dialog.setCanceledOnTouchOutside(true);
         dialog.setOnShowListener(d -> {
