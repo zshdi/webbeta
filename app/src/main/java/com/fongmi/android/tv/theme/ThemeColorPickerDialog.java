@@ -135,7 +135,9 @@ public final class ThemeColorPickerDialog {
         });
 
         showColor.accept(start);
-        AlertDialog dialog = new WebHtvAlertDialogBuilder(context)
+        // 透明窗口主题：window 首帧背景取自 theme 的 windowBackground（蓝灰），会在
+        // 下面 setBackgroundDrawable 换成目标面板色之前先闪一帧蓝，从源头消除它。
+        AlertDialog dialog = new WebHtvAlertDialogBuilder(context, R.style.Theme_WebHTV_TransparentDialog)
                 .setTitle(title)
                 .setView(root)
                 .setPositiveButton(R.string.theme_editor_confirm, null)
