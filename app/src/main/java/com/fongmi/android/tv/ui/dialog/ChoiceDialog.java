@@ -241,11 +241,6 @@ public final class ChoiceDialog extends DialogFragment {
     public Dialog onCreateDialog(@Nullable Bundle savedInstanceState) {
         Dialog dialog = new Dialog(requireContext());
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
-        // 首帧闪蓝根因：new Dialog 继承 activity 的 windowBackground（TV 深色表为蓝紫色）。
-        // 原先只在 onStart（super.onStart 之后窗口已开始绘制）才置透明，晚一帧 →
-        // 先渲染蓝底再变透明。改为 show 之前就置透明，首帧即无默认蓝底，与 EpisodeDialog 一致。
-        Window window = dialog.getWindow();
-        if (window != null) window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
         dialog.setContentView(createView(LayoutInflater.from(requireContext())));
         ThemeController.bindDialog(dialog);
         dialog.setCanceledOnTouchOutside(true);
