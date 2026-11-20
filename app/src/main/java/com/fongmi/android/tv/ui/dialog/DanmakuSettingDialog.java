@@ -25,6 +25,7 @@ import androidx.viewbinding.ViewBinding;
 import com.fongmi.android.tv.R;
 import com.fongmi.android.tv.databinding.DialogDanmakuSettingBinding;
 import com.fongmi.android.tv.player.PlayerManager;
+import com.fongmi.android.tv.theme.DialogGlassTheme;
 import com.fongmi.android.tv.utils.ResUtil;
 import com.fongmi.android.tv.utils.Util;
 import com.google.android.material.bottomsheet.BottomSheetBehavior;
@@ -93,8 +94,11 @@ public final class DanmakuSettingDialog {
         @Override
         protected void initView() {
             new DanmakuSettingPanel(binding, player).bind();
+            // 面板根背景是写死的紫蓝渐变，基类对 decorView 的 apply 穿过多层 BottomSheet
+            // 容器后未必命中；这里直接对内容根补一次，post 覆盖延迟 inflate 的情况。
+            DialogGlassTheme.apply(binding.getRoot());
+            binding.getRoot().post(() -> DialogGlassTheme.apply(binding.getRoot()));
         }
-
         @Override
         public void onDismiss(@NonNull DialogInterface dialog) {
             super.onDismiss(dialog);
@@ -181,6 +185,8 @@ public final class DanmakuSettingDialog {
         public View onCreateView(@NonNull LayoutInflater inflater, @Nullable ViewGroup container, @Nullable Bundle savedInstanceState) {
             binding = DanmakuSettingDialog.inflate(inflater, container);
             binding.getRoot().setBackgroundResource(R.drawable.shape_dialog_glass_panel);
+            DialogGlassTheme.apply(binding.getRoot());
+            binding.getRoot().post(() -> DialogGlassTheme.apply(binding.getRoot()));
             FrameLayout overlay = new FrameLayout(requireContext());
             overlay.setBackgroundColor(Color.TRANSPARENT);
             overlay.setOnClickListener(view -> dismiss());
