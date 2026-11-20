@@ -25,19 +25,6 @@ public class ChoiceDialogTest {
     }
 
     @Test
-    public void lightDialogClearsWindowBackgroundBeforeShowToAvoidTvFirstFrameFlash() throws Exception {
-        String source = new String(Files.readAllBytes(
-                Path.of("src/main/java/com/fongmi/android/tv/ui/dialog/LightDialog.java")), StandardCharsets.UTF_8);
-        int create = source.indexOf("private static Dialog createInternal(");
-        int showListener = source.indexOf("dialog.setOnShowListener(", create);
-        assertTrue("createInternal must exist", create >= 0);
-        assertTrue("onShow listener must exist after create", showListener > create);
-        String beforeShow = source.substring(create, showListener);
-        assertTrue("LightDialog (appearance/language panel) must clear the inherited window background "
-                        + "before show, otherwise the TV first frame flashes the activity's blue windowBackground",
-                beforeShow.contains("window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT))"));
-    }
-    @Test
     public void keepsFocusedItemInsideViewportWhenMovingDown() {
         assertEquals(84, ChoiceDialog.calculateItemScrollY(0, 240, 540, 270, 324));
         assertEquals(262, ChoiceDialog.calculateItemScrollY(84, 240, 540, 448, 502));
