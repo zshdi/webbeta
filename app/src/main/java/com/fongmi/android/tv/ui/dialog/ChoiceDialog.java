@@ -239,7 +239,11 @@ public final class ChoiceDialog extends DialogFragment {
     @NonNull
     @Override
     public Dialog onCreateDialog(@Nullable Bundle savedInstanceState) {
-        Dialog dialog = new Dialog(requireContext());
+        // 从构造时就用透明窗口主题：window 首帧背景取自 theme 的 windowBackground，
+        // 若继承 activity 主题（TV 为蓝紫色）会先绘制一帧蓝底，onCreateDialog 里再
+        // setBackgroundDrawable 已经晚一帧。透明主题从源头消除首帧蓝，内容圆角面板由
+        // createView 自己画，不受影响。
+        Dialog dialog = new Dialog(requireContext(), R.style.Theme_WebHTV_TransparentDialog);
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
         dialog.setContentView(createView(LayoutInflater.from(requireContext())));
         ThemeController.bindDialog(dialog);
@@ -257,10 +261,15 @@ public final class ChoiceDialog extends DialogFragment {
         boolean land = ResUtil.isLand(requireContext());
         params.width = (int) (ResUtil.getScreenWidth(requireContext()) * (land ? 0.52f : 0.9f));
         params.height = WindowManager.LayoutParams.WRAP_CONTENT;
-        params.dimAmount = 0.58f;
+        // 子菜单叠在另一个 dialog（如「外观与语言」主面板）上时，若再加 FLAG_DIM_BEHIND
+        // 会把下面那层也压暗，出现「弹子菜单后主面板变黑」。仅在这种叠加场景去掉 dim；
+        // 直接叠在 Activity 上时保留 dim 以突出弹窗。
+        boolean overDialog = getParentFragment() instanceof DialogFragment;
+        params.dimAmount = overDialog ? 0f : 0.58f;
+        if (overDialog) window.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+        else window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
         window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
         window.getDecorView().setPadding(0, 0, 0, 0);
-        window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
         window.setAttributes(params);
         window.setLayout(params.width, params.height);
         window.getDecorView().post(() -> {

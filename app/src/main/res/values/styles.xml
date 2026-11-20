@@ -55,6 +55,20 @@
 
     <style name="Theme.WebHTV.LightDialog" parent="Theme.WebHTV.Dialog" />
 
+    <!--
+        ChoiceDialog 这类自绘面板（内容视图自己 setBackground 圆角色块）专用的透明窗口主题。
+        首帧闪蓝的根因：DialogFragment 的 window 在构造时就从 activity theme 继承了
+        windowBackground（TV 深色表解析为蓝紫色），framework 首帧按它绘制，onCreateDialog 里
+        再 setBackgroundDrawable(TRANSPARENT) 已经晚一帧，所以真机上仍会闪一下蓝底。
+        从 theme 源头把窗口背景设为透明，窗口从创建那刻起就没有蓝底；内容视图的圆角面板
+        由 createView 自己画，不受影响。只覆盖背景相关项，其余配色/ tv* 焦点语义仍走父主题。
+    -->
+    <style name="Theme.WebHTV.TransparentDialog" parent="Theme.WebHTV.Dialog">
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:colorBackground">@android:color/transparent</item>
+        <item name="android:colorBackgroundFloating">@android:color/transparent</item>
+    </style>
+
     <style name="ThemeOverlay.WebHTV.LightDialog" parent="ThemeOverlay.WebHTV.Dialog" />
 
     <!--
