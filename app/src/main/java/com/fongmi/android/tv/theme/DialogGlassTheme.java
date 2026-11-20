@@ -100,9 +100,7 @@ public final class DialogGlassTheme {
     private static GradientDrawable clearScrim(GradientDrawable source) {
         GradientDrawable drawable = new GradientDrawable(source.getOrientation(),
                 new int[]{Color.TRANSPARENT, Color.TRANSPARENT});
-        float[] radii = source.getCornerRadii();
-        if (radii != null) drawable.setCornerRadii(radii);
-        else drawable.setCornerRadius(source.getCornerRadius());
+        applyCorners(source, drawable);
         return drawable;
     }
 
@@ -130,11 +128,26 @@ public final class DialogGlassTheme {
             }
         }
         GradientDrawable drawable = new GradientDrawable(source.getOrientation(), rebuilt);
-        float[] radii = source.getCornerRadii();
-        if (radii != null) drawable.setCornerRadii(radii);
-        else drawable.setCornerRadius(source.getCornerRadius());
+        applyCorners(source, drawable);
         drawable.setStroke(strokeWidth(source), strokeColor(source));
         return drawable;
+    }
+
+    /**
+     * API 28 及以下 {@link GradientDrawable#getCornerRadii()} 在只设了统一 {@code android:radius}
+     * （四角数组为 null）时会 {@code null.clone()} 抛 NPE。这里反射读取，读不到回退到单角半径。
+     * 与 strokeWidth/strokeColor 的兼容处理同源。
+     */
+    private static void applyCorners(GradientDrawable source, GradientDrawable target) {
+        float[] radii = null;
+        try {
+            Method m = GradientDrawable.class.getMethod("getCornerRadii");
+            radii = (float[]) m.invoke(source);
+        } catch (Exception ignored) {
+            // 反射不可用走下面的单角半径回退
+        }
+        if (radii != null) target.setCornerRadii(radii);
+        else target.setCornerRadius(source.getCornerRadius());
     }
 
     /**

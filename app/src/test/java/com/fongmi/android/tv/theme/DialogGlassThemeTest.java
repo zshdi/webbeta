@@ -97,6 +97,29 @@ public class DialogGlassThemeTest {
         }
     }
 
+    @Test
+    public void cornerRadiiAreReadReflectivelyToAvoidCloneNpe() throws Exception {
+        String source = read("src/main/java/com/fongmi/android/tv/theme/DialogGlassTheme.java");
+        // API 28 及部分设备：只设了统一 radius 时 getCornerRadii() 内部 null.clone() 抛 NPE，
+        // 曾导致搜索页站点下拉崩溃。必须走反射 + try/catch，禁止直接调用。
+        assertTrue("corner radii must be read via reflection helper",
+                source.contains("getMethod(\"getCornerRadii\")") && source.contains("applyCorners("));
+        assertTrue("reflected call must be guarded", source.contains("catch (Exception ignored)"));
+        assertTrue("must not call getCornerRadii() directly", !source.contains("source.getCornerRadii()"));
+    }
+
+    @Test
+    public void controlTextColorLabelsExistInAllLocales() throws Exception {
+        String[] locales = {"values", "values-zh-rCN", "values-zh-rTW"};
+        for (String locale : locales) {
+            String strings = read("src/main/res/" + locale + "/strings.xml");
+            assertTrue(locale + " missing control text colour label",
+                    strings.contains("name=\"setting_control_text_color\""));
+            assertTrue(locale + " missing control text colour default label",
+                    strings.contains("name=\"setting_control_text_color_default\""));
+        }
+    }
+
     private static String read(String path) throws Exception {
         Path root = Files.exists(Path.of("src")) ? Path.of("") : Path.of("app");
         return Files.readString(root.resolve(path), StandardCharsets.UTF_8);
