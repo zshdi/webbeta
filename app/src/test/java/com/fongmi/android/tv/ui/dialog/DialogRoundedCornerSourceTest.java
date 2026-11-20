@@ -38,6 +38,17 @@ public class DialogRoundedCornerSourceTest {
     }
 
     @Test
+    public void sliderDialogDoesNotReplaceLightDialogShowCallback() throws Exception {
+        String source = new String(Files.readAllBytes(
+                Path.of("src/main/java/com/fongmi/android/tv/ui/dialog/SliderNumberDialog.java")), StandardCharsets.UTF_8);
+        assertTrue("SliderNumberDialog must not overwrite LightDialog's onShowListener, "
+                        + "otherwise the transparent window and rounded content layout are skipped",
+                !source.contains("dialog.setOnShowListener"));
+        assertTrue("Focus must be requested after show without replacing the show callback",
+                source.contains("dialog.show();") && source.contains("slider.post(() -> slider.requestFocus());"));
+    }
+
+    @Test
     public void materialDialogShapeUsesTheUnifiedTwentyTwoDpRadius() throws Exception {
         String styles = Files.readString(Path.of("src/main/res/values/styles.xml"), StandardCharsets.UTF_8)
                 .replace("\r\n", "\n");

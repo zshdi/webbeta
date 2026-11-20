@@ -100,9 +100,13 @@ public final class SliderNumberDialog {
             }
             return false;
         });
-
-        dialog.setOnShowListener(d -> slider.requestFocus());
+        // 不能在这里 setOnShowListener：会覆盖 LightDialog.create 内部注册的 show 回调，
+        // 使 applyWindow（透明窗口背景/圆角 content 布局参数）与主题绑定全部跳过，
+        // 表现为弹窗四周变成系统默认的方角。show() 内部会同步触发原回调，
+        // 之后再用 post 聚焦，等视图完成布局后取焦点，效果等价且更稳。
         dialog.show();
+        slider.post(() -> slider.requestFocus());
+
     }
 
     private static String formatValue(int value, String suffix) {
