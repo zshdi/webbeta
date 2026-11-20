@@ -422,6 +422,7 @@ public class SearchActivity extends BaseActivity implements WordAdapter.OnClickL
         View current = getCurrentFocus();
         if (current == mBinding.keyword) return handleKeywordKey(event);
         if (current == mBinding.searchScope) return handleSearchScopeKey(event);
+        if (current == mBinding.recordClear) return handleRecordClearKey(event);
         View inKeyboard = mBinding.keyboard.findContainingItemView(current);
         View inWord = mBinding.wordRecycler.findContainingItemView(current);
         View inRecord = mBinding.recordRecycler.findContainingItemView(current);
@@ -554,9 +555,26 @@ public class SearchActivity extends BaseActivity implements WordAdapter.OnClickL
         return false;
     }
 
+    private boolean handleRecordClearKey(KeyEvent event) {
+        // 清空历史按钮在历史区标题行，处在历史列表上方、搜索框下方。
+        if (KeyUtil.isUpKey(event)) {
+            mBinding.keyword.requestFocus();
+            return true;
+        }
+        if (KeyUtil.isDownKey(event)) {
+            return focusFirst(mBinding.recordRecycler);
+        }
+        return false;
+    }
     private boolean handleRecordKey(KeyEvent event, View item) {
         if (KeyUtil.isRightKey(event)) return isLastInRow(mBinding.recordRecycler, item);
-        if (KeyUtil.isUpKey(event)) return isFirstRow(mBinding.recordRecycler, item);
+        if (KeyUtil.isUpKey(event) && isFirstRow(mBinding.recordRecycler, item)) {
+            // 历史列表首行按上键应落到上方的「清空历史」，此前只 return 消费事件不移动焦点，
+            // 导致焦点卡在历史项，只能靠 keyword 跨栏按上键碰运气到达清空按钮。
+            mBinding.recordClear.requestFocus();
+            return true;
+        }
+        if (KeyUtil.isUpKey(event)) return true;
         if (KeyUtil.isDownKey(event) && isLastRow(mBinding.recordRecycler, item)) return focusFirstWord();
         return false;
     }
