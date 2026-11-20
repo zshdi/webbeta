@@ -872,6 +872,8 @@
     <string name="setting_dialog_glass_alpha">彈窗透明度</string>
     <string name="setting_dialog_glass_alpha_default">預設</string>
     <string name="setting_dialog_glass_alpha_hint">數值越大越不透明，100 為完全不透明</string>
+    <string name="setting_control_text_color">控制文字顏色</string>
+    <string name="setting_control_text_color_default">預設白色</string>
     <string name="setting_theme_editor">自訂主題</string>
     <string name="theme_editor_edit_mode">預覽與編輯</string>
     <string name="theme_editor_dark">深色</string>

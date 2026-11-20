@@ -32,6 +32,7 @@ public final class DialogGlassTheme {
     private static final int[] BASE_COLORS = {
             Color.parseColor("#2F315E"),
             Color.parseColor("#282955"),
+            Color.parseColor("#2A2955"), // shape_search_scope_popup 历史色值，避免漏网
             Color.parseColor("#303463"),
     };
 
