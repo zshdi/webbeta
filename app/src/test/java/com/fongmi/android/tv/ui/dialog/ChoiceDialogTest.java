@@ -2,9 +2,27 @@ package com.fongmi.android.tv.ui.dialog;
 
 import org.junit.Test;
 
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertTrue;
 
 public class ChoiceDialogTest {
+
+    @Test
+    public void clearsWindowBackgroundBeforeShowToAvoidFirstFrameFlash() throws Exception {
+        String source = new String(Files.readAllBytes(
+                Path.of("src/main/java/com/fongmi/android/tv/ui/dialog/ChoiceDialog.java")), StandardCharsets.UTF_8);
+        int onCreate = source.indexOf("public Dialog onCreateDialog(");
+        int onStart = source.indexOf("public void onStart()");
+        assertTrue("onCreateDialog must exist", onCreate >= 0);
+        String createBody = source.substring(onCreate, onStart > onCreate ? onStart : source.length());
+        assertTrue("ChoiceDialog must clear the inherited window background inside onCreateDialog "
+                        + "(before show), otherwise the first frame flashes the activity's blue default background",
+                createBody.contains("window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT))"));
+    }
 
     @Test
     public void keepsFocusedItemInsideViewportWhenMovingDown() {
