@@ -997,7 +997,6 @@
     <string name="theme_editor_clear_short">↺</string>
     <string name="theme_editor_value_auto">%1$s · Auto</string>
     <string name="theme_editor_value_adjusted">Input %1$s\nDisplay %2$s</string>
-    <string name="theme_editor_group_dialog">Dialog appearance</string>
     <string name="theme_editor_group_accent">Accent &amp; interaction</string>
     <string name="theme_editor_group_surfaces">Backgrounds &amp; surfaces</string>
     <string name="theme_editor_group_text">Text &amp; outlines</string>

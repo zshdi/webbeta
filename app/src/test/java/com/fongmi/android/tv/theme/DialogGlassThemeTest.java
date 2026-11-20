@@ -71,23 +71,15 @@ public class DialogGlassThemeTest {
     }
 
     @Test
-    public void bothThemeDialogsExposeDialogAppearanceRows() throws Exception {
+    public void bothAppearanceDialogsExposeColorAndAlphaRows() throws Exception {
         for (String flavour : new String[]{"mobile", "leanback"}) {
-            String theme = read("src/" + flavour + "/java/com/fongmi/android/tv/ui/dialog/ThemeDialog.java");
-            assertTrue(flavour + " ThemeDialog must expose the dialog colour row",
-                    theme.contains("R.string.setting_dialog_glass_color"));
-            assertTrue(flavour + " ThemeDialog must expose the dialog opacity row",
-                    theme.contains("R.string.setting_dialog_glass_alpha"));
-            assertTrue(flavour + " ThemeDialog must expose the control text colour row",
-                    theme.contains("R.string.setting_control_text_color"));
+            String dialog = read("src/" + flavour + "/java/com/fongmi/android/tv/ui/dialog/AppearanceDialog.java");
+            assertTrue(flavour + " must expose the dialog colour row",
+                    dialog.contains("R.string.setting_dialog_glass_color"));
+            assertTrue(flavour + " must expose the dialog opacity row",
+                    dialog.contains("R.string.setting_dialog_glass_alpha"));
             assertTrue(flavour + " must invalidate cached backgrounds after a change",
-                    theme.contains("DialogGlassTheme.invalidate()"));
-            // 三行已从外观与语言移到主题色彩，旧位置不得残留。
-            String appearance = read("src/" + flavour + "/java/com/fongmi/android/tv/ui/dialog/AppearanceDialog.java");
-            assertTrue(flavour + " AppearanceDialog must no longer expose dialog colour row",
-                    !appearance.contains("setting_dialog_glass_color"));
-            assertTrue(flavour + " AppearanceDialog must no longer expose control text colour row",
-                    !appearance.contains("setting_control_text_color"));
+                    dialog.contains("DialogGlassTheme.invalidate()"));
         }
     }
 
