@@ -1,6 +1,8 @@
 package com.fongmi.android.tv.ui.dialog;
 
+import android.app.Dialog;
 import android.content.DialogInterface;
+import android.os.Bundle;
 import android.view.KeyEvent;
 import android.view.LayoutInflater;
 import android.view.View;
@@ -9,6 +11,7 @@ import android.view.Window;
 import android.view.WindowManager;
 
 import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 import androidx.fragment.app.Fragment;
 import androidx.fragment.app.FragmentActivity;
 import androidx.recyclerview.widget.GridLayoutManager;
@@ -68,6 +71,18 @@ public class EpisodeDialog extends BaseAlertDialog {
     @Override
     protected MaterialAlertDialogBuilder getBuilder() {
         return builder().setView(getBinding().getRoot());
+    }
+
+    @NonNull
+    @Override
+    public Dialog onCreateDialog(@Nullable Bundle savedInstanceState) {
+        Dialog dialog = super.onCreateDialog(savedInstanceState);
+        // 选集面板自带黑底（shape_episode_dialog_panel），不需要 Material dialog 的紫蓝 window 背景。
+        // super 里 WebHtvAlertDialogBuilder 会把它染成主题紫蓝，若等到 onStart 的 setSize 才置透明，
+        // 中间会先渲染一帧紫蓝再变黑。这里在 show 之前就置透明，消除紫蓝→黑的闪烁。
+        Window window = dialog.getWindow();
+        if (window != null) window.setBackgroundDrawableResource(android.R.color.transparent);
+        return dialog;
     }
 
     @Override

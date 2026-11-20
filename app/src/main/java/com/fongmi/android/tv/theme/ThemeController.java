@@ -8,6 +8,7 @@ import android.app.Dialog;
 import android.os.Build;
 import android.util.TypedValue;
 import android.view.View;
+import android.view.ViewTreeObserver;
 
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.appcompat.app.AppCompatDelegate;
@@ -384,7 +385,24 @@ public final class ThemeController {
         // AlertController 在 show() 时才把内容挂到 decorView，这里先补一次（可能命中
         // 已存在的视图），再 post 一次覆盖内容 inflate 完成的情况。
         DialogGlassTheme.apply(decorView);
+        // 内容视图在 show() 时才挂到 decorView，post 的 apply 要等下一帧，Material 默认的
+        // 紫蓝 panel 会先渲染一帧才被染成用户选的黑色，表现为「紫蓝一闪再变黑」。改用
+        // OnPreDrawListener 在首次绘制前同步应用，首帧即为目标色；post 保留作兜底。
+        applyGlassBeforeFirstDraw(decorView);
         decorView.post(() -> DialogGlassTheme.apply(decorView));
+    }
+
+    private static void applyGlassBeforeFirstDraw(View decorView) {
+        ViewTreeObserver observer = decorView.getViewTreeObserver();
+        if (!observer.isAlive()) return;
+        final ViewTreeObserver.OnPreDrawListener[] listener = new ViewTreeObserver.OnPreDrawListener[1];
+        listener[0] = () -> {
+            DialogGlassTheme.apply(decorView);
+            ViewTreeObserver vto = decorView.getViewTreeObserver();
+            if (vto.isAlive()) vto.removeOnPreDrawListener(listener[0]);
+            return true;
+        };
+        observer.addOnPreDrawListener(listener[0]);
     }
 
     /**
