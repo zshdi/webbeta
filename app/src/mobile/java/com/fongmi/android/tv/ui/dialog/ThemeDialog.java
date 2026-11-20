@@ -123,7 +123,9 @@ public final class ThemeDialog extends DialogFragment implements ThemePreviewVie
         buildFooter();
         render();
         // Custom actions avoid AlertDialog's unconditional positive-button dismissal on save failure.
-        return new WebHtvAlertDialogBuilder(requireContext()).setView(root).create();
+        // 用透明窗口主题：window 首帧背景取自 theme 的 windowBackground，会在 onStart
+        // 把背景换成 draft 面板色之前先闪一帧蓝，从源头消除它。
+        return new WebHtvAlertDialogBuilder(requireContext(), R.style.Theme_WebHTV_TransparentDialog).setView(root).create();
     }
 
     private void buildHeader() {
