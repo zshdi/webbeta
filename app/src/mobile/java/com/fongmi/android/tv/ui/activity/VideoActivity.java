@@ -10134,8 +10134,17 @@ private void checkOrientation() {
         if (!isFullscreen()) {
             setFullscreen(true);
             mBinding.video.setLayoutParams(new RelativeLayout.LayoutParams(RelativeLayout.LayoutParams.MATCH_PARENT, RelativeLayout.LayoutParams.MATCH_PARENT));
-            setRequestedOrientation(isPort() ? ActivityInfo.SCREEN_ORIENTATION_USER_PORTRAIT : ActivityInfo.SCREEN_ORIENTATION_FULL_USER);
             mKeyDown.resetScale();
+        }
+        // 短剧方向跟随视频本身：onCreate 阶段 player 未就绪，先用设备方向兜底；
+        // 播放就绪后 applyShortDramaMode 再次进入本方法，按真实视频宽高比重设方向。
+        // 不能放进上面的 if (!isFullscreen())，否则首帧锁定的竖屏再也切不到横屏视频。
+        PlayerManager current = player();
+        if (current != null && !manualRotate) {
+            setRequestedOrientation(PlaybackOrientation.getEnterFullscreenOrientation(current.isPortrait()));
+            setRotate(current.isPortrait());
+        } else if (current == null) {
+            setRequestedOrientation(isPort() ? ActivityInfo.SCREEN_ORIENTATION_USER_PORTRAIT : ActivityInfo.SCREEN_ORIENTATION_FULL_USER);
         }
         syncShortDramaGesture();
         setShortDramaScale();
