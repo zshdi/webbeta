@@ -8,24 +8,25 @@ import com.google.gson.annotations.SerializedName;
 
 public class SyncOptions {
 
+    // 默认只同步搜索记录与观看记录，与 dialog_one_key_sync.xml 的勾选初值保持一致。
     @SerializedName("config")
-    private boolean config = true;
+    private boolean config;
     @SerializedName("spider")
-    private boolean spider = true;
+    private boolean spider;
     @SerializedName("search")
     private boolean search = true;
     @SerializedName("history")
     private boolean history = true;
     @SerializedName("keep")
-    private boolean keep = true;
+    private boolean keep;
     @SerializedName("follow")
     private boolean follow;
     @SerializedName("webHome")
-    private boolean webHome = true;
+    private boolean webHome;
     @SerializedName("settings")
     private boolean settings;
     @SerializedName("loginState")
-    private boolean loginState = true;
+    private boolean loginState;
     @SerializedName("remoteRelay")
     private boolean remoteRelay;
     @SerializedName("mpvConfig")
