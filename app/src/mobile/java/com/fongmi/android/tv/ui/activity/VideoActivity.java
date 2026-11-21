@@ -3210,25 +3210,39 @@ private final Task.Scope mPersonalRecommendationTasks = new Task.Scope(Task.reco
     }
 
     private boolean isShortDramaQueueEligible(Result result) {
-        if (!PlaybackExperimentSetting.isAllowed(PlaybackExperimentPolicy.Action.EXO_SHORT_DRAMA_QUEUE)) return false;
-        if (!isShortDramaSource() || service() == null || player() == null || !player().isExo()
-                || !player().supportsPlaylistQueue() || !PreloadSetting.isPreload(PlayerSetting.EXO)) return false;
-        if (MultiThreadProxySetting.get().enabled() || player().isRepeatOne() || mHistory == null
-                || mHistory.getOpening() > 0 || mHistory.getEnding() > 0
-                || pendingResumeSeekMs != C.TIME_UNSET || tmdbHistoryResumePending
-                || isAudioOnly() || shouldUseImmersiveAudio()) return false;
+        if (!PlaybackExperimentSetting.isAllowed(PlaybackExperimentPolicy.Action.EXO_SHORT_DRAMA_QUEUE)) return rejectShortDramaQueue("experiment");
+        if (!isShortDramaSource()) return rejectShortDramaQueue("not-short-drama-source");
+        if (service() == null || player() == null || !player().isExo()) return rejectShortDramaQueue("no-exo-player");
+        if (!player().supportsPlaylistQueue()) return rejectShortDramaQueue("playlist-unsupported");
+        if (!PreloadSetting.isPreload(PlayerSetting.EXO)) return rejectShortDramaQueue("preload-off");
+        if (MultiThreadProxySetting.get().enabled()) return rejectShortDramaQueue("multi-thread-proxy");
+        if (player().isRepeatOne()) return rejectShortDramaQueue("repeat-one");
+        if (mHistory == null) return rejectShortDramaQueue("no-history");
+        if (mHistory.getOpening() > 0 || mHistory.getEnding() > 0) return rejectShortDramaQueue("opening-ending");
+        if (pendingResumeSeekMs != C.TIME_UNSET) return rejectShortDramaQueue("pending-resume");
+        if (tmdbHistoryResumePending) return rejectShortDramaQueue("tmdb-resume");
+        if (isAudioOnly() || shouldUseImmersiveAudio()) return rejectShortDramaQueue("audio-only");
         Flag flag = getFlag();
-        if (flag == null || flag.getEpisodes().size() < 2 || result == null || result.hasMsg()
-                || result.getRealUrl().isEmpty() || result.getDrm() != null
-                || result.needParse() || result.shouldUseParse()) return false;
+        if (flag == null) return rejectShortDramaQueue("no-flag");
+        if (flag.getEpisodes().size() < 2) return rejectShortDramaQueue("single-episode");
+        if (result == null) return rejectShortDramaQueue("no-result");
+        if (result.hasMsg() || result.getRealUrl().isEmpty()) return rejectShortDramaQueue("bad-result");
+        if (result.getDrm() != null) return rejectShortDramaQueue("drm");
+        if (result.needParse() || result.shouldUseParse()) return rejectShortDramaQueue("need-parse");
         String url = result.getRealUrl();
-        if (com.fongmi.android.tv.player.exo.MediaSourceFactory.isConcatenatingUrl(url)) return false;
+        if (com.fongmi.android.tv.player.exo.MediaSourceFactory.isConcatenatingUrl(url)) return rejectShortDramaQueue("concat");
         PlaybackResourceClassifier.Classification classification = PlaybackResourceClassifier.classifyRequest(
                 url, null, result.getFormat());
         if (classification.streamKind() == PlaybackAutoContext.StreamKind.LIVE
-                || classification.streamKind() == PlaybackAutoContext.StreamKind.LOW_LATENCY_LIVE) return false;
-        return classification.protocol() == PlaybackAutoContext.Protocol.HLS
-                || classification.protocol() == PlaybackAutoContext.Protocol.PROGRESSIVE_HTTP;
+                || classification.streamKind() == PlaybackAutoContext.StreamKind.LOW_LATENCY_LIVE) return rejectShortDramaQueue("live");
+        if (classification.protocol() != PlaybackAutoContext.Protocol.HLS
+                && classification.protocol() != PlaybackAutoContext.Protocol.PROGRESSIVE_HTTP) return rejectShortDramaQueue("protocol:" + classification.protocol());
+        return true;
+    }
+
+    private boolean rejectShortDramaQueue(String reason) {
+        SpiderDebug.log("short-drama-queue", "reject reason=%s", reason);
+        return false;
     }
 
     private ShortDramaQueueCoordinator.Episode shortDramaEpisode(Episode episode, int index) {
@@ -3257,10 +3271,15 @@ private final Task.Scope mPersonalRecommendationTasks = new Task.Scope(Task.reco
     }
 
     private void beginShortDramaQueue() {
+        SpiderDebug.log("short-drama-queue", "begin-check active=%b", mShortDramaQueueSessionActive);
         Flag flag = getFlag();
         List<Episode> items = flag == null ? List.of() : flag.getEpisodes();
         Episode current = getEpisode();
-        if (flag == null || current == null || items.size() < 2 || !isShortDramaQueueEligible(mAppliedPlayerResult)) return;
+        if (flag == null || current == null || items.size() < 2) {
+            SpiderDebug.log("short-drama-queue", "skip-begin flag=%b current=%b items=%d", flag != null, current != null, items.size());
+            return;
+        }
+        if (!isShortDramaQueueEligible(mAppliedPlayerResult)) return;
         int currentIndex = getSelectedEpisodePosition(items);
         List<ShortDramaQueueCoordinator.Episode> descriptors = new ArrayList<>(items.size());
         for (int i = 0; i < items.size(); i++) descriptors.add(shortDramaEpisode(items.get(i), i));
