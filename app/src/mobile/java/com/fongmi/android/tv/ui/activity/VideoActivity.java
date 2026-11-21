@@ -10259,6 +10259,10 @@ private void checkOrientation() {
                 mBinding.control.shortDramaQuality,
                 mBinding.control.shortDramaEpisodes,
                 mBinding.control.setting,
+                // 电量+时间原本留在贴顶的 actionBarSize 顶栏里；短剧横屏全屏时该顶栏紧贴
+                // 系统状态栏，batteryInfo 会与状态栏时间/电池（以及投屏图标）重叠。
+                // 顶部其它控件都已搬进右侧 dock，把电量也一起搬下去，避开状态栏。
+                mBinding.control.batteryInfo,
         };
     }
 
