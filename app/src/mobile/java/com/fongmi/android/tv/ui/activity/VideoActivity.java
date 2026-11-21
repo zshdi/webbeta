@@ -626,10 +626,6 @@ private int mAudioBackgroundRandomNonce;
     private final List<ShortDramaControlItem> mShortDramaControlItems = new ArrayList<>();
     private ViewGroup mShortDramaControlDock;
     private boolean shortDramaControlsDocked;
-    /** 护眼/电量时间仅在短剧横屏为避让系统状态栏时临时搬到右侧 dock；竖屏保持顶栏原位。 */
-    private ShortDramaControlItem mNightModeHome;
-    private ShortDramaControlItem mBatteryInfoHome;
-    private boolean landscapeExtrasDocked;
     private boolean shortDramaSession;
     /** setQualityVisible 最近一次的结论，供短剧 dock 图标复用，避免两个真值来源。 */
     private boolean mQualityVisible;
@@ -10181,11 +10177,8 @@ private void checkOrientation() {
 
     private void syncShortDramaControlLayout(boolean shortDrama) {
         // shortDrama 由 showControl 以 portraitDrama 传入：只有竖屏短剧才应用竖排 dock。
-        // 横屏短剧/非短剧传 false，走普通布局：护眼/电量时间归位顶栏、拆掉竖排 dock。
+        // 横屏短剧/非短剧传 false，走普通布局：拆掉竖排 dock，控件回顶栏横向栏。
         if (!shortDrama) {
-            // 强制归位护眼/电量时间再拆 dock：isShortDramaSession() 有粘性，退出后仍可能返回 true，
-            // 不能让它重新判定为「需 dock」，否则会把这两个控件塞进正在移除的 dock。
-            syncShortDramaLandscapeExtras(true);
             restoreShortDramaControls();
             return;
         }
@@ -10200,51 +10193,6 @@ private void checkOrientation() {
         // 两个真值来源会让 dock 图标与 action 栏按钮状态相反。
         mBinding.control.shortDramaQuality.setVisibility(mQualityVisible ? View.VISIBLE : View.GONE);
         if (mShortDramaControlDock != null) mShortDramaControlDock.setVisibility(isLock() ? View.GONE : View.VISIBLE);
-        // 竖屏短剧：护眼/电量时间保持顶栏原位（横屏短剧已由 showControl 引到普通布局，不再搬进 dock）。
-    }
-
-    /**
-     * 短剧横屏时把护眼(nightMode)和电量时间(batteryInfo)搬进右侧 dock 避让系统状态栏；
-     * 其余情况（竖屏、非短剧、非全屏）还原到原顶栏位置。
-     * 旋转（configChanges=orientation，Activity 不重建）时会被 showControl 再次调用，动态归位。
-     */
-    private void syncShortDramaLandscapeExtras() {
-        syncShortDramaLandscapeExtras(false);
-    }
-
-    private void syncShortDramaLandscapeExtras(boolean forceRestore) {
-        boolean shouldDock = !forceRestore && isShortDramaSession() && isFullscreen()
-                && (!player().isPortrait() || ResUtil.isLand(this));
-        if (shouldDock) {
-            if (landscapeExtrasDocked) return;
-            if (mNightModeHome == null || mNightModeHome.view != mBinding.control.nightMode) {
-                mNightModeHome = new ShortDramaControlItem(mBinding.control.nightMode);
-            }
-            if (mBatteryInfoHome == null || mBatteryInfoHome.view != mBinding.control.batteryInfo) {
-                mBatteryInfoHome = new ShortDramaControlItem(mBinding.control.batteryInfo);
-            }
-            dockLandscapeExtra(mBinding.control.nightMode, mNightModeHome);
-            dockLandscapeExtra(mBinding.control.batteryInfo, mBatteryInfoHome);
-            landscapeExtrasDocked = true;
-        } else {
-            if (!landscapeExtrasDocked) return;
-            restoreLandscapeExtra(mBinding.control.nightMode, mNightModeHome);
-            restoreLandscapeExtra(mBinding.control.batteryInfo, mBatteryInfoHome);
-            landscapeExtrasDocked = false;
-        }
-    }
-
-    private void dockLandscapeExtra(View view, ShortDramaControlItem home) {
-        ViewGroup parent = (ViewGroup) view.getParent();
-        if (parent != null) parent.removeView(view);
-        getShortDramaControlDock().addView(view, home.layoutParams);
-    }
-
-    private void restoreLandscapeExtra(View view, ShortDramaControlItem home) {
-        if (home == null) return;
-        ViewGroup parent = (ViewGroup) view.getParent();
-        if (parent != null) parent.removeView(view);
-        home.parent.addView(view, Math.min(home.index, home.parent.getChildCount()), home.layoutParams);
     }
 
     private void dockShortDramaControls() {
