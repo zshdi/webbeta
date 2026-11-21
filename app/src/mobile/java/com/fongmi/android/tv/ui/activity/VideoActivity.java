@@ -626,6 +626,9 @@ private int mAudioBackgroundRandomNonce;
     private final List<ShortDramaControlItem> mShortDramaControlItems = new ArrayList<>();
     private ViewGroup mShortDramaControlDock;
     private boolean shortDramaControlsDocked;
+    /** batteryInfo 的原始位置，仅短剧横屏为避让系统状态栏时临时搬到右侧 dock。 */
+    private ShortDramaControlItem mBatteryInfoHome;
+    private boolean batteryInfoDocked;
     private boolean shortDramaSession;
     /** setQualityVisible 最近一次的结论，供短剧 dock 图标复用，避免两个真值来源。 */
     private boolean mQualityVisible;
@@ -10165,6 +10168,8 @@ private void checkOrientation() {
 
     private void syncShortDramaControlLayout(boolean shortDrama) {
         if (!shortDrama) {
+            // 先归位电量时间，再拆短剧 dock——否则 batteryInfo 会随 dock 一起被摘出视图树
+            syncShortDramaBatteryPlacement();
             restoreShortDramaControls();
             return;
         }
@@ -10179,6 +10184,38 @@ private void checkOrientation() {
         // 两个真值来源会让 dock 图标与 action 栏按钮状态相反。
         mBinding.control.shortDramaQuality.setVisibility(mQualityVisible ? View.VISIBLE : View.GONE);
         if (mShortDramaControlDock != null) mShortDramaControlDock.setVisibility(isLock() ? View.GONE : View.VISIBLE);
+        // 电量+时间只在「短剧横屏全屏」时搬进右侧 dock：横屏全屏下贴顶的 actionBarSize 顶栏
+        // 会压在系统状态栏上，batteryInfo 与状态栏时间/电池/投屏图标重叠。竖屏短剧顶栏不贴
+        // 状态栏（有 statusBar 占位），保持原位，不受影响。
+        syncShortDramaBatteryPlacement();
+    }
+
+    /**
+     * 短剧横屏时把 batteryInfo 搬进右侧 dock 避让系统状态栏；其余情况还原到原顶栏位置。
+     * 旋转（configChanges=orientation，Activity 不重建）时会被 showControl 再次调用，动态归位。
+     */
+    private void syncShortDramaBatteryPlacement() {
+        View battery = mBinding.control.batteryInfo;
+        boolean shouldDock = isShortDramaSession() && isFullscreen()
+                && (!player().isPortrait() || ResUtil.isLand(this));
+        if (shouldDock) {
+            if (batteryInfoDocked) return;
+            if (mBatteryInfoHome == null || mBatteryInfoHome.view != battery) {
+                mBatteryInfoHome = new ShortDramaControlItem(battery);
+            }
+            ViewGroup parent = (ViewGroup) battery.getParent();
+            if (parent != null) parent.removeView(battery);
+            ViewGroup dock = getShortDramaControlDock();
+            dock.addView(battery, mBatteryInfoHome.layoutParams);
+            batteryInfoDocked = true;
+        } else {
+            if (!batteryInfoDocked || mBatteryInfoHome == null) return;
+            ViewGroup parent = (ViewGroup) battery.getParent();
+            if (parent != null) parent.removeView(battery);
+            ViewGroup home = mBatteryInfoHome.parent;
+            home.addView(battery, Math.min(mBatteryInfoHome.index, home.getChildCount()), mBatteryInfoHome.layoutParams);
+            batteryInfoDocked = false;
+        }
     }
 
     private void dockShortDramaControls() {
@@ -10259,10 +10296,6 @@ private void checkOrientation() {
                 mBinding.control.shortDramaQuality,
                 mBinding.control.shortDramaEpisodes,
                 mBinding.control.setting,
-                // 电量+时间原本留在贴顶的 actionBarSize 顶栏里；短剧横屏全屏时该顶栏紧贴
-                // 系统状态栏，batteryInfo 会与状态栏时间/电池（以及投屏图标）重叠。
-                // 顶部其它控件都已搬进右侧 dock，把电量也一起搬下去，避开状态栏。
-                mBinding.control.batteryInfo,
         };
     }
 
