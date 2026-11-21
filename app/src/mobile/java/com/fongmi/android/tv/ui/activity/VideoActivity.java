@@ -6121,14 +6121,16 @@ private final Task.Scope mPersonalRecommendationTasks = new Task.Scope(Task.reco
         setTrackVisible();
         setOsdSuppressed(true);
         boolean shortDrama = isShortDramaSession();
+        // 只有竖屏短剧才用那套竖排 dock：横屏短剧走普通视频布局，否则右侧一竖列 9 个图标会顶破屏幕。
+        boolean portraitDrama = shortDrama && player().isPortrait() && !ResUtil.isLand(this);
         boolean showPiP = canShowPiP(shortDrama);
         hideWidgetOverlay();
         mBinding.control.setting.setVisibility(mHistory == null || (isFullscreen() && !shortDrama) ? View.GONE : View.VISIBLE);
         mBinding.control.right.getRoot().setVisibility(isFullscreen() || showPiP ? View.VISIBLE : View.GONE);
         mBinding.control.right.rotate.setVisibility(isFullscreen() && !isLock() ? View.VISIBLE : View.GONE);
         mBinding.control.right.pip.setVisibility(showPiP ? View.VISIBLE : View.GONE);
-        // 进度条旁的全屏按钮只根据锁定状态和短剧模式显示。
-        mBinding.control.fullscreen.setVisibility(isLock() || shortDrama ? View.GONE : View.VISIBLE);
+        // 进度条旁的全屏按钮只根据锁定状态和竖屏短剧模式显示；横屏短剧走普通布局需保留。
+        mBinding.control.fullscreen.setVisibility(isLock() || portraitDrama ? View.GONE : View.VISIBLE);
         mBinding.control.keep.setVisibility(mHistory == null ? View.GONE : View.VISIBLE);
         mBinding.control.nightMode.setVisibility(mHistory == null ? View.GONE : View.VISIBLE);
         // 电池+时间与沉浸融合模式内联播放器同规则：全屏、未锁定且已开始播放才显示。
@@ -6154,7 +6156,8 @@ private final Task.Scope mPersonalRecommendationTasks = new Task.Scope(Task.reco
         mBinding.control.bottom.setVisibility(isLock() ? View.GONE : View.VISIBLE);
         mBinding.control.back.setVisibility(isLock() ? View.GONE : View.VISIBLE);
         mBinding.control.top.setVisibility(isLock() ? View.GONE : View.VISIBLE);
-        syncShortDramaControlLayout(shortDrama);
+        // 只让竖屏短剧应用竖排 dock；横屏短剧传 false 走普通布局恢复路径（归位护眼/电池 + 拆 dock）。
+        syncShortDramaControlLayout(portraitDrama);
         mBinding.control.getRoot().setVisibility(View.VISIBLE);
         updateDiscMenuTools();
         updateCustomButtonVisibility();
@@ -10177,6 +10180,8 @@ private void checkOrientation() {
     }
 
     private void syncShortDramaControlLayout(boolean shortDrama) {
+        // shortDrama 由 showControl 以 portraitDrama 传入：只有竖屏短剧才应用竖排 dock。
+        // 横屏短剧/非短剧传 false，走普通布局：护眼/电量时间归位顶栏、拆掉竖排 dock。
         if (!shortDrama) {
             // 强制归位护眼/电量时间再拆 dock：isShortDramaSession() 有粘性，退出后仍可能返回 true，
             // 不能让它重新判定为「需 dock」，否则会把这两个控件塞进正在移除的 dock。
@@ -10195,10 +10200,7 @@ private void checkOrientation() {
         // 两个真值来源会让 dock 图标与 action 栏按钮状态相反。
         mBinding.control.shortDramaQuality.setVisibility(mQualityVisible ? View.VISIBLE : View.GONE);
         if (mShortDramaControlDock != null) mShortDramaControlDock.setVisibility(isLock() ? View.GONE : View.VISIBLE);
-        // 护眼 + 电量时间只在「短剧横屏全屏」时搬进右侧 dock：横屏全屏下贴顶的 actionBarSize
-        // 顶栏会压在系统状态栏上，这两个图标与状态栏时间/电池/投屏图标重叠。竖屏短剧顶栏不贴
-        // 状态栏（有 statusBar 占位），保持原位，不受影响。
-        syncShortDramaLandscapeExtras();
+        // 竖屏短剧：护眼/电量时间保持顶栏原位（横屏短剧已由 showControl 引到普通布局，不再搬进 dock）。
     }
 
     /**
