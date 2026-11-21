@@ -626,9 +626,10 @@ private int mAudioBackgroundRandomNonce;
     private final List<ShortDramaControlItem> mShortDramaControlItems = new ArrayList<>();
     private ViewGroup mShortDramaControlDock;
     private boolean shortDramaControlsDocked;
-    /** batteryInfo 的原始位置，仅短剧横屏为避让系统状态栏时临时搬到右侧 dock。 */
+    /** 护眼/电量时间仅在短剧横屏为避让系统状态栏时临时搬到右侧 dock；竖屏保持顶栏原位。 */
+    private ShortDramaControlItem mNightModeHome;
     private ShortDramaControlItem mBatteryInfoHome;
-    private boolean batteryInfoDocked;
+    private boolean landscapeExtrasDocked;
     private boolean shortDramaSession;
     /** setQualityVisible 最近一次的结论，供短剧 dock 图标复用，避免两个真值来源。 */
     private boolean mQualityVisible;
@@ -10168,8 +10169,9 @@ private void checkOrientation() {
 
     private void syncShortDramaControlLayout(boolean shortDrama) {
         if (!shortDrama) {
-            // 先归位电量时间，再拆短剧 dock——否则 batteryInfo 会随 dock 一起被摘出视图树
-            syncShortDramaBatteryPlacement();
+            // 强制归位护眼/电量时间再拆 dock：isShortDramaSession() 有粘性，退出后仍可能返回 true，
+            // 不能让它重新判定为「需 dock」，否则会把这两个控件塞进正在移除的 dock。
+            syncShortDramaLandscapeExtras(true);
             restoreShortDramaControls();
             return;
         }
@@ -10184,38 +10186,54 @@ private void checkOrientation() {
         // 两个真值来源会让 dock 图标与 action 栏按钮状态相反。
         mBinding.control.shortDramaQuality.setVisibility(mQualityVisible ? View.VISIBLE : View.GONE);
         if (mShortDramaControlDock != null) mShortDramaControlDock.setVisibility(isLock() ? View.GONE : View.VISIBLE);
-        // 电量+时间只在「短剧横屏全屏」时搬进右侧 dock：横屏全屏下贴顶的 actionBarSize 顶栏
-        // 会压在系统状态栏上，batteryInfo 与状态栏时间/电池/投屏图标重叠。竖屏短剧顶栏不贴
+        // 护眼 + 电量时间只在「短剧横屏全屏」时搬进右侧 dock：横屏全屏下贴顶的 actionBarSize
+        // 顶栏会压在系统状态栏上，这两个图标与状态栏时间/电池/投屏图标重叠。竖屏短剧顶栏不贴
         // 状态栏（有 statusBar 占位），保持原位，不受影响。
-        syncShortDramaBatteryPlacement();
+        syncShortDramaLandscapeExtras();
     }
 
     /**
-     * 短剧横屏时把 batteryInfo 搬进右侧 dock 避让系统状态栏；其余情况还原到原顶栏位置。
+     * 短剧横屏时把护眼(nightMode)和电量时间(batteryInfo)搬进右侧 dock 避让系统状态栏；
+     * 其余情况（竖屏、非短剧、非全屏）还原到原顶栏位置。
      * 旋转（configChanges=orientation，Activity 不重建）时会被 showControl 再次调用，动态归位。
      */
-    private void syncShortDramaBatteryPlacement() {
-        View battery = mBinding.control.batteryInfo;
-        boolean shouldDock = isShortDramaSession() && isFullscreen()
+    private void syncShortDramaLandscapeExtras() {
+        syncShortDramaLandscapeExtras(false);
+    }
+
+    private void syncShortDramaLandscapeExtras(boolean forceRestore) {
+        boolean shouldDock = !forceRestore && isShortDramaSession() && isFullscreen()
                 && (!player().isPortrait() || ResUtil.isLand(this));
         if (shouldDock) {
-            if (batteryInfoDocked) return;
-            if (mBatteryInfoHome == null || mBatteryInfoHome.view != battery) {
-                mBatteryInfoHome = new ShortDramaControlItem(battery);
+            if (landscapeExtrasDocked) return;
+            if (mNightModeHome == null || mNightModeHome.view != mBinding.control.nightMode) {
+                mNightModeHome = new ShortDramaControlItem(mBinding.control.nightMode);
             }
-            ViewGroup parent = (ViewGroup) battery.getParent();
-            if (parent != null) parent.removeView(battery);
-            ViewGroup dock = getShortDramaControlDock();
-            dock.addView(battery, mBatteryInfoHome.layoutParams);
-            batteryInfoDocked = true;
+            if (mBatteryInfoHome == null || mBatteryInfoHome.view != mBinding.control.batteryInfo) {
+                mBatteryInfoHome = new ShortDramaControlItem(mBinding.control.batteryInfo);
+            }
+            dockLandscapeExtra(mBinding.control.nightMode, mNightModeHome);
+            dockLandscapeExtra(mBinding.control.batteryInfo, mBatteryInfoHome);
+            landscapeExtrasDocked = true;
         } else {
-            if (!batteryInfoDocked || mBatteryInfoHome == null) return;
-            ViewGroup parent = (ViewGroup) battery.getParent();
-            if (parent != null) parent.removeView(battery);
-            ViewGroup home = mBatteryInfoHome.parent;
-            home.addView(battery, Math.min(mBatteryInfoHome.index, home.getChildCount()), mBatteryInfoHome.layoutParams);
-            batteryInfoDocked = false;
+            if (!landscapeExtrasDocked) return;
+            restoreLandscapeExtra(mBinding.control.nightMode, mNightModeHome);
+            restoreLandscapeExtra(mBinding.control.batteryInfo, mBatteryInfoHome);
+            landscapeExtrasDocked = false;
         }
+    }
+
+    private void dockLandscapeExtra(View view, ShortDramaControlItem home) {
+        ViewGroup parent = (ViewGroup) view.getParent();
+        if (parent != null) parent.removeView(view);
+        getShortDramaControlDock().addView(view, home.layoutParams);
+    }
+
+    private void restoreLandscapeExtra(View view, ShortDramaControlItem home) {
+        if (home == null) return;
+        ViewGroup parent = (ViewGroup) view.getParent();
+        if (parent != null) parent.removeView(view);
+        home.parent.addView(view, Math.min(home.index, home.parent.getChildCount()), home.layoutParams);
     }
 
     private void dockShortDramaControls() {
