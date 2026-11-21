@@ -44,6 +44,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
@@ -93,6 +94,9 @@ public class Manage implements Process {
                 case "/manage/sync/start" -> syncStart(session.getParms());
                 case "/manage/file/archive" -> fileArchive(session.getParms());
                 case "/manage/file/tree" -> fileTree(session.getParms());
+                case "/manage/file/extract" -> fileExtract(session.getParms());
+                case "/manage/file/read" -> fileRead(session.getParms());
+                case "/manage/file/save" -> fileSave(session.getParms());
                 case "/manage/configs" -> configs(session.getParms());
                 case "/manage/config/use" -> configUse(session.getParms());
                 case "/manage/config/delete" -> configDelete(session.getParms());
@@ -341,8 +345,90 @@ public class Manage implements Process {
         object.addProperty("truncated", files != null && files.length > TREE_LIMIT);
         return json(object);
     }
+    /** 纯文本编辑允许的文件扩展名；二进制与配置文件之外的类型一律拒绝。 */
+    private static final Set<String> EDITABLE_EXT = Set.of(
+            "txt", "text", "json", "js", "css", "html", "htm", "xml", "md",
+            "yml", "yaml", "conf", "ini", "properties", "log", "csv", "sh", "py", "lua");
+
+    private static final long TEXT_MAX_BYTES = 2L * 1024 * 1024;
+
+    private File managedFile(String path) throws Exception {
+        String normalized = SyncFiles.normalize(path);
+        if (normalized.isEmpty()) return null;
+        File root = Path.root().getCanonicalFile();
+        File file = new File(root, normalized).getCanonicalFile();
+        return inside(root, file) ? file : null;
+    }
+
+    private boolean isEditable(File file) {
+        if (file == null || !file.isFile()) return false;
+        String name = file.getName();
+        int dot = name.lastIndexOf('.');
+        return dot > 0 && EDITABLE_EXT.contains(name.substring(dot + 1).toLowerCase(Locale.ROOT));
+    }
+
+    /** 手动解压：只对本地设备已有的 zip 生效，解压到该 zip 所在目录。 */
+    private Response fileExtract(Map<String, String> params) {
+        String path = params.get("path");
+        File root = Path.root().getCanonicalFile();
+        File archive = managedFile(path);
+        if (archive == null || !archive.isFile() || !archive.getName().toLowerCase(Locale.ROOT).endsWith(".zip"))
+            return Nano.error(Status.BAD_REQUEST, "Not a zip file");
+        File dir = archive.getParentFile();
+        if (dir == null || !inside(root, dir)) return Nano.error(Status.BAD_REQUEST, "Invalid path");
+        boolean overwrite = Boolean.parseBoolean(params.get("overwrite"));
+        try {
+            int count = SyncFiles.extractArchiveTo(archive, dir, overwrite);
+            JsonObject object = new JsonObject();
+            object.addProperty("count", count);
+            return json(object);
+        } catch (Exception e) {
+            return Nano.error("解压失败: " + e.getMessage());
+        }
+    }
+
+    private Response fileRead(Map<String, String> params) {
+        File file = managedFile(params.get("path"));
+        if (!isEditable(file)) return Nano.error(Status.BAD_REQUEST, "Not an editable text file");
+        if (file.length() > TEXT_MAX_BYTES) return Nano.error(Status.BAD_REQUEST, "File too large");
+        try {
+            byte[] data = new byte[(int) file.length()];
+            int length = 0;
+            try (java.io.FileInputStream in = new java.io.FileInputStream(file)) {
+                int read;
+                while (length < data.length && (read = in.read(data, length, data.length - length)) != -1) length += read;
+            }
+            String content = new String(data, 0, length, StandardCharsets.UTF_8);
+            JsonObject object = new JsonObject();
+            object.addProperty("path", SyncFiles.normalize(params.get("path")));
+            object.addProperty("content", content);
+            object.addProperty("size", file.length());
+            return json(object);
+        } catch (Exception e) {
+            return Nano.error("读取失败: " + e.getMessage());
+        }
+    }
+
+    private Response fileSave(Map<String, String> params) {
+        File file = managedFile(params.get("path"));
+        if (!isEditable(file)) return Nano.error(Status.BAD_REQUEST, "Not an editable text file");
+        String content = params.get("content");
+        if (content == null) return Nano.error(Status.BAD_REQUEST, "Missing content");
+        byte[] bytes = content.getBytes(StandardCharsets.UTF_8);
+        if (bytes.length > TEXT_MAX_BYTES) return Nano.error(Status.BAD_REQUEST, "Content too large");
+        try {
+            if (file.length() > 0) Path.copy(file, new File(file.getAbsolutePath() + ".bak"));
+            try (java.io.FileOutputStream out = new java.io.FileOutputStream(file)) {
+                out.write(bytes);
+            }
+            return Nano.ok();
+        } catch (Exception e) {
+            return Nano.error("保存失败: " + e.getMessage());
+        }
+    }
 
     private Response configs(Map<String, String> params) {
+
         if (params.containsKey("url")) {
             int type = intValue(params.get("type"), 0);
             String url = params.getOrDefault("url", "").trim();

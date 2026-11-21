@@ -423,6 +423,33 @@
             </div>
         </div>
     </div>
+    <div id="extractDialog" class="md-dialog-overlay">
+        <div class="md-dialog">
+            <div class="md-dialog-title">解压压缩包</div>
+            <div class="md-dialog-body">
+                <div class="file-path" id="extractPath"></div>
+                <div class="dialog-hint">解压到该压缩包所在目录。同名文件默认跳过。</div>
+                <label class="file-select-all"><input id="extractOverwrite" type="checkbox"><span>覆盖同名文件</span></label>
+            </div>
+            <div class="md-dialog-actions">
+                <button onclick="confirmExtract(0)" class="md-dialog-btn">取消</button>
+                <button onclick="confirmExtract(1)" class="md-dialog-btn">解压</button>
+            </div>
+        </div>
+    </div>
+    <div id="textEditorDialog" class="md-dialog-overlay">
+        <div class="md-dialog editor-dialog">
+            <div class="md-dialog-title">编辑文本文件</div>
+            <div class="md-dialog-body">
+                <div class="file-path" id="textEditorPath"></div>
+                <textarea id="textEditorContent" class="code-area modal-code scroll-code" spellcheck="false" wrap="off"></textarea>
+            </div>
+            <div class="md-dialog-actions">
+                <button onclick="closeDialog('textEditorDialog')" class="md-dialog-btn">取消</button>
+                <button onclick="saveTextFile()" class="md-dialog-btn">保存</button>
+            </div>
+        </div>
+    </div>
     <div id="cspCodeDialog" class="md-dialog-overlay">
         <div class="md-dialog editor-dialog">
             <div class="md-dialog-title">WebHome 代码</div>
