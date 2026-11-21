@@ -3235,9 +3235,25 @@ private final Task.Scope mPersonalRecommendationTasks = new Task.Scope(Task.reco
                 url, null, result.getFormat());
         if (classification.streamKind() == PlaybackAutoContext.StreamKind.LIVE
                 || classification.streamKind() == PlaybackAutoContext.StreamKind.LOW_LATENCY_LIVE) return rejectShortDramaQueue("live");
-        if (classification.protocol() != PlaybackAutoContext.Protocol.HLS
-                && classification.protocol() != PlaybackAutoContext.Protocol.PROGRESSIVE_HTTP) return rejectShortDramaQueue("protocol:" + classification.protocol());
+        if (!isShortDramaPlayableProtocol(classification, url)) return rejectShortDramaQueue("protocol:" + classification.protocol());
         return true;
+    }
+
+    /**
+     * 短剧队列可入队的协议判据。
+     *
+     * <p>除标准 m3u8(HLS) 与带扩展名的 Progressive HTTP 外，还放行「静态分类为 UNKNOWN 的
+     * http(s) 点播流」：部分 php 播放源输出无扩展名的 mp4（如 .../{id}/?By=xxx），
+     * {@link PlaybackResourceClassifier} 无法从 URL/format 判定协议，但播放器已能正常探测播放。
+     * 分片协议（m3u8/mpd）都会被分类器识别为 HLS/DASH，不会落到 UNKNOWN 兜底，故这里放行
+     * UNKNOWN 只会纳入 progressive 视频，不会误纳直播（直播已在调用处按 streamKind 排除）。
+     */
+    private static boolean isShortDramaPlayableProtocol(PlaybackResourceClassifier.Classification classification, String url) {
+        if (classification.protocol() == PlaybackAutoContext.Protocol.HLS
+                || classification.protocol() == PlaybackAutoContext.Protocol.PROGRESSIVE_HTTP) return true;
+        if (classification.protocol() != PlaybackAutoContext.Protocol.UNKNOWN) return false;
+        String lower = url == null ? "" : url.toLowerCase(java.util.Locale.US);
+        return lower.startsWith("http://") || lower.startsWith("https://");
     }
 
     private boolean rejectShortDramaQueue(String reason) {
@@ -3330,7 +3346,9 @@ private final Task.Scope mPersonalRecommendationTasks = new Task.Scope(Task.reco
         boolean live = classification.streamKind() == PlaybackAutoContext.StreamKind.LIVE
                 || classification.streamKind() == PlaybackAutoContext.StreamKind.LOW_LATENCY_LIVE;
         boolean hls = classification.protocol() == PlaybackAutoContext.Protocol.HLS;
-        boolean progressive = classification.protocol() == PlaybackAutoContext.Protocol.PROGRESSIVE_HTTP;
+        boolean progressive = classification.protocol() == PlaybackAutoContext.Protocol.PROGRESSIVE_HTTP
+                || (classification.protocol() == PlaybackAutoContext.Protocol.UNKNOWN
+                && isShortDramaPlayableProtocol(classification, url));
         ShortDramaQueueCoordinator.ResolvedItem resolved = new ShortDramaQueueCoordinator.ResolvedItem(
                 url, new HashMap<>(result.getHeader()), result.getFormat(),
                 hls ? ShortDramaQueueCoordinator.MediaKind.HLS : progressive ? ShortDramaQueueCoordinator.MediaKind.PROGRESSIVE_MP4 : null,
