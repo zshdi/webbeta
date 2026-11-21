@@ -368,7 +368,7 @@ public class Manage implements Process {
     }
 
     /** 手动解压：只对本地设备已有的 zip 生效，解压到该 zip 所在目录。 */
-    private Response fileExtract(Map<String, String> params) {
+    private Response fileExtract(Map<String, String> params) throws Exception {
         String path = params.get("path");
         File root = Path.root().getCanonicalFile();
         File archive = managedFile(path);
@@ -387,7 +387,7 @@ public class Manage implements Process {
         }
     }
 
-    private Response fileRead(Map<String, String> params) {
+    private Response fileRead(Map<String, String> params) throws Exception {
         File file = managedFile(params.get("path"));
         if (!isEditable(file)) return Nano.error(Status.BAD_REQUEST, "Not an editable text file");
         if (file.length() > TEXT_MAX_BYTES) return Nano.error(Status.BAD_REQUEST, "File too large");
@@ -409,7 +409,7 @@ public class Manage implements Process {
         }
     }
 
-    private Response fileSave(Map<String, String> params) {
+    private Response fileSave(Map<String, String> params) throws Exception {
         File file = managedFile(params.get("path"));
         if (!isEditable(file)) return Nano.error(Status.BAD_REQUEST, "Not an editable text file");
         String content = params.get("content");
