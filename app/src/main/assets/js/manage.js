@@ -497,6 +497,10 @@ function buildFileTreeRows(path, depth, rows, visible) {
     });
 }
 
+const EDITABLE_RE = /\.(txt|text|json|js|css|html|htm|xml|md|yml|yaml|conf|ini|properties|log|csv|sh|py|lua)$/i;
+function isZipPath(path) { return /\.zip$/i.test(String(path || '')); }
+function isEditablePath(path) { return EDITABLE_RE.test(String(path || '')); }
+
 function buildFileTreeNode(item, depth) {
     const path = syncNormalize(item.path || '');
     const ep = escPath(path);
@@ -504,12 +508,18 @@ function buildFileTreeNode(item, depth) {
     const expanded = isDir && fileTreeExpanded.has(path);
     const active = isDir && syncNormalize(currentRoot) === path ? ' active' : '';
     const checked = fileSelection.has(path) ? ' checked' : '';
-    const icon = isDir ? icDir : icFile;
+    const icon = isDir ? icDir : (isEditablePath(path) ? icTextFile : (isZipPath(path) ? icBinaryFile : icFile));
     const toggle = isDir ? `<button class="tree-toggle file-tree-toggle" type="button" onclick="toggleFileTree('${ep}')" aria-label="${expanded ? '收起' : '展开'}">${expanded ? '−' : '+'}</button>` : '<span class="tree-toggle placeholder"></span>';
     const click = isDir ? `listFile('${ep}')` : `selectFile('${ep}')`;
+    const localOnly = mode === 'local';
+    const fileActions = [];
+    if (localOnly && isZipPath(path)) fileActions.push(`<button class="file-action" type="button" onclick="showExtractDialog('${ep}')">解压</button>`);
+    if (localOnly && isEditablePath(path)) fileActions.push(`<button class="file-action" type="button" onclick="openTextEditor('${ep}')">编辑</button>`);
+    fileActions.push(`<button class="file-action" type="button" onclick="downloadPath('${ep}')">下载</button>`);
+    fileActions.push(`<button class="file-action danger" type="button" onclick="showDelFileDialog('${ep}')">删除</button>`);
     const actions = isDir
         ? `<button class="file-action" type="button" onclick="downloadArchive(['${ep}'])">打包</button><button class="file-action danger" type="button" onclick="showDelFolderDialog('${ep}','${escPath(parentPath(path))}')">删除</button>`
-        : `<button class="file-action" type="button" onclick="downloadPath('${ep}')">下载</button><button class="file-action danger" type="button" onclick="showDelFileDialog('${ep}')">删除</button>`;
+        : fileActions.join('');
     return `<div class="file-tree-row${active}" style="--depth:${depth}" data-path="${escHtml(path)}">
         ${toggle}
         <label class="tree-check file-tree-check"><input type="checkbox" aria-label="选择 ${escHtml(item.name || path)}" onchange="toggleFileSelection('${ep}',this.checked)"${checked}></label>
@@ -637,6 +647,43 @@ function confirmDelFile(yes) {
     if (yes !== 1) return;
     const remote = mode === 'remote' && !!target;
     postAction(remote ? '/manage/remote/delFile' : '/delFile', { ...(remote ? { target } : {}), path: currentFile }, () => listFile(currentRoot), '删除失败');
+}
+
+let extractingPath = '';
+function showExtractDialog(path) {
+    extractingPath = path;
+    $('#extractPath').text(path);
+    $('#extractOverwrite').prop('checked', false);
+    openDialog('extractDialog');
+}
+function confirmExtract(yes) {
+    closeDialog('extractDialog');
+    if (yes !== 1) return;
+    const overwrite = $('#extractOverwrite').prop('checked') ? '1' : '0';
+    postJson('/manage/file/extract', { path: extractingPath, overwrite }, data => {
+        const count = Number(data.count || 0);
+        warnToast(count > 0 ? `已解压 ${count} 个文件` : '没有解压出文件（可能已存在，勾选覆盖后重试）');
+        listFile(currentRoot);
+    }, '解压失败');
+}
+
+let editingPath = '';
+function openTextEditor(path) {
+    editingPath = path;
+    $('#textEditorPath').text(path);
+    $('#textEditorContent').val('');
+    getJson('/manage/file/read?path=' + encodeURIComponent(path), data => {
+        $('#textEditorContent').val(data.content || '');
+        openDialog('textEditorDialog');
+    }, '读取文件失败');
+}
+function saveTextFile() {
+    const content = $('#textEditorContent').val();
+    postJson('/manage/file/save', { path: editingPath, content }, () => {
+        closeDialog('textEditorDialog');
+        warnToast('文件已保存');
+        listFile(currentRoot);
+    }, '保存失败');
 }
 
 function selectFile(path) { currentFile = path; $('#fileUrl').text('file:/' + path); openDialog('fileInfoDialog'); }

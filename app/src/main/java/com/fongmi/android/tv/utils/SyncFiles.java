@@ -153,6 +153,47 @@ public class SyncFiles {
         return count;
     }
 
+    /**
+     * 手动解压：把 zip 解压到指定目录。与 {@link #restoreArchive(File)} 不同，这里的条目标是
+     * 相对「目标目录」而非存储根目录，用于文件管理里对单个压缩包选择「解压到当前目录」。
+     *
+     * <p>沿用 {@link #normalize(String)} 与 {@link #inside(File, File)} 做 Zip Slip 防护：
+     * 条目里的 {@code ..}、绝对路径、越界路径都会被跳过。
+     *
+     * @param overwrite true 时覆盖同名文件，false 时跳过
+     * @return 实际写入的文件数
+     */
+    public static int extractArchiveTo(File archive, File dir, boolean overwrite) throws IOException {
+        if (archive == null || !archive.isFile() || archive.length() <= 0 || dir == null) return 0;
+        File base = dir.getCanonicalFile();
+        if (!base.isDirectory() || !inside(Path.root().getCanonicalFile(), base)) return 0;
+        int count = 0;
+        byte[] buffer = new byte[BUFFER_SIZE];
+        try (ZipInputStream zis = new ZipInputStream(new BufferedInputStream(new FileInputStream(archive), BUFFER_SIZE))) {
+            ZipEntry entry;
+            while ((entry = zis.getNextEntry()) != null) {
+                String path = normalize(entry.getName());
+                if (path.isEmpty()) continue;
+                File out = new File(base, path);
+                if (!inside(base, out)) continue;
+                if (entry.isDirectory()) {
+                    out.mkdirs();
+                } else {
+                    if (out.exists() && !overwrite) continue;
+                    try (BufferedOutputStream bos = new BufferedOutputStream(new FileOutputStream(Path.create(out)), BUFFER_SIZE)) {
+                        int read;
+                        while ((read = zis.read(buffer)) != -1) bos.write(buffer, 0, read);
+                    }
+                    if (entry.getTime() > 0) out.setLastModified(entry.getTime());
+                    count++;
+                }
+                zis.closeEntry();
+            }
+        }
+        SpiderDebug.log("sync", "extract to dir count=%d dir=%s file=%s", count, base, archive.getAbsolutePath());
+        return count;
+    }
+
     public static int countArchiveFiles(File archive, String path) throws IOException {
         if (archive == null || !archive.isFile() || archive.length() <= 0) return 0;
         String target = normalize(path);
