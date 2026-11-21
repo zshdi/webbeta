@@ -412,7 +412,6 @@
                     android:id="@+id/config"
                     android:layout_width="match_parent"
                     android:layout_height="38dp"
-                    android:checked="true"
                     android:text="@string/sync_item_config"
                     android:textColor="?attr/colorOnSurface"
                     app:buttonTint="@color/dialog_checkbox_tint" />
@@ -421,7 +420,6 @@
                     android:id="@+id/spider"
                     android:layout_width="match_parent"
                     android:layout_height="38dp"
-                    android:checked="true"
                     android:text="@string/sync_item_spider"
                     android:textColor="?attr/colorOnSurface"
                     app:buttonTint="@color/dialog_checkbox_tint" />
@@ -438,7 +436,6 @@
                     android:id="@+id/loginState"
                     android:layout_width="match_parent"
                     android:layout_height="38dp"
-                    android:checked="true"
                     android:text="@string/sync_item_login_state"
                     android:textColor="?attr/colorOnSurface"
                     app:buttonTint="@color/dialog_checkbox_tint" />
@@ -447,7 +444,6 @@
                     android:id="@+id/webHome"
                     android:layout_width="match_parent"
                     android:layout_height="38dp"
-                    android:checked="true"
                     android:text="@string/sync_item_webhome"
                     android:textColor="?attr/colorOnSurface"
                     app:buttonTint="@color/dialog_checkbox_tint" />
@@ -474,7 +470,6 @@
                     android:id="@+id/keep"
                     android:layout_width="match_parent"
                     android:layout_height="38dp"
-                    android:checked="true"
                     android:text="@string/sync_item_keep"
                     android:textColor="?attr/colorOnSurface"
                     app:buttonTint="@color/dialog_checkbox_tint" />
@@ -491,7 +486,6 @@
                     android:id="@+id/settings"
                     android:layout_width="match_parent"
                     android:layout_height="38dp"
-                    android:checked="true"
                     android:text="@string/sync_item_settings"
                     android:textColor="?attr/colorOnSurface"
                     app:buttonTint="@color/dialog_checkbox_tint" />
