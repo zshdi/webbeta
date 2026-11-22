@@ -110,7 +110,9 @@ public final class LabAutoStart {
                     // 从判定到主线程执行之间内容可能已加载完成（尤其 py 源只有分类、
                     // 分类请求很快返回）。执行前再确认一次，避免把用户已看到的内容刷掉。
                     if (VodConfig.get().isHomeReady()) return;
-                    RefreshEvent.home();
+                    // 代理就绪前 spider 可能已用无代理上下文缓存了源码/分类，直接 home() 会复用旧缓存，
+                    // 导致首页显示分类页内容。homeReload() 会先清 spider 缓存再重建，等同于手动强刷。
+                    RefreshEvent.homeReload();
                 });
                 return;
             }

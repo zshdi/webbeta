@@ -1117,6 +1117,9 @@ public class HomeActivity extends BaseActivity implements ExitConfirmDialog.List
     @Subscribe(threadMode = ThreadMode.MAIN)
     public void onRefreshEvent(RefreshEvent event) {
         switch (event.getType()) {
+            case HOME_RELOAD:
+                reloadConfig();
+                break;
             case HOME:
                 setTitle();
                 dismissStateIfConfigured();
