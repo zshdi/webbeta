@@ -256,6 +256,12 @@ public class VodFragment extends BaseFragment implements ConfigListener, SiteLis
     }
 
     private boolean reloadConfig(View view) {
+        reloadConfig();
+        return true;
+    }
+
+    /** 清空 spider 缓存并重建配置；手动长按与代理就绪补刷共用，避免复用旧缓存导致内容错位。 */
+    private void reloadConfig() {
         VodConfig.get().clear("mobile-vod-reload").config(getConfig()).load(new Callback() {
             @Override
             public void start() {
@@ -277,7 +283,6 @@ public class VodFragment extends BaseFragment implements ConfigListener, SiteLis
                 showContent();
             }
         });
-        return true;
     }
 
     private void onFilter(View view) {
@@ -447,6 +452,9 @@ public class VodFragment extends BaseFragment implements ConfigListener, SiteLis
     @Subscribe(threadMode = ThreadMode.MAIN)
     public void onRefreshEvent(RefreshEvent event) {
         switch (event.getType()) {
+            case HOME_RELOAD:
+                reloadConfig();
+                break;
             case HOME:
                 dismissStateIfConfigured();
                 if (mWeb != null && mWeb.isVisible()) {

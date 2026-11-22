@@ -14,6 +14,11 @@ public class RefreshEvent {
         EventBus.getDefault().post(new RefreshEvent(Type.HOME));
     }
 
+    /** 需要清空 spider 缓存后重新加载配置的首页刷新（代理就绪补刷用）。 */
+    public static void homeReload() {
+        EventBus.getDefault().post(new RefreshEvent(Type.HOME_RELOAD));
+    }
+
     public static void category() {
         EventBus.getDefault().post(new RefreshEvent(Type.CATEGORY));
     }
@@ -123,7 +128,7 @@ public class RefreshEvent {
     }
 
     public enum Type {
-        HOME, CATEGORY, HISTORY, KEEP, SIZE, UI_SCALE, THEME, LANGUAGE, LIVE, DETAIL, PLAYER, SUBTITLE, DANMAKU,
+        HOME, HOME_RELOAD, CATEGORY, HISTORY, KEEP, SIZE, UI_SCALE, THEME, LANGUAGE, LIVE, DETAIL, PLAYER, SUBTITLE, DANMAKU,
         VOD, VOD_CORE, VOD_RECOMMENDATIONS, VOD_PERSONAL, VOD_EPISODE_TITLES, VOD_RELATED_VIDEOS, CACHE
     }
 }

@@ -44,7 +44,9 @@ public class ProxyReadyRefreshNoDuplicateTest {
         String await = methodBody(read(AUTO_START), "private static void awaitProxyAndRefresh()");
         int post = await.indexOf("App.post(() -> {");
         assertTrue("补刷必须投递到主线程执行",
-                post >= 0 && await.contains("RefreshEvent.home();"));
+                post >= 0 && await.contains("RefreshEvent.homeReload();"));
+        assertTrue("代理就绪补刷必须先清 spider 缓存再重建，避免复用旧缓存导致首页显示分类页内容",
+                await.contains("homeReload()"));
         assertTrue("补刷投递到主线程后必须再确认一次未就绪，消除判定到执行之间的竞态",
                 await.indexOf("if (VodConfig.get().isHomeReady()) return;", post) > post);
         assertTrue("第一次就绪判定仍需保留，内容已加载时直接跳过探测",
