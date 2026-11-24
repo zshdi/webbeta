@@ -378,7 +378,7 @@ public class LocalSpiderActivity extends AppCompatActivity {
         int count = 0;
         for (int i = 0; i < persistentEntries.size(); i++) {
             if (!persistentList.isItemChecked(i)) continue;
-            LocalSpiderSetting.remove(persistentEntries.get(i).getPath());
+            cancelPersistent(persistentEntries.get(i).getPath());
             count++;
         }
         if (count == 0) {
@@ -410,7 +410,7 @@ public class LocalSpiderActivity extends AppCompatActivity {
         String path = file.getAbsolutePath();
         boolean added = !LocalSpiderSetting.contains(path);
         if (added) LocalSpiderSetting.add(path);
-        else LocalSpiderSetting.remove(path);
+        else cancelPersistent(path);
         Toast.makeText(this, added ? R.string.local_spider_added : R.string.local_spider_removed, Toast.LENGTH_SHORT).show();
         refresh();
     }
@@ -487,9 +487,14 @@ public class LocalSpiderActivity extends AppCompatActivity {
     private void cancelCurrentPersistent() {
         String path = LocalSpiderSetting.pathOf(VodConfig.get().getHome());
         if (TextUtils.isEmpty(path)) return;
-        LocalSpiderSetting.remove(path);
+        cancelPersistent(path);
         Toast.makeText(this, R.string.local_spider_current_cancelled, Toast.LENGTH_SHORT).show();
         refresh();
+    }
+
+    private void cancelPersistent(String path) {
+        LocalSpiderSetting.remove(path);
+        VodConfig.get().removeLocalSite(path);
     }
 
     private String canonical(File file) {
