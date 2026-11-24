@@ -4,11 +4,13 @@ import android.app.PendingIntent;
 import android.app.SearchManager;
 import android.content.Intent;
 import android.content.res.Configuration;
+import android.net.Uri;
 import android.os.Bundle;
 import android.text.TextUtils;
 import android.view.MenuItem;
 import android.view.View;
 import android.widget.RelativeLayout;
+import android.widget.Toast;
 
 import androidx.annotation.NonNull;
 import androidx.core.content.pm.ShortcutInfoCompat;
@@ -40,6 +42,7 @@ import com.fongmi.android.tv.receiver.ShortcutReceiver;
 import com.fongmi.android.tv.server.Server;
 import com.fongmi.android.tv.service.PlaybackService;
 import com.fongmi.android.tv.setting.AutoBackupPolicy;
+import com.fongmi.android.tv.setting.LocalSpiderSetting;
 import com.fongmi.android.tv.setting.Setting;
 import com.fongmi.android.tv.ui.base.BaseActivity;
 import com.fongmi.android.tv.ui.custom.FragmentStateManager;
@@ -150,7 +153,7 @@ public class HomeActivity extends BaseActivity implements NavigationBarView.OnIt
             change(intent.getIntExtra(EXTRA_NAV_POSITION, 0));
             intent.removeExtra(EXTRA_NAV_POSITION);
         } else if (Intent.ACTION_SEND.equals(intent.getAction())) {
-            VideoActivity.push(this, intent.getStringExtra(Intent.EXTRA_TEXT));
+            if (!handleSharedScript(intent)) VideoActivity.push(this, intent.getStringExtra(Intent.EXTRA_TEXT));
         } else if (Intent.ACTION_VIEW.equals(intent.getAction()) && intent.getData() != null) {
             PermissionUtil.requestFile(this, allGranted -> checkType(intent));
         } else if (Intent.ACTION_SEARCH.equals(intent.getAction())) {
@@ -164,6 +167,36 @@ public class HomeActivity extends BaseActivity implements NavigationBarView.OnIt
             loadLive("file:/" + FileChooser.getPathFromUri(intent.getData()));
         } else {
             VideoActivity.push(this, intent.getData().toString());
+        }
+    }
+
+    /**
+     * 外部分享 py/js 脚本时临时加载为爬虫源并切到首页，而不是当播放数据。
+     *
+     * <p>返回是否消费了本次分享：仅当带有 EXTRA_STREAM 且落地文件是受支持的脚本时才返回 true。
+     * 纯文本分享（如播放链接）或非脚本文件返回 false，交由原有推送逻辑处理。文件落到内部目录并按
+     * 内容去重，但不写入常驻注册表，符合「临时加载」语义。
+     */
+    private boolean handleSharedScript(Intent intent) {
+        Uri uri = intent.getParcelableExtra(Intent.EXTRA_STREAM);
+        if (uri == null) return false;
+        try {
+            String path = FileChooser.getPersistentPathFromUri(uri);
+            if (TextUtils.isEmpty(path) || !LocalSpiderSetting.isSupported(path)) {
+                Toast.makeText(this, R.string.local_spider_shared_invalid, Toast.LENGTH_SHORT).show();
+                return true;
+            }
+            Site site = LocalSpiderSetting.buildSite(path);
+            if (site.isEmpty()) {
+                Toast.makeText(this, R.string.local_spider_shared_failed, Toast.LENGTH_SHORT).show();
+                return true;
+            }
+            VodConfig.get().setHomeEphemeral(site);
+            Toast.makeText(this, getString(R.string.local_spider_shared_loaded, site.getName()), Toast.LENGTH_SHORT).show();
+            return true;
+        } catch (Exception e) {
+            Toast.makeText(this, R.string.local_spider_shared_failed, Toast.LENGTH_SHORT).show();
+            return true;
         }
     }
 
