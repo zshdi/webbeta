@@ -201,7 +201,8 @@ public final class DownloadActivity extends AppCompatActivity implements Downloa
 
     private void reload() {
         if (isFinishing() || isDestroyed()) return;
-        RecyclerView.LayoutManager currentManager = recycler == null ? null : recycler.getLayoutManager();
+        RecyclerView.LayoutManager baseManager = recycler == null ? null : recycler.getLayoutManager();
+        LinearLayoutManager currentManager = baseManager instanceof LinearLayoutManager ? (LinearLayoutManager) baseManager : null;
         int scrollPosition = currentManager == null ? RecyclerView.NO_POSITION : currentManager.findFirstVisibleItemPosition();
         int scrollOffset = 0;
         if (currentManager != null && scrollPosition != RecyclerView.NO_POSITION) {
