@@ -54,10 +54,11 @@ public class LocalSpiderActivity extends AppCompatActivity {
     private final List<Entry> persistentEntries = new ArrayList<>();
     private GridAdapter gridAdapter;
     private Toolbar toolbar;
+    private LinearLayout filterBar;
     private LinearLayout parentBar;
     private TextView parentDirText;
     private boolean includeSubdir = false;
-    private int filter = FILTER_ALL;
+    private int filter = FILTER_DIR;
     private File rootDir;
     private File currentDir;
     private ActivityResultLauncher<Intent> directoryLauncher;
@@ -86,7 +87,7 @@ public class LocalSpiderActivity extends AppCompatActivity {
             if (!paths.isEmpty()) {
                 LocalSpiderSetting.setDirectory(paths.get(0));
                 rootDir = currentDir = new File(paths.get(0));
-                filter = FILTER_ALL;
+                filter = FILTER_DIR;
                 refresh();
             }
         });
@@ -118,6 +119,7 @@ public class LocalSpiderActivity extends AppCompatActivity {
         filters.addView(filterButton(getString(R.string.local_spider_filter_py), FILTER_PY), rowParams(1));
         filters.addView(filterButton(getString(R.string.local_spider_filter_js), FILTER_JS), rowParams(1));
         filters.addView(filterButton(getString(R.string.local_spider_filter_dirs), FILTER_DIR), rowParams(1));
+        filterBar = filters;
         root.addView(filters, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         parentBar = new LinearLayout(this);
@@ -404,6 +406,7 @@ public class LocalSpiderActivity extends AppCompatActivity {
         }
         refreshSettings();
         refreshParentBar();
+        if (filterBar != null) refreshFilterButtons(filterBar);
     }
 
     private void refreshParentBar() {
@@ -442,6 +445,7 @@ public class LocalSpiderActivity extends AppCompatActivity {
         if (canonical(currentDir).equals(canonical(rootDir))) return;
         File parent = currentDir.getParentFile();
         currentDir = parent == null || !isWithinRoot(parent) ? rootDir : parent;
+        if (canonical(currentDir).equals(canonical(rootDir))) filter = FILTER_DIR;
         refresh();
     }
 
@@ -724,6 +728,7 @@ public class LocalSpiderActivity extends AppCompatActivity {
             holder.itemView.setOnClickListener(v -> {
                 if (file.isDirectory()) {
                     currentDir = file;
+                    if (filter == FILTER_DIR) filter = FILTER_ALL;
                     refresh();
                 } else {
                     load(file, LocalSpiderSetting.isPersistentEnabled());
