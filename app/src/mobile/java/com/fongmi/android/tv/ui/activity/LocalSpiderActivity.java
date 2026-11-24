@@ -11,6 +11,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.ArrayAdapter;
 import android.widget.Button;
+import android.widget.CompoundButton;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ListView;
@@ -205,12 +206,12 @@ public class LocalSpiderActivity extends AppCompatActivity {
         root.addView(actions, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(40)));
         addSpace(root, 6);
 
-        settingsIncludeSubdir = switchView(R.string.local_spider_include_subdir, includeSubdir, checked -> {
+        settingsIncludeSubdir = switchView(R.string.local_spider_include_subdir, includeSubdir, (button, checked) -> {
             includeSubdir = checked;
             refresh();
         });
         root.addView(settingsIncludeSubdir, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        settingsPersistent = switchView(R.string.local_spider_persistent, LocalSpiderSetting.isPersistentEnabled(), checked -> LocalSpiderSetting.setPersistentEnabled(checked));
+        settingsPersistent = switchView(R.string.local_spider_persistent, LocalSpiderSetting.isPersistentEnabled(), (button, checked) -> LocalSpiderSetting.setPersistentEnabled(checked));
         root.addView(settingsPersistent, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         addSpace(root, 8);
 
@@ -240,18 +241,14 @@ public class LocalSpiderActivity extends AppCompatActivity {
         return root;
     }
 
-    private MaterialSwitch switchView(int text, boolean checked, CheckedListener listener) {
+    private MaterialSwitch switchView(int text, boolean checked, CompoundButton.OnCheckedChangeListener listener) {
         MaterialSwitch view = new MaterialSwitch(this);
         view.setText(text);
         view.setTextColor(0xFFEEEEEE);
         view.setTextSize(13);
         view.setChecked(checked);
-        view.setOnCheckedChangeListener((button, isChecked) -> listener.onChecked(isChecked));
+        view.setOnCheckedChangeListener(listener);
         return view;
-    }
-
-    private interface CheckedListener {
-        void onChecked(boolean checked);
     }
 
     private Button button(String text, int color, View.OnClickListener listener) {
