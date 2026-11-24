@@ -155,7 +155,10 @@ public class HomeActivity extends BaseActivity implements NavigationBarView.OnIt
         } else if (Intent.ACTION_SEND.equals(intent.getAction())) {
             if (!handleSharedScript(intent)) VideoActivity.push(this, intent.getStringExtra(Intent.EXTRA_TEXT));
         } else if (Intent.ACTION_VIEW.equals(intent.getAction()) && intent.getData() != null) {
-            PermissionUtil.requestFile(this, allGranted -> checkType(intent));
+            PermissionUtil.requestFile(this, allGranted -> {
+                if (FileChooser.isSharedScriptUri(intent.getData())) loadSharedScript(intent.getData());
+                else checkType(intent);
+            });
         } else if (Intent.ACTION_SEARCH.equals(intent.getAction())) {
             String keyword = intent.getStringExtra(SearchManager.QUERY);
             if (!TextUtils.isEmpty(keyword)) SearchActivity.start(this, keyword);
@@ -179,7 +182,11 @@ public class HomeActivity extends BaseActivity implements NavigationBarView.OnIt
      */
     private boolean handleSharedScript(Intent intent) {
         Uri uri = intent.getParcelableExtra(Intent.EXTRA_STREAM);
-        if (uri == null) return false;
+        return uri != null && loadSharedScript(uri);
+    }
+
+    /** 把 Uri 指向的 py/js 脚本落地并按设置项临时/常驻加载；返回是否消费本次打开。 */
+    private boolean loadSharedScript(Uri uri) {
         try {
             String path = FileChooser.saveSharedScript(uri);
             if (TextUtils.isEmpty(path) || !LocalSpiderSetting.isSupported(path)) {
