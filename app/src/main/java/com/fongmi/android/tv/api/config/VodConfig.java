@@ -57,9 +57,10 @@ public class VodConfig extends BaseConfig {
 
     private static final String TAG = VodConfig.class.getSimpleName();
     private static final Pattern PROXY_PORT = Pattern.compile("(?:127\\.0\\.0\\.1|localhost):(\\d{2,5})");
-
     private volatile int proxyPort;
     private volatile boolean homeReady;
+    /** 临时加载的脚本首页：内存态，可跨配置重载（如代理就绪补刷）保留，重启即失效。 */
+    private volatile Site ephemeralHome;
 
     public int getProxyPort() {
         return proxyPort;
@@ -621,7 +622,11 @@ public class VodConfig extends BaseConfig {
         CustomCspSetting.Result custom = CustomCspSetting.inject(getSites());
         LocalSpiderSetting.inject(getSites());
         Site home = !custom.home().isEmpty() ? custom.home() : getSites().stream().filter(item -> item.getKey().equals(config.getHome())).findFirst().orElse(getSites().isEmpty() ? new Site() : getSites().get(0));
+        Site keepEphemeral = ephemeralHome;
         setHome(config, home, false);
+        // 配置重载（如代理就绪补刷）会 clear + 重解析：把仍有效的临时脚本首页挂回去，
+        // 避免用户正在查看的临时脚本被订阅配置的首页覆盖。重启后 ephemeralHome 为 null，不影响默认行为。
+        if (keepEphemeral != null) attachLocalSite(keepEphemeral);
     }
 
     private void initParse(Config config, JsonObject object) {
@@ -726,6 +731,7 @@ public class VodConfig extends BaseConfig {
     /** 临时加载：只切换内存首页，不写订阅配置。 */
     public void setHomeEphemeral(Site site) {
         attachLocalSite(site);
+        ephemeralHome = site;
         RefreshEvent.home();
     }
     /** 常驻加载：站点已在注册表，只负责加入当前内存列表并切换首页。 */
@@ -821,6 +827,7 @@ public class VodConfig extends BaseConfig {
     }
 
     private void setHome(Config config, Site site, boolean save) {
+        ephemeralHome = null;
         home = site;
         home.setSelected(true);
         config.setHome(home.getKey());
