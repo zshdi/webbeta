@@ -54,7 +54,7 @@ public class LocalSpiderActivity extends AppCompatActivity {
     private final List<Entry> persistentEntries = new ArrayList<>();
     private GridAdapter gridAdapter;
     private Toolbar toolbar;
-    private View parentBar;
+    private LinearLayout parentBar;
     private TextView parentDirText;
     private boolean includeSubdir = true;
     private int filter = FILTER_ALL;
@@ -129,9 +129,9 @@ public class LocalSpiderActivity extends AppCompatActivity {
         parentDirText.setTextSize(12);
         parentDirText.setMaxLines(1);
         parentDirText.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
-        ((LinearLayout) parentBar).addView(parentDirText, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        parentBar.addView(parentDirText, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         Button parentButton = button(getString(R.string.local_spider_parent), 0xFF7B5BD2, v -> navigateUp());
-        ((LinearLayout) parentBar).addView(parentButton, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(32)));
+        parentBar.addView(parentButton, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(32)));
         root.addView(parentBar, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         parentBar.setVisibility(View.GONE);
 
