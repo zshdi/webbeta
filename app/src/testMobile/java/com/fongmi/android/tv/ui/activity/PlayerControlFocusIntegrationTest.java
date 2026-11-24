@@ -202,7 +202,7 @@ public class PlayerControlFocusIntegrationTest {
     }
 
     @Test
-    public void leanbackControlWakeKeepsUserChosenFocusOutsideTheIntroRange() throws Exception {
+    public void leanbackControlWakeAlwaysPrefersIntroOutroByPosition() throws Exception {
         Path leanbackPath = findLeanbackJavaPath().resolve(Path.of("com", "fongmi", "android", "tv", "ui", "activity", "VideoActivity.java"));
         String leanback = new String(Files.readAllBytes(leanbackPath), StandardCharsets.UTF_8);
 
@@ -227,15 +227,17 @@ public class PlayerControlFocusIntegrationTest {
                 resolver.contains("hasRememberedFocus()") && resolver.contains("mBinding.control.action.next"));
 
         String wake = enclosingMethodBody(leanback, onKeyUp);
-        assertTrue("waking the control bar must not move focus away from the user's last control",
-                wake.contains("if (!hasRememberedFocus())")
-                        && wake.contains("showControl(getFocus2())"));
-        assertTrue("the intro/outro shortcut may only run when no user focus is remembered",
-                wake.indexOf("if (!hasRememberedFocus())") < wake.indexOf("canSetOpening"));
+        assertTrue("上键唤出控制栏不得再被记忆焦点门禁挡住片头/片尾快捷",
+                !wake.contains("if (!hasRememberedFocus())"));
+        assertTrue("片头/片尾快捷必须无条件按播放位置命中",
+                wake.contains("player().canSetOpening(position, duration)")
+                        && wake.contains("player().canSetEnding(position, duration)"));
+        assertTrue("无片头片尾可设时回落到默认控件",
+                wake.contains("showControl(getFocus2())"));
     }
 
     @Test
-    public void leanbackEndingShortcutOutranksRememberedFocusNearTheEnd() throws Exception {
+    public void leanbackEndingShortcutOutranksOpeningNearTheEnd() throws Exception {
         Path leanbackPath = findLeanbackJavaPath().resolve(Path.of("com", "fongmi", "android", "tv", "ui", "activity", "VideoActivity.java"));
         String leanback = new String(Files.readAllBytes(leanbackPath), StandardCharsets.UTF_8);
 
@@ -248,9 +250,9 @@ public class PlayerControlFocusIntegrationTest {
         String wake = enclosingMethodBody(leanback, onKeyUp);
         String predicate = enclosingMethodBody(leanback, due);
 
-        assertTrue("片尾区间必须优先于记忆焦点门禁：快播完时上键只能落在片尾按钮上",
+        assertTrue("片尾区间必须优先于片头判断：快播完时上键只能落在片尾按钮上",
                 wake.contains("isEndingShortcutDue(position, duration)")
-                        && wake.indexOf("isEndingShortcutDue") < wake.indexOf("if (!hasRememberedFocus())"));
+                        && wake.indexOf("isEndingShortcutDue") < wake.indexOf("canSetOpening"));
         assertTrue("片尾可设窗口仍以 canSetEnding 为准",
                 predicate.contains("player().canSetEnding(position, duration)"));
         assertTrue("只有后半程才抢焦点，短片开场仍给片头",
