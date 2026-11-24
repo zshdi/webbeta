@@ -74,6 +74,10 @@ public class LocalSpiderActivity extends AppCompatActivity {
         choose.setText(R.string.local_spider_choose_dir);
         choose.setOnClickListener(v -> FileChooser.from(directoryLauncher).showDirectory());
         root.addView(choose, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        Button loadAll = new Button(this);
+        loadAll.setText(R.string.local_spider_load_all);
+        loadAll.setOnClickListener(v -> loadAll());
+        root.addView(loadAll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         persistentSwitch = new com.google.android.material.materialswitch.MaterialSwitch(this);
         persistentSwitch.setText(R.string.local_spider_persistent);
@@ -126,6 +130,27 @@ public class LocalSpiderActivity extends AppCompatActivity {
         if (scripts.isEmpty()) Toast.makeText(this, R.string.local_spider_empty, Toast.LENGTH_SHORT).show();
     }
 
+    private void loadAll() {
+        if (scripts.isEmpty()) {
+            Toast.makeText(this, R.string.local_spider_empty, Toast.LENGTH_SHORT).show();
+            return;
+        }
+        List<Site> sites = new ArrayList<>();
+        for (File file : scripts) {
+            if (com.github.catvod.utils.Path.read(file).isEmpty()) continue;
+            Site site = LocalSpiderSetting.buildSite(file.getAbsolutePath());
+            if (!site.isEmpty()) sites.add(site);
+            if (persistentSwitch.isChecked()) LocalSpiderSetting.add(file.getAbsolutePath());
+            else LocalSpiderSetting.remove(file.getAbsolutePath());
+        }
+        if (sites.isEmpty()) {
+            Toast.makeText(this, R.string.local_spider_unreadable, Toast.LENGTH_SHORT).show();
+            return;
+        }
+        VodConfig.get().addLocalSites(sites);
+        Toast.makeText(this, getString(R.string.local_spider_loaded_all, sites.size()), Toast.LENGTH_SHORT).show();
+        finish();
+    }
     private void load(int position) {
         if (position < 0 || position >= scripts.size()) return;
         File file = scripts.get(position);
