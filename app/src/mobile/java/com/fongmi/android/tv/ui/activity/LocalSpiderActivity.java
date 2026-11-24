@@ -5,6 +5,7 @@ import android.content.Intent;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.text.TextUtils;
+import android.view.Gravity;
 import android.view.LayoutInflater;
 import android.view.MenuItem;
 import android.view.View;
@@ -53,6 +54,8 @@ public class LocalSpiderActivity extends AppCompatActivity {
     private final List<Entry> persistentEntries = new ArrayList<>();
     private GridAdapter gridAdapter;
     private Toolbar toolbar;
+    private View parentBar;
+    private TextView parentDirText;
     private boolean includeSubdir = true;
     private int filter = FILTER_ALL;
     private File rootDir;
@@ -117,6 +120,21 @@ public class LocalSpiderActivity extends AppCompatActivity {
         filters.addView(filterButton(getString(R.string.local_spider_filter_dirs), FILTER_DIR), rowParams(1));
         root.addView(filters, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
+        parentBar = new LinearLayout(this);
+        parentBar.setOrientation(LinearLayout.HORIZONTAL);
+        parentBar.setGravity(Gravity.CENTER_VERTICAL);
+        parentBar.setPadding(pad, 0, pad, pad);
+        parentDirText = new TextView(this);
+        parentDirText.setTextColor(0xFF666666);
+        parentDirText.setTextSize(12);
+        parentDirText.setMaxLines(1);
+        parentDirText.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
+        ((LinearLayout) parentBar).addView(parentDirText, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        Button parentButton = button(getString(R.string.local_spider_parent), 0xFF7B5BD2, v -> navigateUp());
+        ((LinearLayout) parentBar).addView(parentButton, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(32)));
+        root.addView(parentBar, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        parentBar.setVisibility(View.GONE);
+
         RecyclerView recyclerView = new RecyclerView(this);
         recyclerView.setBackgroundColor(0xFFF7F4F8);
         recyclerView.setLayoutManager(new GridLayoutManager(this, getSpanCount()));
@@ -156,7 +174,93 @@ public class LocalSpiderActivity extends AppCompatActivity {
             applyFilter();
             refreshFilterButtons((ViewGroup) v.getParent());
         });
+        button.setOnLongClickListener(v -> {
+            showBatchMenu(value);
+            return true;
+        });
         return button;
+    }
+
+    private void showBatchMenu(int targetFilter) {
+        CharSequence[] items = {
+                getString(R.string.local_spider_batch_load),
+                getString(R.string.local_spider_batch_cancel)
+        };
+        new AlertDialog.Builder(this).setTitle(getString(R.string.local_spider_batch_title, filterName(targetFilter)))
+                .setItems(items, (dialog, which) -> {
+                    if (which == 0) batchLoad(targetFilter);
+                    else batchCancel(targetFilter);
+                }).show();
+    }
+
+    private String filterName(int value) {
+        if (value == FILTER_PY) return getString(R.string.local_spider_filter_py);
+        if (value == FILTER_JS) return getString(R.string.local_spider_filter_js);
+        if (value == FILTER_DIR) return getString(R.string.local_spider_filter_dirs);
+        return getString(R.string.local_spider_filter_all);
+    }
+
+    private List<File> collectFilterScripts(int value) {
+        List<File> scripts = new ArrayList<>();
+        for (File file : collectScripts(currentDir, includeSubdir)) {
+            if (value == FILTER_PY && !isScript(file, ".py")) continue;
+            if (value == FILTER_JS && !isScript(file, ".js")) continue;
+            scripts.add(file);
+        }
+        return scripts;
+    }
+
+    private void batchLoad(int value) {
+        List<File> scripts = collectFilterScripts(value);
+        if (scripts.isEmpty()) {
+            Toast.makeText(this, R.string.local_spider_empty, Toast.LENGTH_SHORT).show();
+            return;
+        }
+        int loaded = applyScripts(scripts, settingsPersistent != null && settingsPersistent.isChecked());
+        if (loaded == 0) {
+            Toast.makeText(this, R.string.local_spider_unreadable, Toast.LENGTH_SHORT).show();
+            return;
+        }
+        VodConfig.get().addLocalSites(buildSites(scripts));
+        Toast.makeText(this, getString(R.string.local_spider_loaded_all, loaded), Toast.LENGTH_SHORT).show();
+        refresh();
+    }
+
+    private void batchCancel(int value) {
+        List<File> scripts = collectFilterScripts(value);
+        int count = 0;
+        for (File file : scripts) {
+            if (!LocalSpiderSetting.contains(file.getAbsolutePath())) continue;
+            cancelPersistent(file.getAbsolutePath());
+            count++;
+        }
+        if (count == 0) {
+            Toast.makeText(this, R.string.local_spider_no_selection, Toast.LENGTH_SHORT).show();
+            return;
+        }
+        Toast.makeText(this, getString(R.string.local_spider_batch_cancelled, count), Toast.LENGTH_SHORT).show();
+        refresh();
+    }
+
+    private List<Site> buildSites(List<File> scripts) {
+        List<Site> sites = new ArrayList<>();
+        for (File file : scripts) {
+            Site site = LocalSpiderSetting.buildSite(file.getAbsolutePath());
+            if (!site.isEmpty()) sites.add(site);
+        }
+        return sites;
+    }
+
+    private int applyScripts(List<File> scripts, boolean persistent) {
+        int count = 0;
+        for (File file : scripts) {
+            if (com.github.catvod.utils.Path.read(file).isEmpty()) continue;
+            if (LocalSpiderSetting.buildSite(file.getAbsolutePath()).isEmpty()) continue;
+            if (persistent) LocalSpiderSetting.add(file.getAbsolutePath());
+            else LocalSpiderSetting.remove(file.getAbsolutePath());
+            count++;
+        }
+        return count;
     }
 
     private void refreshFilterButtons(ViewGroup parent) {
@@ -202,8 +306,9 @@ public class LocalSpiderActivity extends AppCompatActivity {
         settingsBack = button(getString(R.string.local_spider_parent), 0xFF333333, v -> navigateUp());
         actions.addView(settingsBack, rowParams(1));
         actions.addView(button(getString(R.string.local_spider_choose_dir), 0xFF333333, v -> FileChooser.from(directoryLauncher).showDirectory()), rowParams(1));
-        actions.addView(button(getString(R.string.local_spider_load_all), 0xFF355C7D, v -> loadAll()), rowParams(1));
         root.addView(actions, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(40)));
+        Button loadAll = button(getString(R.string.local_spider_load_all), 0xFF355C7D, v -> loadAll());
+        root.addView(loadAll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(40)));
         addSpace(root, 6);
 
         settingsIncludeSubdir = switchView(R.string.local_spider_include_subdir, includeSubdir, (button, checked) -> {
@@ -298,6 +403,18 @@ public class LocalSpiderActivity extends AppCompatActivity {
             applyFilter();
         }
         refreshSettings();
+        refreshParentBar();
+    }
+
+    private void refreshParentBar() {
+        if (parentBar == null || parentDirText == null) return;
+        boolean show = canNavigateUp();
+        parentBar.setVisibility(show ? View.VISIBLE : View.GONE);
+        if (show) parentDirText.setText(getString(R.string.local_spider_current_dir, currentDir == null ? "" : currentDir.getAbsolutePath()));
+    }
+
+    private boolean canNavigateUp() {
+        return rootDir != null && currentDir != null && !canonical(currentDir).equals(canonical(rootDir));
     }
 
     private void applyFilter() {
@@ -429,7 +546,7 @@ public class LocalSpiderActivity extends AppCompatActivity {
         if (settingsView == null) return;
         String directory = LocalSpiderSetting.getDirectory();
         settingsDirText.setText(TextUtils.isEmpty(directory) ? getString(R.string.local_spider_no_dir) : getString(R.string.local_spider_current_dir, currentDir == null ? directory : currentDir.getAbsolutePath()));
-        settingsBack.setVisibility(rootDir != null && currentDir != null && !canonical(currentDir).equals(canonical(rootDir)) ? View.VISIBLE : View.GONE);
+        settingsBack.setVisibility(canNavigateUp() ? View.VISIBLE : View.GONE);
         settingsIncludeSubdir.setChecked(includeSubdir);
         settingsPersistent.setChecked(LocalSpiderSetting.isPersistentEnabled());
 
