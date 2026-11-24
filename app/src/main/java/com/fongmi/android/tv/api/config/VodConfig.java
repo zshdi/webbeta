@@ -281,6 +281,8 @@ public class VodConfig extends BaseConfig {
     @Override
     protected void beforeLoad() {
         CspWarmup.reset();
+        // 每轮配置加载前清零"代理是否被真正使用"，界定补刷判定的统计窗口。
+        com.github.catvod.net.OkHttp.selector().resetProxyUsed();
     }
 
     @Override

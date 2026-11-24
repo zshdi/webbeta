@@ -103,20 +103,25 @@ public final class LabAutoStart {
     private static void awaitProxyAndRefresh() {
         long deadline = System.currentTimeMillis() + PROBE_TIMEOUT;
         while (System.currentTimeMillis() < deadline) {
-            if (VodConfig.get().isHomeReady()) return;
-            int port = VodConfig.get().getProxyPort();
-            if (port > 0 && portOpen(port) && REFRESHED.compareAndSet(false, true)) {
-                App.post(() -> {
-                    // 从判定到主线程执行之间内容可能已加载完成（尤其 py 源只有分类、
-                    // 分类请求很快返回）。执行前再确认一次，避免把用户已看到的内容刷掉。
-                    if (VodConfig.get().isHomeReady()) return;
-                    // 代理就绪前 spider 可能已用无代理上下文缓存了源码/分类，直接 home() 会复用旧缓存，
-                    // 导致首页显示分类页内容。homeReload() 会先清 spider 缓存再重建，等同于手动强刷。
-                    RefreshEvent.homeReload();
-                });
-                return;
-            }
+            // 统一在每轮末尾 sleep，代理未命中时也走这里等待下一轮探测。
             try {
+                if (VodConfig.get().isHomeReady()) return;
+                // 仅当本轮加载确有请求命中代理规则时才考虑补刷：本地源 / 直连源加载慢不该被误刷。
+                // proxyUsed 由首页请求异步置位，未命中时继续探测，不能提前退出。
+                if (com.github.catvod.net.OkHttp.selector().isProxyUsed()) {
+                    int port = VodConfig.get().getProxyPort();
+                    if (port > 0 && portOpen(port) && REFRESHED.compareAndSet(false, true)) {
+                        App.post(() -> {
+                            // 从判定到主线程执行之间内容可能已加载完成（尤其 py 源只有分类、
+                            // 分类请求很快返回）。执行前再确认一次，避免把用户已看到的内容刷掉。
+                            if (VodConfig.get().isHomeReady()) return;
+                            // 代理就绪前 spider 可能已用无代理上下文缓存了源码/分类，直接 home() 会复用旧缓存，
+                            // 导致首页显示分类页内容。homeReload() 会先清 spider 缓存再重建，等同于手动强刷。
+                            RefreshEvent.homeReload();
+                        });
+                        return;
+                    }
+                }
                 Thread.sleep(PROBE_INTERVAL);
             } catch (InterruptedException ignored) {
                 return;
