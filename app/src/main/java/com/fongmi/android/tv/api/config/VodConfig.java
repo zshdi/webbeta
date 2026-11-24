@@ -626,7 +626,10 @@ public class VodConfig extends BaseConfig {
         setHome(config, home, false);
         // 配置重载（如代理就绪补刷）会 clear + 重解析：把仍有效的临时脚本首页挂回去，
         // 避免用户正在查看的临时脚本被订阅配置的首页覆盖。重启后 ephemeralHome 为 null，不影响默认行为。
-        if (keepEphemeral != null) attachLocalSite(keepEphemeral);
+        if (keepEphemeral != null) {
+            ephemeralHome = keepEphemeral;
+            attachLocalSite(keepEphemeral);
+        }
     }
 
     private void initParse(Config config, JsonObject object) {
