@@ -181,7 +181,7 @@ public class HomeActivity extends BaseActivity implements NavigationBarView.OnIt
         Uri uri = intent.getParcelableExtra(Intent.EXTRA_STREAM);
         if (uri == null) return false;
         try {
-            String path = FileChooser.getPersistentPathFromUri(uri);
+            String path = FileChooser.saveSharedScript(uri);
             if (TextUtils.isEmpty(path) || !LocalSpiderSetting.isSupported(path)) {
                 Toast.makeText(this, R.string.local_spider_shared_invalid, Toast.LENGTH_SHORT).show();
                 return true;
@@ -191,8 +191,16 @@ public class HomeActivity extends BaseActivity implements NavigationBarView.OnIt
                 Toast.makeText(this, R.string.local_spider_shared_failed, Toast.LENGTH_SHORT).show();
                 return true;
             }
-            VodConfig.get().setHomeEphemeral(site);
-            Toast.makeText(this, getString(R.string.local_spider_shared_loaded, site.getName()), Toast.LENGTH_SHORT).show();
+            boolean persistent = LocalSpiderSetting.isPersistentEnabled();
+            if (persistent) {
+                LocalSpiderSetting.add(path);
+                VodConfig.get().setHomeLocal(site);
+                Toast.makeText(this, getString(R.string.local_spider_shared_persistent, site.getName()), Toast.LENGTH_SHORT).show();
+            } else {
+                LocalSpiderSetting.remove(path);
+                VodConfig.get().setHomeEphemeral(site);
+                Toast.makeText(this, getString(R.string.local_spider_shared_loaded, site.getName()), Toast.LENGTH_SHORT).show();
+            }
             return true;
         } catch (Exception e) {
             Toast.makeText(this, R.string.local_spider_shared_failed, Toast.LENGTH_SHORT).show();

@@ -3176,6 +3176,7 @@
     <string name="local_spider_load_all">加载当前目录全部文件</string>
     <string name="local_spider_loaded_all">已加载 %1$d 个脚本</string>
     <string name="local_spider_shared_loaded">已临时加载分享脚本：%1$s</string>
+    <string name="local_spider_shared_persistent">已常驻加载分享脚本：%1$s</string>
     <string name="local_spider_shared_invalid">分享的文件不是 py/js 脚本</string>
     <string name="local_spider_shared_failed">分享脚本加载失败</string>
     <string name="local_spider_batch_title">%1$s 批量操作</string>
