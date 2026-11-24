@@ -2,6 +2,7 @@ package com.fongmi.android.tv.ui.activity;
 
 import android.app.AlertDialog;
 import android.content.Intent;
+import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.text.TextUtils;
 import android.view.View;
@@ -36,13 +37,17 @@ import java.util.List;
 public class LocalSpiderActivity extends AppCompatActivity {
 
     private TextView dirText;
-    private TextView currentText;
     private Button back;
-    private Button cancelCurrent;
     private MaterialSwitch includeSubdir;
     private MaterialSwitch persistentSwitch;
-    private ListView listView;
-    private ArrayAdapter<String> adapter;
+    private TextView currentText;
+    private Button cancelCurrent;
+    private TextView persistentTitle;
+    private ListView persistentList;
+    private final List<Entry> persistentEntries = new ArrayList<>();
+    private ArrayAdapter<String> persistentAdapter;
+    private ListView fileList;
+    private ArrayAdapter<String> fileAdapter;
     private final List<File> entries = new ArrayList<>();
     private File rootDir;
     private File currentDir;
@@ -70,71 +75,89 @@ public class LocalSpiderActivity extends AppCompatActivity {
     }
 
     private View createView() {
-        int pad = dp(16);
+        int pad = dp(12);
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(0xFF121212);
         root.setPadding(pad, pad, pad, pad);
 
+        LinearLayout header = card();
         dirText = new TextView(this);
-        dirText.setTextColor(0xFFFFFFFF);
-        dirText.setTextSize(15);
-        root.addView(dirText);
+        dirText.setTextColor(0xFFBBBBBB);
+        dirText.setTextSize(13);
+        dirText.setMaxLines(1);
+        dirText.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
+        header.addView(dirText);
+        addSpace(header, 8);
 
-        back = new Button(this);
-        back.setText(R.string.local_spider_parent);
-        back.setOnClickListener(v -> navigateUp());
-        root.addView(back, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-
-        Button choose = new Button(this);
-        choose.setText(R.string.local_spider_choose_dir);
-        choose.setOnClickListener(v -> FileChooser.from(directoryLauncher).showDirectory());
-        root.addView(choose, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        LinearLayout actions = new LinearLayout(this);
+        actions.setOrientation(LinearLayout.HORIZONTAL);
+        back = button(getString(R.string.local_spider_parent), 0xFF2A2A2A, v -> navigateUp());
+        actions.addView(back, rowParams(1));
+        actions.addView(button(getString(R.string.local_spider_choose_dir), 0xFF2A2A2A, v -> FileChooser.from(directoryLauncher).showDirectory()), rowParams(1));
+        actions.addView(button(getString(R.string.local_spider_load_all), 0xFF355C7D, v -> loadAll()), rowParams(1));
+        header.addView(actions, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(40)));
+        addSpace(header, 4);
 
         includeSubdir = new MaterialSwitch(this);
         includeSubdir.setText(R.string.local_spider_include_subdir);
         includeSubdir.setTextColor(0xFFFFFFFF);
+        includeSubdir.setTextSize(13);
         includeSubdir.setChecked(true);
         includeSubdir.setOnCheckedChangeListener((button, checked) -> refresh());
-        root.addView(includeSubdir, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-
-        Button loadAll = new Button(this);
-        loadAll.setText(R.string.local_spider_load_all);
-        loadAll.setOnClickListener(v -> loadAll());
-        root.addView(loadAll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        header.addView(includeSubdir, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         persistentSwitch = new MaterialSwitch(this);
         persistentSwitch.setText(R.string.local_spider_persistent);
         persistentSwitch.setTextColor(0xFFFFFFFF);
+        persistentSwitch.setTextSize(13);
         persistentSwitch.setChecked(LocalSpiderSetting.isPersistentEnabled());
         persistentSwitch.setOnCheckedChangeListener((button, checked) -> LocalSpiderSetting.setPersistentEnabled(checked));
-        root.addView(persistentSwitch, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        header.addView(persistentSwitch, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        root.addView(header, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        addSpace(root, 10);
 
-        LinearLayout currentCard = new LinearLayout(this);
-        currentCard.setOrientation(LinearLayout.VERTICAL);
-        currentCard.setBackgroundColor(0xFF1E1E1E);
-        currentCard.setPadding(pad, pad, pad, pad);
+        LinearLayout currentCard = card();
         currentText = new TextView(this);
         currentText.setTextColor(0xFFFFFFFF);
         currentText.setTextSize(14);
         currentCard.addView(currentText);
-        cancelCurrent = new Button(this);
-        cancelCurrent.setText(R.string.local_spider_cancel_current);
+        cancelCurrent = button(getString(R.string.local_spider_cancel_current), 0xFF8A3B3B, v -> cancelCurrentPersistent());
         cancelCurrent.setVisibility(View.GONE);
-        currentCard.addView(cancelCurrent, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        currentCard.addView(cancelCurrent, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(38)));
         root.addView(currentCard, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        addSpace(root, 10);
+
+        LinearLayout manageCard = card();
+        persistentTitle = new TextView(this);
+        persistentTitle.setTextColor(0xFFFFFFFF);
+        persistentTitle.setTextSize(14);
+        manageCard.addView(persistentTitle);
+        addSpace(manageCard, 6);
+        LinearLayout manageActions = new LinearLayout(this);
+        manageActions.setOrientation(LinearLayout.HORIZONTAL);
+        manageActions.addView(button(getString(R.string.local_spider_select_all), 0xFF2A2A2A, v -> toggleSelectAll()), rowParams(1));
+        manageActions.addView(button(getString(R.string.local_spider_cancel_selected), 0xFF8A3B3B, v -> cancelSelected()), rowParams(1));
+        manageCard.addView(manageActions, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(38)));
+        persistentList = new ListView(this);
+        persistentList.setChoiceMode(ListView.CHOICE_MODE_MULTIPLE);
+        persistentAdapter = new ArrayAdapter<String>(this, R.layout.item_local_spider_persistent, android.R.id.text1, new ArrayList<>());
+        persistentList.setAdapter(persistentAdapter);
+        manageCard.addView(persistentList, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(150)));
+        root.addView(manageCard, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        addSpace(root, 10);
 
         TextView tip = new TextView(this);
         tip.setText(R.string.local_spider_tip);
-        tip.setTextColor(0xFFAAAAAA);
-        tip.setTextSize(13);
+        tip.setTextColor(0xFF999999);
+        tip.setTextSize(12);
         root.addView(tip);
+        addSpace(root, 4);
 
-        listView = new ListView(this);
-        adapter = new ArrayAdapter<String>(this, android.R.layout.simple_list_item_1, new ArrayList<>()) {
-        };
-        listView.setAdapter(adapter);
-        listView.setOnItemClickListener((parent, view, position, id) -> {
+        fileList = new ListView(this);
+        fileAdapter = new ArrayAdapter<String>(this, android.R.layout.simple_list_item_1, new ArrayList<>());
+        fileList.setAdapter(fileAdapter);
+        fileList.setOnItemClickListener((parent, view, position, id) -> {
             if (position < 0 || position >= entries.size()) return;
             File file = entries.get(position);
             if (file.isDirectory()) {
@@ -144,15 +167,53 @@ public class LocalSpiderActivity extends AppCompatActivity {
                 load(file, persistentSwitch.isChecked());
             }
         });
-        listView.setOnItemLongClickListener((parent, view, position, id) -> {
+        fileList.setOnItemLongClickListener((parent, view, position, id) -> {
             if (position < 0 || position >= entries.size()) return false;
             File file = entries.get(position);
             if (file.isDirectory()) return false;
             showScriptMenu(file);
             return true;
         });
-        root.addView(listView, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+        root.addView(fileList, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
         return root;
+    }
+
+    private LinearLayout card() {
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setBackgroundColor(0xFF1C1C1C);
+        GradientDrawable background = new GradientDrawable();
+        background.setColor(0xFF1C1C1C);
+        background.setCornerRadius(dp(10));
+        card.setBackground(background);
+        card.setPadding(dp(12), dp(10), dp(12), dp(10));
+        return card;
+    }
+
+    private Button button(String text, int color, View.OnClickListener listener) {
+        Button button = new Button(this);
+        button.setText(text);
+        button.setTextColor(0xFFFFFFFF);
+        button.setTextSize(13);
+        button.setAllCaps(false);
+        button.setMinHeight(dp(36));
+        button.setPadding(dp(6), 0, dp(6), 0);
+        GradientDrawable background = new GradientDrawable();
+        background.setColor(color);
+        background.setCornerRadius(dp(8));
+        button.setBackground(background);
+        button.setOnClickListener(listener);
+        return button;
+    }
+
+    private LinearLayout.LayoutParams rowParams(float weight) {
+        return new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, weight);
+    }
+
+    private void addSpace(LinearLayout parent, int dp) {
+        View space = new View(this);
+        space.setLayoutParams(new LinearLayout.LayoutParams(1, this.dp(dp)));
+        parent.addView(space);
     }
 
     private void requestStorageThenRefresh() {
@@ -165,8 +226,9 @@ public class LocalSpiderActivity extends AppCompatActivity {
             dirText.setText(R.string.local_spider_no_dir);
             rootDir = currentDir = null;
             entries.clear();
-            adapter.clear();
-            adapter.notifyDataSetChanged();
+            fileAdapter.clear();
+            fileAdapter.notifyDataSetChanged();
+            refreshPersistent();
             updateCurrentCard();
             return;
         }
@@ -177,16 +239,20 @@ public class LocalSpiderActivity extends AppCompatActivity {
         entries.clear();
         File[] files = currentDir.listFiles();
         if (files != null) {
-            Arrays.sort(files, Comparator.comparing(File::isDirectory).reversed().thenComparing(File::getName, String.CASE_INSENSITIVE_ORDER));
+            Arrays.sort(files, comparingEntries());
             for (File file : files) if (file.isDirectory() || LocalSpiderSetting.isScriptFile(file)) entries.add(file);
         }
         List<String> names = new ArrayList<>();
         for (File file : entries) names.add(entryName(file));
-        adapter.clear();
-        adapter.addAll(names);
-        adapter.notifyDataSetChanged();
-        if (entries.isEmpty()) Toast.makeText(this, R.string.local_spider_empty, Toast.LENGTH_SHORT).show();
+        fileAdapter.clear();
+        fileAdapter.addAll(names);
+        fileAdapter.notifyDataSetChanged();
+        refreshPersistent();
         updateCurrentCard();
+    }
+
+    private Comparator<File> comparingEntries() {
+        return Comparator.comparing(File::isDirectory).reversed().thenComparing(File::getName, String.CASE_INSENSITIVE_ORDER);
     }
 
     private void navigateUp() {
@@ -237,7 +303,7 @@ public class LocalSpiderActivity extends AppCompatActivity {
         if (dir == null) return result;
         File[] files = dir.listFiles();
         if (files == null) return result;
-        Arrays.sort(files, Comparator.comparing(File::isDirectory).reversed().thenComparing(File::getName, String.CASE_INSENSITIVE_ORDER));
+        Arrays.sort(files, comparingEntries());
         for (File file : files) {
             if (LocalSpiderSetting.isScriptFile(file)) result.add(file);
             else if (recursive && file.isDirectory()) result.addAll(collectScripts(file, true));
@@ -288,6 +354,39 @@ public class LocalSpiderActivity extends AppCompatActivity {
         }
         Toast.makeText(this, getString(R.string.local_spider_loaded, file.getName()), Toast.LENGTH_SHORT).show();
         finish();
+    }
+
+    private void refreshPersistent() {
+        persistentEntries.clear();
+        persistentEntries.addAll(LocalSpiderSetting.entries());
+        List<String> labels = new ArrayList<>();
+        for (Entry entry : persistentEntries) labels.add(entry.getName() + " — " + entry.getPath());
+        persistentAdapter.clear();
+        persistentAdapter.addAll(labels);
+        persistentAdapter.notifyDataSetChanged();
+        persistentTitle.setText(getString(R.string.local_spider_persistent_manager, persistentEntries.size()));
+    }
+
+    private void toggleSelectAll() {
+        if (persistentEntries.isEmpty()) return;
+        boolean allChecked = true;
+        for (int i = 0; i < persistentEntries.size(); i++) if (!persistentList.isItemChecked(i)) allChecked = false;
+        for (int i = 0; i < persistentEntries.size(); i++) persistentList.setItemChecked(i, !allChecked);
+    }
+
+    private void cancelSelected() {
+        int count = 0;
+        for (int i = 0; i < persistentEntries.size(); i++) {
+            if (!persistentList.isItemChecked(i)) continue;
+            LocalSpiderSetting.remove(persistentEntries.get(i).getPath());
+            count++;
+        }
+        if (count == 0) {
+            Toast.makeText(this, R.string.local_spider_no_selection, Toast.LENGTH_SHORT).show();
+            return;
+        }
+        Toast.makeText(this, getString(R.string.local_spider_batch_cancelled, count), Toast.LENGTH_SHORT).show();
+        refresh();
     }
 
     private void showScriptMenu(File file) {
@@ -383,11 +482,14 @@ public class LocalSpiderActivity extends AppCompatActivity {
         String status = getString(persistent ? R.string.local_spider_resident : R.string.local_spider_temp);
         currentText.setText(getString(R.string.local_spider_current_source, new File(path).getName(), status));
         cancelCurrent.setVisibility(persistent ? View.VISIBLE : View.GONE);
-        cancelCurrent.setOnClickListener(v -> {
-            LocalSpiderSetting.remove(path);
-            Toast.makeText(this, R.string.local_spider_current_cancelled, Toast.LENGTH_SHORT).show();
-            refresh();
-        });
+    }
+
+    private void cancelCurrentPersistent() {
+        String path = LocalSpiderSetting.pathOf(VodConfig.get().getHome());
+        if (TextUtils.isEmpty(path)) return;
+        LocalSpiderSetting.remove(path);
+        Toast.makeText(this, R.string.local_spider_current_cancelled, Toast.LENGTH_SHORT).show();
+        refresh();
     }
 
     private String canonical(File file) {
