@@ -741,6 +741,29 @@ public class VodConfig extends BaseConfig {
         home.setSelected(true);
         getSites().forEach(item -> item.setSelected(home));
     }
+    /** 批量加入本地站点，不改变当前首页。 */
+    public void addLocalSites(List<Site> items) {
+        if (items == null || items.isEmpty()) return;
+        if (sites == null) sites = new ArrayList<>();
+        List<Site> valid = new ArrayList<>();
+        for (Site item : items) {
+            if (item == null || item.isEmpty()) continue;
+            valid.add(item);
+            final String key = item.getKey();
+            sites.removeIf(site -> LocalSpiderSetting.isLocalSite(site) && site.getKey().equals(key));
+        }
+        if (valid.isEmpty()) return;
+        sites.addAll(0, valid);
+        if (home == null) {
+            getSites().forEach(site -> site.setSelected(false));
+        } else {
+            Site current = getSites().stream().filter(site -> site.getKey().equals(home.getKey())).findFirst().orElse(null);
+            if (current != null) home = current;
+            home.setSelected(true);
+            getSites().forEach(site -> site.setSelected(home));
+        }
+        RefreshEvent.home();
+    }
     public String getWall() {
         return TextUtils.isEmpty(wall) ? "" : wall;
     }

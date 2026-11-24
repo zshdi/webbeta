@@ -3137,4 +3137,6 @@
     <string name="local_spider_empty">目录中没有 py/js 文件</string>
     <string name="local_spider_loaded">已加载：%1$s</string>
     <string name="local_spider_unreadable">脚本不可读取</string>
+    <string name="local_spider_load_all">加载当前目录全部文件</string>
+    <string name="local_spider_loaded_all">已加载 %1$d 个脚本</string>
 </resources>
