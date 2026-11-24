@@ -67,6 +67,11 @@ public class Loader {
             if (TextUtils.isEmpty(source)) throw new IllegalStateException("Empty asset python script: " + api);
             return source;
         }
+        if (api.startsWith("file://")) {
+            String source = Path.read(new File(api.substring("file://".length())));
+            if (TextUtils.isEmpty(source)) throw new IllegalStateException("Empty local python script: " + api);
+            return source;
+        }
         if (!api.startsWith("http")) return api;
         File cache = Path.py(name);
         try (Response response = OkHttp.newCall(OkHttp.client(15000), api).execute()) {

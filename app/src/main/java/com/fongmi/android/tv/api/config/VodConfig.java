@@ -27,6 +27,7 @@ import com.fongmi.android.tv.setting.InterfaceFailoverPolicy;
 import com.fongmi.android.tv.setting.InterfaceFailoverState;
 import com.fongmi.android.tv.setting.InterfaceOrderStore;
 import com.fongmi.android.tv.setting.GroupRuleConfig;
+import com.fongmi.android.tv.setting.LocalSpiderSetting;
 import com.fongmi.android.tv.setting.Setting;
 import com.fongmi.android.tv.theme.WebHtvAlertDialogBuilder;
 import com.fongmi.android.tv.utils.Notify;
@@ -618,6 +619,7 @@ public class VodConfig extends BaseConfig {
         Map<String, Site> items = Site.findAll().stream().collect(Collectors.toMap(Site::getKey, Function.identity()));
         getSites().forEach(site -> site.sync(items.get(site.getKey())));
         CustomCspSetting.Result custom = CustomCspSetting.inject(getSites());
+        LocalSpiderSetting.inject(getSites());
         Site home = !custom.home().isEmpty() ? custom.home() : getSites().stream().filter(item -> item.getKey().equals(config.getHome())).findFirst().orElse(getSites().isEmpty() ? new Site() : getSites().get(0));
         setHome(config, home, false);
     }
@@ -721,7 +723,16 @@ public class VodConfig extends BaseConfig {
         setHome(getConfig(), site, true);
         RefreshEvent.home();
     }
-
+    /** 临时加载：只替换内存站点列表与当前首页，不写订阅配置。 */
+    public void setHomeEphemeral(Site site) {
+        if (sites == null) sites = new ArrayList<>();
+        sites.removeIf(item -> LocalSpiderSetting.isLocalSite(item) && item.getKey().equals(site.getKey()));
+        sites.add(0, site);
+        home = site;
+        home.setSelected(true);
+        getSites().forEach(item -> item.setSelected(home));
+        RefreshEvent.home();
+    }
     public String getWall() {
         return TextUtils.isEmpty(wall) ? "" : wall;
     }

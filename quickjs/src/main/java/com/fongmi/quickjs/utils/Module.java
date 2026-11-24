@@ -25,6 +25,7 @@ public class Module {
         if (name.startsWith("http")) cache.put(name, content = OkHttp.string(name));
         else if (name.startsWith("assets")) cache.put(name, content = Asset.read(name));
         else if (name.startsWith("lib/")) cache.put(name, content = Asset.read("js/" + name));
+        else if (name.startsWith("file://")) cache.put(name, content = com.github.catvod.utils.Path.read(new java.io.File(name.substring("file://".length()))));
         return content;
     }
 
