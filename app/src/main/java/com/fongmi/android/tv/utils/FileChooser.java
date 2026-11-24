@@ -13,6 +13,7 @@ import android.os.Build;
 import android.os.Environment;
 import android.provider.DocumentsContract;
 import android.provider.MediaStore;
+import android.text.TextUtils;
 
 import androidx.activity.result.ActivityResultLauncher;
 
@@ -99,6 +100,43 @@ public class FileChooser {
     /** 为长期保存的配置导入项返回持久路径，避免系统 cache 清理或同名文件覆盖。 */
     public static String getPersistentPathFromUri(Uri uri) {
         return getPathFromUri(App.get(), uri, true);
+    }
+
+    /**
+     * 把分享的 py/js 脚本按原文件名落到外部固定目录（WebHTV/py、WebHTV/js）。
+     *
+     * <p>与配置导入不同，分享脚本是临时测试/可常驻的本地脚本，放在用户可见的外部目录，
+     * 同名覆盖、不按内容去重、不累积。目录由 {@code Path.root("WebHTV", ...)} 生成。
+     *
+     * @return 落地后的绝对路径，非 py/js 或失败返回 null
+     */
+    public static String saveSharedScript(Uri uri) {
+        if (uri == null) return null;
+        String name = getNameColumn(App.get(), uri);
+        if (TextUtils.isEmpty(name) && ContentResolver.SCHEME_FILE.equalsIgnoreCase(uri.getScheme())) {
+            name = new File(uri.getPath()).getName();
+        }
+        if (TextUtils.isEmpty(name)) return null;
+        String lower = name.toLowerCase(Locale.ROOT);
+        boolean py = lower.endsWith(".py");
+        if (!py && !lower.endsWith(".js")) return null;
+        name = sharedScriptName(name);
+        try (InputStream is = App.get().getContentResolver().openInputStream(uri)) {
+            if (is == null) return null;
+            File dir = Path.root("WebHTV", py ? "py" : "js");
+            if (!dir.isDirectory() && !dir.mkdirs()) return null;
+            File target = new File(dir, name);
+            Path.write(target, is);
+            return target.isFile() && target.length() > 0 ? target.getAbsolutePath() : null;
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /** 保留中文等可读字符，只去掉 Android 文件名非法字符与首尾空白。 */
+    private static String sharedScriptName(String name) {
+        String base = new File(name).getName().replaceAll("[\\\\/:*?\"<>|\\r\\n\\t]", "_").trim();
+        return base.isEmpty() ? "shared_script" : base;
     }
 
     public static List<String> getPathsFromIntent(Intent intent) {
