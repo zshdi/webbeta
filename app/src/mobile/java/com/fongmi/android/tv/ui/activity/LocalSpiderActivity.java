@@ -56,7 +56,7 @@ public class LocalSpiderActivity extends AppCompatActivity {
     private Toolbar toolbar;
     private LinearLayout parentBar;
     private TextView parentDirText;
-    private boolean includeSubdir = true;
+    private boolean includeSubdir = false;
     private int filter = FILTER_ALL;
     private File rootDir;
     private File currentDir;
