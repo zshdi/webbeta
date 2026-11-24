@@ -3175,4 +3175,7 @@
     <string name="local_spider_unreadable">脚本不可读取</string>
     <string name="local_spider_load_all">加载当前目录全部文件</string>
     <string name="local_spider_loaded_all">已加载 %1$d 个脚本</string>
+    <string name="local_spider_batch_title">%1$s 批量操作</string>
+    <string name="local_spider_batch_load">批量加载</string>
+    <string name="local_spider_batch_cancel">批量取消</string>
 </resources>
