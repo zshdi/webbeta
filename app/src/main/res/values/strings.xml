@@ -3134,7 +3134,7 @@
     <string name="local_spider_no_dir">当前目录：未选择</string>
     <string name="local_spider_persistent">加入常驻列表（默认临时加载）</string>
     <string name="local_spider_tip">点图标直接打开，长按可重命名 / 删除。目录、批量和常驻管理在右上角设置</string>
-    <string name="local_spider_grid_title">Python 脚本</string>
+    <string name="local_spider_grid_title">本地脚本</string>
     <string name="local_spider_settings">设置</string>
     <string name="local_spider_filter_all">全部</string>
     <string name="local_spider_filter_py">py</string>
