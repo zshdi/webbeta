@@ -53,9 +53,32 @@ public class ProxyReadyRefreshNoDuplicateTest {
                 await.indexOf("if (VodConfig.get().isHomeReady()) return;") < post);
     }
 
+    @Test
+    public void refreshRequiresActualProxyUsage() throws Exception {
+        String await = methodBody(read(AUTO_START), "private static void awaitProxyAndRefresh()");
+        assertTrue("补刷必须先判断本轮是否有请求真正命中代理规则（方案 C：按实际使用而非仅端口）",
+                await.contains("com.github.catvod.net.OkHttp.selector().isProxyUsed()"));
+        assertTrue("补刷判定必须保留端口连通检查，确认代理进程真的起来了",
+                await.contains("portOpen(port)"));
+    }
+
+    @Test
+    public void selectorMarksProxyUsedOnHitAndVodConfigResetsIt() throws Exception {
+        String selector = read("catvod/src/main/java/com/github/catvod/net/OkProxySelector.java");
+        String select = methodBody(selector, "public List<java.net.Proxy> select(URI uri)");
+        assertTrue("代理规则命中且存在可用代理时必须记录 proxyUsed",
+                select.contains("proxyUsed = true;"));
+        assertTrue("空代理回退不得记为已使用代理",
+                select.contains("getProxies().isEmpty()"));
+        String beforeLoad = methodBody(read("app/src/main/java/com/fongmi/android/tv/api/config/VodConfig.java"), "protected void beforeLoad()");
+        assertTrue("每轮配置加载前必须重置 proxyUsed，界定统计窗口",
+                beforeLoad.contains("resetProxyUsed()"));
+    }
+
     private static String read(String relative) throws Exception {
         Path path = Path.of(relative);
         if (!Files.exists(path) && relative.startsWith("app/")) path = Path.of(relative.substring(4));
+        if (!Files.exists(path) && !relative.startsWith("app/")) path = Path.of("..", relative);
         return new String(Files.readAllBytes(path), StandardCharsets.UTF_8).replace("\r\n", "\n");
     }
 

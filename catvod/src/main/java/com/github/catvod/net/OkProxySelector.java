@@ -21,6 +21,7 @@ public class OkProxySelector extends ProxySelector {
     private final List<Proxy> proxy;
     private final ProxySelector system;
     private final DebugEventLimiter debugLogLimiter;
+    private volatile boolean proxyUsed;
     private boolean authSet;
 
     public OkProxySelector() {
@@ -56,6 +57,16 @@ public class OkProxySelector extends ProxySelector {
         return proxy;
     }
 
+    /** 本轮配置加载是否有请求真正命中过代理规则（用于代理就绪补刷判定）。 */
+    public boolean isProxyUsed() {
+        return proxyUsed;
+    }
+
+    /** 由 VodConfig 在开始新一轮配置加载前重置，界定"本轮"范围。 */
+    public void resetProxyUsed() {
+        proxyUsed = false;
+    }
+
     private List<java.net.Proxy> fallback(URI uri) {
         return system != null ? system.select(uri) : List.of(java.net.Proxy.NO_PROXY);
     }
@@ -69,9 +80,14 @@ public class OkProxySelector extends ProxySelector {
         for (Proxy item : proxy) {
             for (String rule : item.getHosts()) {
                 if (!matches(host, rule)) continue;
-                List<java.net.Proxy> selected = item.getProxies().isEmpty() ? fallback(uri, "empty-proxy") : item.getProxies();
-                logSelection(uri, "hit", host, rule, item.getName(), selected.size());
-                return selected;
+                if (item.getProxies().isEmpty()) {
+                    logSelection(uri, "hit", host, rule, item.getName(), 0);
+                    return fallback(uri, "empty-proxy");
+                }
+                // 真正命中代理规则且存在可用代理：记录本轮已使用代理。
+                proxyUsed = true;
+                logSelection(uri, "hit", host, rule, item.getName(), item.getProxies().size());
+                return item.getProxies();
             }
         }
         return fallback(uri, "no-match");
