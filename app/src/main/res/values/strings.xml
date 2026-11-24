@@ -3128,4 +3128,13 @@
     <string name="plugin_manager_perm_episode_data">Episode data (plugin.data.episode)</string>
     <string name="plugin_panel_title">Plugin panel</string>
     <string name="crash_action_failed">Action failed. Please try again.</string>
+    <string name="local_spider_title">本地脚本源</string>
+    <string name="local_spider_choose_dir">选择目录</string>
+    <string name="local_spider_current_dir">当前目录：%1$s</string>
+    <string name="local_spider_no_dir">当前目录：未选择</string>
+    <string name="local_spider_persistent">加入常驻列表（默认临时加载）</string>
+    <string name="local_spider_tip">点击 .py / .js 文件直接加载并进入首页</string>
+    <string name="local_spider_empty">目录中没有 py/js 文件</string>
+    <string name="local_spider_loaded">已加载：%1$s</string>
+    <string name="local_spider_unreadable">脚本不可读取</string>
 </resources>
