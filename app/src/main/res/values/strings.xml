@@ -3158,6 +3158,11 @@
     <string name="local_spider_renamed">已重命名</string>
     <string name="local_spider_deleted">已删除</string>
     <string name="local_spider_current_cancelled">已取消当前源常驻</string>
+    <string name="local_spider_persistent_manager">常驻源管理（%1$d）</string>
+    <string name="local_spider_select_all">全选/取消</string>
+    <string name="local_spider_cancel_selected">取消选中常驻</string>
+    <string name="local_spider_no_selection">未选择常驻源</string>
+    <string name="local_spider_batch_cancelled">已取消 %1$d 个常驻源</string>
     <string name="local_spider_empty">目录中没有 py/js 文件</string>
     <string name="local_spider_loaded">已加载：%1$s</string>
     <string name="local_spider_unreadable">脚本不可读取</string>
