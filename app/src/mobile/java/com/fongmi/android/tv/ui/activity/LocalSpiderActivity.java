@@ -58,7 +58,7 @@ public class LocalSpiderActivity extends AppCompatActivity {
     private LinearLayout parentBar;
     private TextView parentDirText;
     private boolean includeSubdir = false;
-    private int filter = FILTER_DIR;
+    private int filter = FILTER_ALL;
     private File rootDir;
     private File currentDir;
     private ActivityResultLauncher<Intent> directoryLauncher;
