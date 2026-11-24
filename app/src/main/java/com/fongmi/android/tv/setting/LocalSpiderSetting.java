@@ -67,10 +67,22 @@ public final class LocalSpiderSetting {
         return site;
     }
 
-    public static String key(String path) {
+    /** 从本地站点 api 中还原脚本绝对路径；非本地站点返回空。 */
+    public static String pathOf(Site site) {
+        if (site == null || site.isEmpty()) return "";
+        String api = site.getApi();
+        if (TextUtils.isEmpty(api) || !api.startsWith("file://")) return "";
+        String path = api.substring("file://".length());
+        int index = path.lastIndexOf('#');
+        if (index > 0) path = path.substring(0, index);
         File file = scriptFile(path);
-        if (file == null) return KEY_PREFIX + "empty";
-        return KEY_PREFIX + Util.md5(file.getAbsolutePath());
+        return file == null ? "" : file.getAbsolutePath();
+    }
+
+    public static String key(String path) {
+        String absolute = absolutePath(path);
+        if (TextUtils.isEmpty(absolute)) return KEY_PREFIX + "empty";
+        return KEY_PREFIX + Util.md5(absolute);
     }
 
     public static boolean isLocalSite(Site site) {
@@ -117,12 +129,26 @@ public final class LocalSpiderSetting {
     }
 
     public static synchronized void remove(String path) {
-        File file = scriptFile(path);
-        if (file == null) return;
-        String absolute = file.getAbsolutePath();
+        String absolute = absolutePath(path);
+        if (TextUtils.isEmpty(absolute)) return;
         List<Entry> list = entries();
         Iterator<Entry> iterator = list.iterator();
         while (iterator.hasNext()) if (absolute.equals(iterator.next().path)) iterator.remove();
+        save(list);
+    }
+
+    public static synchronized void rename(String oldPath, String newPath) {
+        File newFile = scriptFile(newPath);
+        if (TextUtils.isEmpty(oldPath) || newFile == null) return;
+        String absoluteOld = absolutePath(oldPath);
+        String absoluteNew = newFile.getAbsolutePath();
+        List<Entry> list = entries();
+        for (Entry entry : list) {
+            if (absoluteOld.equals(entry.getPath())) {
+                entry.path = absoluteNew;
+                entry.name = displayName(newFile.getName());
+            }
+        }
         save(list);
     }
 
@@ -159,6 +185,14 @@ public final class LocalSpiderSetting {
 
     private static File registryFile() {
         return Path.files(REGISTRY);
+    }
+
+    private static String absolutePath(String path) {
+        if (TextUtils.isEmpty(path)) return "";
+        String value = path.startsWith("file://") ? path.substring("file://".length()) : path;
+        int index = value.lastIndexOf('#');
+        if (index > 0) value = value.substring(0, index);
+        return value.isEmpty() ? "" : new File(value).getAbsolutePath();
     }
 
     private static File scriptFile(String path) {

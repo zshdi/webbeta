@@ -764,6 +764,38 @@ public class VodConfig extends BaseConfig {
         }
         RefreshEvent.home();
     }
+    /** 重命名本地脚本后替换内存站点与首页引用。 */
+    public void replaceLocalSite(String oldPath, Site site) {
+        if (sites == null || site == null || site.isEmpty()) return;
+        String oldKey = LocalSpiderSetting.key(oldPath);
+        boolean wasHome = home != null && oldKey.equals(home.getKey());
+        for (int i = 0; i < sites.size(); i++) {
+            if (oldKey.equals(sites.get(i).getKey())) {
+                sites.set(i, site);
+                break;
+            }
+        }
+        if (wasHome) {
+            setHome(getConfig(), site, true);
+        } else if (home != null) {
+            getSites().forEach(item -> item.setSelected(home));
+        }
+        RefreshEvent.home();
+    }
+    /** 删除本地脚本后同步清理内存站点；若删的是当前源则切到第一个源。 */
+    public void removeLocalSite(String path) {
+        if (sites == null) return;
+        String key = LocalSpiderSetting.key(path);
+        boolean wasHome = home != null && key.equals(home.getKey());
+        sites.removeIf(site -> LocalSpiderSetting.isLocalSite(site) && key.equals(site.getKey()));
+        if (wasHome) {
+            Site next = sites.isEmpty() ? new Site() : sites.get(0);
+            setHome(getConfig(), next, true);
+        } else if (home != null) {
+            getSites().forEach(site -> site.setSelected(home));
+        }
+        RefreshEvent.home();
+    }
     public String getWall() {
         return TextUtils.isEmpty(wall) ? "" : wall;
     }
