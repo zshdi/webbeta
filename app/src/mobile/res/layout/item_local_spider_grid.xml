@@ -26,7 +26,7 @@
         android:ellipsize="end"
         android:gravity="center"
         android:maxLines="2"
-        android:textColor="#FF1A1A1A"
+        android:textColor="#FFEEEEEE"
         android:textSize="14sp" />
 
     <TextView
@@ -42,6 +42,6 @@
         android:paddingEnd="8dp"
         android:paddingTop="2dp"
         android:paddingBottom="2dp"
-        android:textColor="#FF7761A7"
+        android:textColor="#FFBFA9E8"
         android:textSize="11sp" />
 </LinearLayout>

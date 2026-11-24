@@ -100,14 +100,14 @@ public class LocalSpiderActivity extends AppCompatActivity {
         int pad = dp(12);
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(0xFFF7F4F8);
+        root.setBackgroundColor(0xFF1B1B1F);
         root.setPadding(0, 0, 0, 0);
 
         toolbar = new Toolbar(this);
         toolbar.setTitle(R.string.local_spider_grid_title);
-        toolbar.setTitleTextColor(0xFF111111);
-        toolbar.setSubtitleTextColor(0xFF888888);
-        toolbar.setBackgroundColor(0xFFF7F4F8);
+        toolbar.setTitleTextColor(0xFFEEEEEE);
+        toolbar.setSubtitleTextColor(0xFF9A9AA2);
+        toolbar.setBackgroundColor(0xFF1B1B1F);
         toolbar.inflateMenu(R.menu.menu_local_spider);
         toolbar.setOnMenuItemClickListener(this::onMenuItemClick);
         root.addView(toolbar, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(56)));
@@ -127,7 +127,7 @@ public class LocalSpiderActivity extends AppCompatActivity {
         parentBar.setGravity(Gravity.CENTER_VERTICAL);
         parentBar.setPadding(pad, 0, pad, pad);
         parentDirText = new TextView(this);
-        parentDirText.setTextColor(0xFF666666);
+        parentDirText.setTextColor(0xFFBBBBBB);
         parentDirText.setTextSize(12);
         parentDirText.setMaxLines(1);
         parentDirText.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
@@ -138,7 +138,7 @@ public class LocalSpiderActivity extends AppCompatActivity {
         parentBar.setVisibility(View.GONE);
 
         RecyclerView recyclerView = new RecyclerView(this);
-        recyclerView.setBackgroundColor(0xFFF7F4F8);
+        recyclerView.setBackgroundColor(0xFF1B1B1F);
         recyclerView.setLayoutManager(new GridLayoutManager(this, getSpanCount()));
         recyclerView.setPadding(pad, 0, pad, dp(16));
         recyclerView.setClipToPadding(false);
@@ -148,7 +148,7 @@ public class LocalSpiderActivity extends AppCompatActivity {
 
         TextView tip = new TextView(this);
         tip.setText(R.string.local_spider_tip);
-        tip.setTextColor(0xFF888888);
+        tip.setTextColor(0xFF9A9AA2);
         tip.setTextSize(12);
         tip.setPadding(pad, 0, pad, pad);
         root.addView(tip);
@@ -163,12 +163,12 @@ public class LocalSpiderActivity extends AppCompatActivity {
         Button button = new Button(this);
         button.setText(text);
         button.setTag(value);
-        button.setTextColor(filter == value ? 0xFFFFFFFF : 0xFF555555);
+        button.setTextColor(filter == value ? 0xFFFFFFFF : 0xFFBBBBBB);
         button.setTextSize(13);
         button.setAllCaps(false);
         button.setMinHeight(dp(36));
         GradientDrawable background = new GradientDrawable();
-        background.setColor(filter == value ? 0xFF7B5BD2 : 0xFFFFFFFF);
+        background.setColor(filter == value ? 0xFF7B5BD2 : 0xFF2A2A30);
         background.setCornerRadius(dp(999));
         button.setBackground(background);
         button.setOnClickListener(v -> {
@@ -272,9 +272,9 @@ public class LocalSpiderActivity extends AppCompatActivity {
             Button button = (Button) view;
             int value = (int) button.getTag();
             boolean selected = value == filter;
-            button.setTextColor(selected ? 0xFFFFFFFF : 0xFF555555);
+            button.setTextColor(selected ? 0xFFFFFFFF : 0xFFBBBBBB);
             GradientDrawable background = new GradientDrawable();
-            background.setColor(selected ? 0xFF7B5BD2 : 0xFFFFFFFF);
+            background.setColor(selected ? 0xFF7B5BD2 : 0xFF2A2A30);
             background.setCornerRadius(dp(999));
             button.setBackground(background);
         }
