@@ -60,6 +60,19 @@
                 <data android:mimeType="application/javascript" />
                 <data android:mimeType="application/octet-stream" />
             </intent-filter>
+            <!-- QQ「用其他应用打开」对 .js/.py 发出 VIEW + content/file Uri，常不带 MIME
+                 或带上面未声明的 MIME，导致上面带 mimeType 的 filter 匹配不到。这里只按 scheme
+                 兜底（filter 不声明 mimeType 即匹配任意/无 MIME），让壳子出现在选择列表，
+                 交给 HomeActivity 按文件名判脚本（FileChooser.isSharedScriptUri）临时加载。
+                 非脚本文件仍走原有 push/直播链路，不会误判。 -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+
+                <data android:scheme="content" />
+                <data android:scheme="file" />
+            </intent-filter>
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
 

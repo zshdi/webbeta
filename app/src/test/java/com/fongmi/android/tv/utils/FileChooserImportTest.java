@@ -1,6 +1,7 @@
 package com.fongmi.android.tv.utils;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
@@ -105,6 +106,40 @@ public class FileChooserImportTest {
                     dir.getCanonicalFile(), file.getParentFile().getCanonicalFile());
             assertTrue(file.isFile());
         }
+    }
+
+    /**
+     * QQ「用其他应用打开」把 .js/.py 以 ACTION_VIEW + content/file Uri 发出，且常不带 MIME。
+     * mobile manifest 必须有只按 scheme 兜底的 VIEW filter，HomeActivity 再按文件名判脚本；
+     * 电视端不需要这条，保持零改动。
+     */
+    @Test
+    public void mobileManifestOpensMimeLessSharedScriptsFromView() throws Exception {
+        String mobile = readRepoFile("app/src/mobile/AndroidManifest.xml");
+        String leanback = readRepoFile("app/src/leanback/AndroidManifest.xml");
+        String home = readRepoFile("app/src/mobile/java/com/fongmi/android/tv/ui/activity/HomeActivity.java");
+        assertTrue("QQ 用其他应用打开 .js/.py 走 VIEW，需无 MIME 的 content/file 兜底 filter",
+                mobile.contains("<data android:scheme=\"content\" />\n                <data android:scheme=\"file\" />\n            </intent-filter>"));
+        assertTrue("ACTION_VIEW 分支需按文件名识别脚本，避免无 MIME 时被当播放链接",
+                home.contains("if (FileChooser.isSharedScriptUri(intent.getData())) loadSharedScript(intent.getData());"));
+        assertFalse("电视端不需要此项，保持零改动",
+                leanback.contains("<data android:scheme=\"content\" />\n                <data android:scheme=\"file\" />\n            </intent-filter>"));
+    }
+
+    /** 工作目录可能是仓库根或 app/，两种都兼容地定位仓库内文件。 */
+    private static String readRepoFile(String relative) throws Exception {
+        java.nio.file.Path dir = java.nio.file.Path.of("").toAbsolutePath();
+        for (int i = 0; i < 6 && dir != null; i++) {
+            java.nio.file.Path direct = dir.resolve(relative);
+            if (java.nio.file.Files.isRegularFile(direct)) return new String(java.nio.file.Files.readAllBytes(direct), StandardCharsets.UTF_8);
+            java.nio.file.Path parent = dir.getParent();
+            if (parent != null) {
+                java.nio.file.Path fromParent = parent.resolve(relative);
+                if (java.nio.file.Files.isRegularFile(fromParent)) return new String(java.nio.file.Files.readAllBytes(fromParent), StandardCharsets.UTF_8);
+            }
+            dir = parent;
+        }
+        throw new AssertionError("找不到仓库文件: " + relative);
     }
 
     private static int countFiles(File dir) {
