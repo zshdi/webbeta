@@ -25,7 +25,7 @@ import java.util.Locale;
 public final class LocalSpiderSetting {
 
     public static final String KEY_PREFIX = "__local_spider_";
-    private static final String REGISTRY = "TV/LocalSpider/sites.json";
+    private static final String REGISTRY = "local_spider_sites.json";
     private static final String KEY_DIR = "local_spider_dir";
     private static final String KEY_PERSIST = "local_spider_persist";
 
@@ -158,7 +158,7 @@ public final class LocalSpiderSetting {
     }
 
     private static File registryFile() {
-        return Path.local(REGISTRY);
+        return Path.files(REGISTRY);
     }
 
     private static File scriptFile(String path) {
