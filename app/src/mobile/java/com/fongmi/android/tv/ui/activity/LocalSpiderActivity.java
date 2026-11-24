@@ -11,7 +11,6 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.ArrayAdapter;
 import android.widget.Button;
-import android.widget.CompoundButton;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ListView;
@@ -241,14 +240,18 @@ public class LocalSpiderActivity extends AppCompatActivity {
         return root;
     }
 
-    private MaterialSwitch switchView(int text, boolean checked, CompoundButton.OnCheckedChangeListener listener) {
+    private MaterialSwitch switchView(int text, boolean checked, CheckedListener listener) {
         MaterialSwitch view = new MaterialSwitch(this);
         view.setText(text);
         view.setTextColor(0xFFEEEEEE);
         view.setTextSize(13);
         view.setChecked(checked);
-        view.setOnCheckedChangeListener(listener);
+        view.setOnCheckedChangeListener((button, isChecked) -> listener.onChecked(isChecked));
         return view;
+    }
+
+    private interface CheckedListener {
+        void onChecked(boolean checked);
     }
 
     private Button button(String text, int color, View.OnClickListener listener) {
