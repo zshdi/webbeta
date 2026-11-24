@@ -112,10 +112,7 @@ public class FileChooser {
      */
     public static String saveSharedScript(Uri uri) {
         if (uri == null) return null;
-        String name = getNameColumn(App.get(), uri);
-        if (TextUtils.isEmpty(name) && ContentResolver.SCHEME_FILE.equalsIgnoreCase(uri.getScheme())) {
-            name = new File(uri.getPath()).getName();
-        }
+        String name = sharedScriptNameFromUri(uri);
         if (TextUtils.isEmpty(name)) return null;
         String lower = name.toLowerCase(Locale.ROOT);
         boolean py = lower.endsWith(".py");
@@ -131,6 +128,24 @@ public class FileChooser {
         } catch (Exception e) {
             return null;
         }
+    }
+
+    /** 从 Uri 读取原始文件名（content 的 DISPLAY_NAME 或 file 的路径名）。 */
+    public static String sharedScriptNameFromUri(Uri uri) {
+        if (uri == null) return null;
+        String name = getNameColumn(App.get(), uri);
+        if (TextUtils.isEmpty(name) && ContentResolver.SCHEME_FILE.equalsIgnoreCase(uri.getScheme())) {
+            name = new File(uri.getPath()).getName();
+        }
+        return name;
+    }
+
+    /** Uri 指向的文件是否为受支持的 py/js 脚本（仅查文件名，不落地）。 */
+    public static boolean isSharedScriptUri(Uri uri) {
+        String name = sharedScriptNameFromUri(uri);
+        if (TextUtils.isEmpty(name)) return false;
+        String lower = name.toLowerCase(Locale.ROOT);
+        return lower.endsWith(".py") || lower.endsWith(".js");
     }
 
     /** 保留中文等可读字符，只去掉 Android 文件名非法字符与首尾空白。 */
