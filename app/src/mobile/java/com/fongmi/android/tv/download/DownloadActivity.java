@@ -10,6 +10,7 @@ import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.CheckBox;
+import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
@@ -20,6 +21,7 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.recyclerview.widget.GridLayoutManager;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
@@ -56,6 +58,7 @@ public final class DownloadActivity extends AppCompatActivity implements Downloa
 
     private static final int ROW_GROUP = 0;
     private static final int ROW_EPISODE = 1;
+    private static final int ROW_CARD = 2;
 
     private static final class Row {
         final int type;
@@ -76,8 +79,14 @@ public final class DownloadActivity extends AppCompatActivity implements Downloa
     private final Set<String> selected = new LinkedHashSet<>();
     private final Adapter adapter = new Adapter();
     private androidx.recyclerview.widget.LinearLayoutManager layoutManager;
+    private GridLayoutManager gridLayoutManager;
+    private RecyclerView recycler;
+    private String activeGroupKey;
+    private int savedGridPosition = RecyclerView.NO_POSITION;
 
     private TextView empty;
+    private LinearLayout detailBar;
+    private TextView detailTitle;
     private TextView selectionMode;
     private TextView selectAll;
     private TextView deleteSelected;
@@ -99,6 +108,23 @@ public final class DownloadActivity extends AppCompatActivity implements Downloa
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(0xFF1B1B1F);
 
+        detailBar = new LinearLayout(this);
+        detailBar.setOrientation(LinearLayout.HORIZONTAL);
+        detailBar.setGravity(Gravity.CENTER_VERTICAL);
+        detailBar.setBackgroundColor(0xFF232329);
+        detailBar.setPadding(dp(16), dp(10), dp(16), dp(10));
+        TextView detailBack = actionButton(this, R.string.download_detail_back);
+        detailTitle = new TextView(this);
+        detailTitle.setTextColor(0xFFFFFFFF);
+        detailTitle.setTextSize(16);
+        detailTitle.setSingleLine(true);
+        detailTitle.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
+        detailBar.addView(detailBack);
+        detailBar.addView(detailTitle, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        detailBack.setOnClickListener(view -> exitGroupDetail());
+        detailBar.setVisibility(View.GONE);
+        root.addView(detailBar, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
         root.addView(buildSelectionBar());
 
         empty = new TextView(this);
@@ -108,9 +134,10 @@ public final class DownloadActivity extends AppCompatActivity implements Downloa
         empty.setPadding(dp(16), dp(48), dp(16), dp(48));
         root.addView(empty, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        RecyclerView recycler = new RecyclerView(this);
+        recycler = new RecyclerView(this);
         layoutManager = new LinearLayoutManager(this);
-        recycler.setLayoutManager(layoutManager);
+        gridLayoutManager = new GridLayoutManager(this, gridSpanCount());
+        recycler.setLayoutManager(gridLayoutManager);
         recycler.setAdapter(adapter);
         recycler.setHasFixedSize(false);
         root.addView(recycler, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
@@ -120,6 +147,7 @@ public final class DownloadActivity extends AppCompatActivity implements Downloa
             @Override
             public void handleOnBackPressed() {
                 if (selecting) exitSelection();
+                else if (activeGroupKey != null) exitGroupDetail();
                 else finish();
             }
         });
@@ -173,10 +201,11 @@ public final class DownloadActivity extends AppCompatActivity implements Downloa
 
     private void reload() {
         if (isFinishing() || isDestroyed()) return;
-        int scrollPosition = layoutManager == null ? 0 : layoutManager.findFirstVisibleItemPosition();
+        RecyclerView.LayoutManager currentManager = recycler == null ? null : recycler.getLayoutManager();
+        int scrollPosition = currentManager == null ? RecyclerView.NO_POSITION : currentManager.findFirstVisibleItemPosition();
         int scrollOffset = 0;
-        if (layoutManager != null && scrollPosition != RecyclerView.NO_POSITION) {
-            View first = layoutManager.findViewByPosition(scrollPosition);
+        if (currentManager != null && scrollPosition != RecyclerView.NO_POSITION) {
+            View first = currentManager.findViewByPosition(scrollPosition);
             if (first != null) scrollOffset = first.getTop();
         }
         List<DownloadTask> snapshot = DownloadManager.get().tasks();
@@ -202,15 +231,17 @@ public final class DownloadActivity extends AppCompatActivity implements Downloa
             members.add(task);
         }
         rows.clear();
-        for (Map.Entry<String, List<DownloadTask>> entry : groups.entrySet()) {
-            List<DownloadTask> members = entry.getValue();
-            if (members.size() <= 1) {
-                rows.add(new Row(ROW_EPISODE, entry.getKey(), members.get(0)));
+        if (activeGroupKey != null) {
+            List<DownloadTask> members = groups.get(activeGroupKey);
+            if (members == null || members.isEmpty()) {
+                activeGroupKey = null;
             } else {
-                rows.add(new Row(ROW_GROUP, entry.getKey(), members.get(0)));
-                if (expanded.contains(entry.getKey())) {
-                    for (DownloadTask task : members) rows.add(new Row(ROW_EPISODE, entry.getKey(), task));
-                }
+                for (DownloadTask task : members) rows.add(new Row(ROW_EPISODE, activeGroupKey, task));
+            }
+        }
+        if (activeGroupKey == null) {
+            for (Map.Entry<String, List<DownloadTask>> entry : groups.entrySet()) {
+                rows.add(new Row(ROW_CARD, entry.getKey(), entry.getValue().get(0)));
             }
         }
         Set<String> liveIds = new HashSet<>();
@@ -220,9 +251,54 @@ public final class DownloadActivity extends AppCompatActivity implements Downloa
 
         empty.setVisibility(items.isEmpty() ? View.VISIBLE : View.GONE);
         updateSelectionUi();
-        adapter.notifyDataSetChanged();
-        if (layoutManager != null && scrollPosition != RecyclerView.NO_POSITION && scrollPosition < rows.size()) {
-            layoutManager.scrollToPositionWithOffset(scrollPosition, scrollOffset);
+        syncViewMode();
+
+        boolean detail = activeGroupKey != null;
+        RecyclerView.LayoutManager wanted = detail ? layoutManager : gridLayoutManager;
+        if (recycler.getLayoutManager() != wanted) {
+            recycler.setLayoutManager(wanted);
+            recycler.scrollToPosition(0);
+        } else {
+            adapter.notifyDataSetChanged();
+            if (scrollPosition != RecyclerView.NO_POSITION && scrollPosition < rows.size()) {
+                if (detail) layoutManager.scrollToPositionWithOffset(scrollPosition, scrollOffset);
+                else gridLayoutManager.scrollToPositionWithOffset(scrollPosition, scrollOffset);
+            }
+        }
+    }
+
+    /** 网格层与详情层切换时同步标题栏与列数。 */
+    private void syncViewMode() {
+        boolean detail = activeGroupKey != null;
+        if (detailBar != null) detailBar.setVisibility(detail ? View.VISIBLE : View.GONE);
+        if (detail && detailTitle != null) {
+            List<DownloadTask> members = groups.get(activeGroupKey);
+            detailTitle.setText(members == null || members.isEmpty() ? "" : groupTitle(members));
+        }
+        if (gridLayoutManager != null) gridLayoutManager.setSpanCount(gridSpanCount());
+    }
+
+    private int gridSpanCount() {
+        return getResources().getConfiguration().smallestScreenWidthDp >= 600 ? 4 : 3;
+    }
+
+    private void enterGroupDetail(String key) {
+        if (!groups.containsKey(key)) return;
+        if (activeGroupKey == null && gridLayoutManager != null) {
+            savedGridPosition = gridLayoutManager.findFirstVisibleItemPosition();
+        }
+        exitSelection();
+        activeGroupKey = key;
+        reload();
+    }
+
+    private void exitGroupDetail() {
+        if (activeGroupKey == null) return;
+        activeGroupKey = null;
+        exitSelection();
+        reload();
+        if (savedGridPosition != RecyclerView.NO_POSITION && savedGridPosition < rows.size()) {
+            gridLayoutManager.scrollToPosition(savedGridPosition);
         }
     }
 
@@ -262,10 +338,21 @@ public final class DownloadActivity extends AppCompatActivity implements Downloa
     private void toggleSelectAll() {
         if (!selecting) return;
         boolean clear = allSelected();
-        selected.clear();
-        if (!clear) for (DownloadTask task : items) selected.add(task.id);
+        List<DownloadTask> scope = selectionScope();
+        if (clear) {
+            for (DownloadTask task : scope) selected.remove(task.id);
+        } else {
+            for (DownloadTask task : scope) selected.add(task.id);
+        }
         updateSelectionUi();
         adapter.notifyDataSetChanged();
+    }
+
+    /** 当前多选作用域：详情页只含本剧集数，网格层含全部。 */
+    private List<DownloadTask> selectionScope() {
+        if (activeGroupKey == null) return items;
+        List<DownloadTask> members = groups.get(activeGroupKey);
+        return members == null ? Collections.emptyList() : members;
     }
 
     /** 长按剧集组行：未进入多选则进入并选中整部剧；已在多选则整组反选。 */
@@ -303,8 +390,9 @@ public final class DownloadActivity extends AppCompatActivity implements Downloa
     }
 
     private boolean allSelected() {
-        if (items.isEmpty()) return false;
-        for (DownloadTask task : items) if (!selected.contains(task.id)) return false;
+        List<DownloadTask> scope = selectionScope();
+        if (scope.isEmpty()) return false;
+        for (DownloadTask task : scope) if (!selected.contains(task.id)) return false;
         return true;
     }
 
@@ -527,6 +615,7 @@ public final class DownloadActivity extends AppCompatActivity implements Downloa
         @NonNull
         @Override
         public RecyclerView.ViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
+            if (viewType == ROW_CARD) return new CardHolder(parent.getContext());
             if (viewType == ROW_GROUP) return new GroupHolder(parent.getContext());
             return new Holder(parent.getContext());
         }
@@ -534,7 +623,8 @@ public final class DownloadActivity extends AppCompatActivity implements Downloa
         @Override
         public void onBindViewHolder(@NonNull RecyclerView.ViewHolder holder, int position) {
             Row row = rows.get(position);
-            if (row.type == ROW_GROUP) ((GroupHolder) holder).bind(row.key, groups.get(row.key));
+            if (row.type == ROW_CARD) ((CardHolder) holder).bind(row.key, groups.get(row.key));
+            else if (row.type == ROW_GROUP) ((GroupHolder) holder).bind(row.key, groups.get(row.key));
             else ((Holder) holder).bind(row.task);
         }
 
@@ -546,6 +636,52 @@ public final class DownloadActivity extends AppCompatActivity implements Downloa
         @Override
         public int getItemCount() {
             return rows.size();
+        }
+    }
+
+    /** 外层剧组卡片：大海报 + 底部集数角标 + 标题 + 状态，点击进入该剧的下载集数列表。 */
+    private final class CardHolder extends RecyclerView.ViewHolder {
+
+        private final ImageView poster;
+        private final TextView badge;
+        private final TextView name;
+        private final TextView status;
+        private final CheckBox check;
+
+        CardHolder(Context context) {
+            super(buildCardRoot(context));
+            View root = itemView;
+            poster = root.findViewWithTag("cardPoster");
+            badge = root.findViewWithTag("cardBadge");
+            name = root.findViewWithTag("cardName");
+            status = root.findViewWithTag("cardStatus");
+            check = root.findViewWithTag("cardCheck");
+        }
+
+        void bind(String key, List<DownloadTask> members) {
+            if (members == null || members.isEmpty()) return;
+            name.setText(groupTitle(members));
+            status.setText(groupStatus(members));
+            badge.setText(getString(R.string.download_group_episodes_badge, members.size()));
+            loadPoster(poster, members.get(0).vodPic);
+
+            boolean all = allGroupSelected(key);
+            int count = selectedCountInGroup(key);
+            check.setVisibility(selecting ? View.VISIBLE : View.GONE);
+            check.setChecked(all);
+            if (selecting) status.setText(getString(R.string.download_group_selected_expandable, count, members.size(),
+                    getString(R.string.download_group_episode_unit)));
+            check.setClickable(false);
+            check.setFocusable(false);
+
+            itemView.setOnClickListener(view -> {
+                if (selecting) toggleGroupSelection(key);
+                else enterGroupDetail(key);
+            });
+            itemView.setOnLongClickListener(view -> {
+                toggleGroupSelection(key);
+                return true;
+            });
         }
     }
 
@@ -728,6 +864,78 @@ public final class DownloadActivity extends AppCompatActivity implements Downloa
                         poster.setVisibility(View.GONE);
                     }
                 });
+    }
+
+    private static View buildCardRoot(Context context) {
+        float density = context.getResources().getDisplayMetrics().density;
+        int pad = Math.round(density * 8);
+        int radius = Math.round(density * 10);
+
+        LinearLayout card = new LinearLayout(context);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(pad, pad, pad, pad);
+        GradientDrawable cardBg = new GradientDrawable();
+        cardBg.setColor(0xFF26262C);
+        cardBg.setCornerRadius(radius);
+        card.setBackground(cardBg);
+
+        FrameLayout posterWrap = new FrameLayout(context);
+        ImageView poster = new ImageView(context);
+        poster.setTag("cardPoster");
+        poster.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        GradientDrawable posterBg = new GradientDrawable();
+        posterBg.setColor(0xFF151519);
+        poster.setBackground(posterBg);
+        posterWrap.addView(poster, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                Math.round(density * 150),
+                Gravity.TOP));
+
+        TextView badge = new TextView(context);
+        badge.setTag("cardBadge");
+        badge.setTextColor(0xFFFFFFFF);
+        badge.setTextSize(12);
+        badge.setBackgroundColor(0x99000000);
+        badge.setPadding(Math.round(density * 6), Math.round(density * 2), Math.round(density * 6), Math.round(density * 2));
+        FrameLayout.LayoutParams badgeParams = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM | Gravity.END);
+        badgeParams.setMargins(0, 0, Math.round(density * 6), Math.round(density * 6));
+        posterWrap.addView(badge, badgeParams);
+
+        CheckBox check = new CheckBox(context);
+        check.setTag("cardCheck");
+        check.setVisibility(View.GONE);
+        check.setClickable(false);
+        check.setFocusable(false);
+        FrameLayout.LayoutParams checkParams = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.START);
+        checkParams.setMargins(Math.round(density * 2), Math.round(density * 2), 0, 0);
+        posterWrap.addView(check, checkParams);
+
+        card.addView(posterWrap, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, Math.round(density * 150)));
+
+        TextView name = new TextView(context);
+        name.setTag("cardName");
+        name.setTextColor(0xFFFFFFFF);
+        name.setTextSize(15);
+        name.setMaxLines(2);
+        name.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        name.setPadding(0, Math.round(density * 8), 0, 0);
+        card.addView(name, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        TextView status = new TextView(context);
+        status.setTag("cardStatus");
+        status.setTextColor(0xFFB0B0B8);
+        status.setTextSize(12);
+        status.setMaxLines(2);
+        status.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        status.setPadding(0, Math.round(density * 4), 0, 0);
+        card.addView(status, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        return card;
     }
 
     private static View buildGroupRoot(Context context) {

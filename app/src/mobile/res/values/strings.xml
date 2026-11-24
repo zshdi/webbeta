@@ -52,6 +52,8 @@
     <string name="download_group_all_done">已完成</string>
     <string name="download_group_done">已完成 %1$d/%2$d</string>
     <string name="download_group_selected_expandable">已选 %1$d/%2$d 集 · %3$s</string>
+    <string name="download_group_episodes_badge">共%1$d集</string>
+    <string name="download_detail_back">‹ 返回</string>
 
     <!-- Nav -->
     <string name="nav_vod">Vod</string>
