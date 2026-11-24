@@ -109,21 +109,25 @@ public class FileChooserImportTest {
     }
 
     /**
-     * QQ「用其他应用打开」把 .js/.py 以 ACTION_VIEW + content/file Uri 发出，且常不带 MIME。
-     * mobile manifest 必须有只按 scheme 兜底的 VIEW filter，HomeActivity 再按文件名判脚本；
-     * 电视端不需要这条，保持零改动。
+     * QQ「用其他应用打开」.js/.py 实为 ACTION_SEND，type 是 text/x-javascript /
+     * application/x-javascript 等 x- 前缀 MIME；VIEW 兜底覆盖浏览器/文件管理器打开路径。
+     * mobile manifest 必须同时覆盖两条，HomeActivity 再按文件名判脚本；电视端保持零改动。
      */
     @Test
-    public void mobileManifestOpensMimeLessSharedScriptsFromView() throws Exception {
+    public void mobileManifestOpensSharedScriptsFromSendAndView() throws Exception {
         String mobile = readRepoFile("app/src/mobile/AndroidManifest.xml");
         String leanback = readRepoFile("app/src/leanback/AndroidManifest.xml");
         String home = readRepoFile("app/src/mobile/java/com/fongmi/android/tv/ui/activity/HomeActivity.java");
-        assertTrue("QQ 用其他应用打开 .js/.py 走 VIEW，需无 MIME 的 content/file 兜底 filter",
+        assertTrue("QQ 用其他应用打开 .js 走 SEND，需声明 x-javascript MIME",
+                mobile.contains("<data android:mimeType=\"text/x-javascript\" />")
+                        && mobile.contains("<data android:mimeType=\"application/x-javascript\" />"));
+        assertTrue("也需无 MIME 的 content/file VIEW 兜底 filter",
                 mobile.contains("<data android:scheme=\"content\" />\n                <data android:scheme=\"file\" />\n            </intent-filter>"));
-        assertTrue("ACTION_VIEW 分支需按文件名识别脚本，避免无 MIME 时被当播放链接",
-                home.contains("if (FileChooser.isSharedScriptUri(intent.getData())) loadSharedScript(intent.getData());"));
+        assertTrue("ACTION_SEND/VIEW 分支需按文件名识别脚本",
+                home.contains("if (!handleSharedScript(intent)) VideoActivity.push(this, intent.getStringExtra(Intent.EXTRA_TEXT));")
+                        && home.contains("if (FileChooser.isSharedScriptUri(intent.getData())) loadSharedScript(intent.getData());"));
         assertFalse("电视端不需要此项，保持零改动",
-                leanback.contains("<data android:scheme=\"content\" />\n                <data android:scheme=\"file\" />\n            </intent-filter>"));
+                leanback.contains("android:mimeType=\"text/x-javascript\""));
     }
 
     /** 工作目录可能是仓库根或 app/，两种都兼容地定位仓库内文件。 */
