@@ -66,7 +66,7 @@
 
             <item
                 android:id="@+id/local_spider"
-                android:icon="@drawable/ic_popup_enhance"
+                android:icon="@drawable/ic_popup_local_spider"
                 android:title="@string/local_spider_title" />
             <item
                 android:id="@+id/enhance"
