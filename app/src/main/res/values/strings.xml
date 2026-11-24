@@ -3133,7 +3133,14 @@
     <string name="local_spider_current_dir">当前目录：%1$s</string>
     <string name="local_spider_no_dir">当前目录：未选择</string>
     <string name="local_spider_persistent">加入常驻列表（默认临时加载）</string>
-    <string name="local_spider_tip">点击目录进入子目录，点击脚本加载首页，长按脚本可管理</string>
+    <string name="local_spider_tip">点图标直接打开，长按可重命名 / 删除。目录、批量和常驻管理在右上角设置</string>
+    <string name="local_spider_grid_title">Python 脚本</string>
+    <string name="local_spider_settings">设置</string>
+    <string name="local_spider_filter_all">全部</string>
+    <string name="local_spider_filter_py">py</string>
+    <string name="local_spider_filter_js">js</string>
+    <string name="local_spider_filter_dirs">目录</string>
+    <string name="local_spider_count">共 %1$d 个</string>
     <string name="local_spider_parent">返回上一级</string>
     <string name="local_spider_include_subdir">批量加载包含子目录</string>
     <string name="local_spider_resident">常驻</string>
