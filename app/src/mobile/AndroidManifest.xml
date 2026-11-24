@@ -40,6 +40,8 @@
                 <data android:mimeType="application/x-python" />
                 <data android:mimeType="application/javascript" />
                 <data android:mimeType="text/javascript" />
+                <data android:mimeType="text/x-javascript" />
+                <data android:mimeType="application/x-javascript" />
                 <data android:mimeType="application/octet-stream" />
             </intent-filter>
             <intent-filter>
