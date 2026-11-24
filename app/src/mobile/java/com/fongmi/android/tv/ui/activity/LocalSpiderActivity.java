@@ -140,7 +140,7 @@ public class LocalSpiderActivity extends AppCompatActivity {
         }
         if (persistentSwitch.isChecked()) {
             LocalSpiderSetting.add(file.getAbsolutePath());
-            VodConfig.get().setHome(site);
+            VodConfig.get().setHomeLocal(site);
         } else {
             LocalSpiderSetting.remove(file.getAbsolutePath());
             VodConfig.get().setHomeEphemeral(site);

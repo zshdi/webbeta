@@ -723,15 +723,23 @@ public class VodConfig extends BaseConfig {
         setHome(getConfig(), site, true);
         RefreshEvent.home();
     }
-    /** 临时加载：只替换内存站点列表与当前首页，不写订阅配置。 */
+    /** 临时加载：只切换内存首页，不写订阅配置。 */
     public void setHomeEphemeral(Site site) {
+        attachLocalSite(site);
+        RefreshEvent.home();
+    }
+    /** 常驻加载：站点已在注册表，只负责加入当前内存列表并切换首页。 */
+    public void setHomeLocal(Site site) {
+        attachLocalSite(site);
+        setHome(site);
+    }
+    private void attachLocalSite(Site site) {
         if (sites == null) sites = new ArrayList<>();
         sites.removeIf(item -> LocalSpiderSetting.isLocalSite(item) && item.getKey().equals(site.getKey()));
         sites.add(0, site);
         home = site;
         home.setSelected(true);
         getSites().forEach(item -> item.setSelected(home));
-        RefreshEvent.home();
     }
     public String getWall() {
         return TextUtils.isEmpty(wall) ? "" : wall;
