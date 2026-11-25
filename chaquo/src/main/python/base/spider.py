@@ -6,7 +6,6 @@ from urllib.parse import quote
 import requests
 from lxml import etree
 from com.github.catvod import Proxy
-from com.chaquo.python import Python
 from abc import abstractmethod, ABCMeta
 from importlib.machinery import SourceFileLoader
 
@@ -114,8 +113,12 @@ class Spider(metaclass=ABCMeta):
         return self.loadModule(name).Spider()
 
     def loadModule(self, name):
-        cache_dir = Python.getPlatform().getApplication().getCacheDir().getAbsolutePath()
-        path = os.path.join(os.path.join(cache_dir, 'py'),  f'{name}.py')
+        # Use the same Path.py() root as Spider.download() (Java), so the module
+        # directory always matches where dependencies were downloaded. Chaquopy's
+        # Platform has no getApplication() on this runtime; the old call raised
+        # AttributeError here and degraded dependency-based spiders to empty.
+        from com.github.catvod.utils import Path
+        path = os.path.join(str(Path.py().getAbsolutePath()), f'{name}.py')
         return SourceFileLoader(name, path).load_module()
 
     def regStr(self, reg, src, group=1):
