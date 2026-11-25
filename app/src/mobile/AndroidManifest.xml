@@ -60,13 +60,16 @@
                 <data android:mimeType="application/x-python" />
                 <data android:mimeType="text/javascript" />
                 <data android:mimeType="application/javascript" />
+                <data android:mimeType="text/x-javascript" />
+                <data android:mimeType="application/x-javascript" />
                 <data android:mimeType="application/octet-stream" />
             </intent-filter>
-            <!-- QQ「用其他应用打开」对 .js/.py 发出 VIEW + content/file Uri，常不带 MIME
-                 或带上面未声明的 MIME，导致上面带 mimeType 的 filter 匹配不到。这里只按 scheme
-                 兜底（filter 不声明 mimeType 即匹配任意/无 MIME），让壳子出现在选择列表，
-                 交给 HomeActivity 按文件名判脚本（FileChooser.isSharedScriptUri）临时加载。
-                 非脚本文件仍走原有 push/直播链路，不会误判。 -->
+            <!-- QQ「用其他应用打开」.js 实测发的是 VIEW + content Uri + text/x-javascript /
+                 application/x-javascript（系统 query-activities 命中矩阵证实），已在上面主 VIEW
+                 filter 显式声明这两个 MIME。此处的无 mimeType 兜底仅覆盖「intent 本身不带 type」
+                 的场景（浏览器/文件管理器某些路径）：filter 不声明 mimeType 时只匹配无 type 的
+                 intent，带具体 type 的 intent 反而匹配不到，所以两个 path 都必须保留。
+                 交给 HomeActivity 按文件名判脚本（FileChooser.isSharedScriptUri）临时加载。 -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
 

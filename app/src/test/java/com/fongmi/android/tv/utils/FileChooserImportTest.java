@@ -118,10 +118,11 @@ public class FileChooserImportTest {
         String mobile = readRepoFile("app/src/mobile/AndroidManifest.xml");
         String leanback = readRepoFile("app/src/leanback/AndroidManifest.xml");
         String home = readRepoFile("app/src/mobile/java/com/fongmi/android/tv/ui/activity/HomeActivity.java");
-        assertTrue("QQ 用其他应用打开 .js 走 SEND，需声明 x-javascript MIME",
-                mobile.contains("<data android:mimeType=\"text/x-javascript\" />")
-                        && mobile.contains("<data android:mimeType=\"application/x-javascript\" />"));
-        assertTrue("也需无 MIME 的 content/file VIEW 兜底 filter",
+        assertEquals("SEND 与 VIEW 两条 filter 都要声明 text/x-javascript（QQ 用其他应用打开实测走 VIEW，SEND 也覆盖）",
+                2, mobile.split("<data android:mimeType=\"text/x-javascript\" />", -1).length - 1);
+        assertEquals("SEND 与 VIEW 两条 filter 都要声明 application/x-javascript",
+                2, mobile.split("<data android:mimeType=\"application/x-javascript\" />", -1).length - 1);
+        assertTrue("也需无 MIME 的 content/file VIEW 兜底 filter（覆盖 intent 不带 type 的场景）",
                 mobile.contains("<data android:scheme=\"content\" />\n                <data android:scheme=\"file\" />\n            </intent-filter>"));
         assertTrue("ACTION_SEND/VIEW 分支需按文件名识别脚本",
                 home.contains("if (!handleSharedScript(intent)) VideoActivity.push(this, intent.getStringExtra(Intent.EXTRA_TEXT));")
