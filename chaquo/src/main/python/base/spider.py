@@ -6,9 +6,9 @@ from urllib.parse import quote
 import requests
 from lxml import etree
 from com.github.catvod import Proxy
-from com.chaquo.python import Python
 from abc import abstractmethod, ABCMeta
 from importlib.machinery import SourceFileLoader
+from compat import paths
 from threading import Lock
 
 _SPIDER_LOCK = Lock()
@@ -118,13 +118,14 @@ class Spider(metaclass=ABCMeta):
         return self.loadModule(name).Spider()
 
     def loadModule(self, name):
-        # Resolve dependencies from the app cache dir, matching where Java's
-        # Spider.download() (Path.py(name)) stores them. `Python` is imported at
-        # module top level so Chaquopy's static import scan keeps it on-device;
-        # a function-local Java import is not scanned and raises
-        # "ModuleNotFoundError: No module named 'com'" at runtime.
-        cache_dir = str(Python.getPlatform().getApplication().getCacheDir().getAbsolutePath())
-        path = os.path.join(os.path.join(cache_dir, 'py'), f'{name}.py')
+        # 用 app.download() 记录的目录加载依赖。这个 Chaquopy runtime 的 Platform 没有
+        # getApplication()（真机实证），参照版的 getCacheDir() 链在此不可用；函数内
+        # Java import 又不被静态扫描保留会 ModuleNotFoundError。记录下载路径是唯一
+        # 不依赖 Java 导入、且与 Java 下载位置天然一致的方案。
+        directory = paths.dependency_dir()
+        if not directory:
+            raise RuntimeError('dependency directory unavailable: loadModule called before any download')
+        path = os.path.join(directory, f'{name}.py')
         return SourceFileLoader(name, path).load_module()
 
     def regStr(self, reg, src, group=1):
