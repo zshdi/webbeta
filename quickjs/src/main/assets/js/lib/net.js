@@ -18,9 +18,56 @@ async function map(items, mapper, limit = 4) {
     return results;
 }
 
+// 每个网络客户端（root / 独立 session）各自维护一份按域名隔离的 cookie jar。
+// 宿主桥接的 getCookie/setCookie 是空操作（root cookie 交由 App WebView 管理），
+// 因此新版脚本依赖的 setCookie 后同域请求带上 cookie 必须在兼容层内闭环。
+function cookieJar() {
+    const jars = new Map();
+    const hostOf = url => {
+        try { return new URL(String(url)).hostname.toLowerCase(); } catch (_) { return ''; }
+    };
+    const fits = (domain, host) => domain === host || (host.endsWith('.' + domain) && !/^\d+\.\d+\.\d+\.\d+$/.test(host));
+    const parse = text => {
+        const out = [];
+        for (const part of String(text == null ? '' : text).split(';')) {
+            const index = part.indexOf('=');
+            if (index < 1) continue;
+            const name = part.slice(0, index).trim();
+            if (!name || /^(domain|path|expires|max-age|secure|httponly|samesite)$/i.test(name)) continue;
+            out.push([name, part.slice(index + 1).trim()]);
+        }
+        return out;
+    };
+    const jarFor = host => {
+        if (!jars.has(host)) jars.set(host, new Map());
+        return jars.get(host);
+    };
+    return {
+        get(url) {
+            const host = hostOf(url);
+            if (!host) return '';
+            const pairs = [];
+            for (const [domain, jar] of jars) {
+                if (!fits(domain, host)) continue;
+                for (const [name, value] of jar) pairs.push(name + '=' + value);
+            }
+            return pairs.join('; ');
+        },
+        set(url, cookie) {
+            const host = hostOf(url);
+            if (!host) return;
+            const jar = jarFor(host);
+            if (cookie === null || cookie === undefined || cookie === '') { jar.clear(); return; }
+            for (const [name, value] of parse(cookie)) jar.set(name, value);
+        },
+        clear() { jars.clear(); }
+    };
+}
+
 function client(id = '') {
     let closed = false;
     const cache = createCache(!id);
+    const cookies = cookieJar();
     const sleepers = new Set();
     const active = () => { if (closed) throw new Error('Network session is closed'); };
     const api = {
@@ -33,10 +80,25 @@ function client(id = '') {
             delete settings.complete;
             const buffer = settings.buffer == null ? 0 : settings.buffer;
             if (!Number.isInteger(buffer) || buffer < 0 || buffer > 3) throw new TypeError('buffer must be 0..3');
+            // 自动带上本客户端 jar 中匹配域名的 cookie；脚本显式传入的 Cookie 优先。
+            const cookie = cookies.get(url);
+            if (cookie) {
+                const headers = {...(settings.headers || {})};
+                const explicit = Object.keys(headers).find(key => key.toLowerCase() === 'cookie');
+                if (!explicit) headers.Cookie = cookie;
+                settings.headers = headers;
+            }
             const reply = await new Promise((resolve, reject) => {
                 try { globalThis.__catvodRequest(String(url), stringify(settings), id, text => { try { resolve(JSON.parse(text)); } catch (e) { reject(e); } }); }
                 catch (error) { reject(error); }
             });
+            // 吸收响应里的 Set-Cookie，维持会话状态。
+            if (!reply.error && reply.headers) {
+                for (const [key, value] of Object.entries(reply.headers)) {
+                    if (key.toLowerCase() !== 'set-cookie' || value == null) continue;
+                    for (const item of Array.isArray(value) ? value : [value]) cookies.set(url, item);
+                }
+            }
             if (!reply.error && buffer === 3) reply.content = new Uint8Array(reply.content).buffer;
             return reply;
         },
@@ -58,8 +120,14 @@ function client(id = '') {
         },
         map,
         batch(requests, limit = 4) { return map(requests, item => api.req(item.url, item.options), limit); },
-        getCookie(url) { active(); return globalThis.__catvodGetCookie(url, id); },
-        setCookie(url, cookie) { active(); globalThis.__catvodSetCookie(url, cookie, id); },
+        getCookie(url) {
+            active();
+            const own = cookies.get(url);
+            if (own) return own;
+            // 兼容层 jar 没有命中时，回退到宿主 WebView 的 cookie（root 客户端）。
+            return typeof globalThis.__catvodGetCookie === 'function' ? globalThis.__catvodGetCookie(url, id) : '';
+        },
+        setCookie(url, cookie) { active(); cookies.set(url, cookie); },
         getUserAgent() { return typeof globalThis.getUserAgent === 'function' ? globalThis.getUserAgent() : ''; },
         ws() { return unsupported('net.ws'); },
         connect() { return unsupported('net.connect'); },
@@ -71,6 +139,7 @@ function client(id = '') {
         if (closed) return;
         closed = true;
         cache.dispose();
+        cookies.clear();
         for (const reject of sleepers) reject(new Error('Network session is closed'));
         sleepers.clear();
         resources.delete(close);
