@@ -233,18 +233,43 @@ class Net:
         return self.map(requests_, lambda item, index: self.req(item["url"], item.get("options")), limit)
 
     # --- cookies / ua ---
+    @staticmethod
+    def _cookie_host(url):
+        try:
+            from urllib.parse import urlsplit
+            return (urlsplit(str(url)).hostname or "").lower()
+        except Exception:
+            return ""
     def getCookie(self, url):
         self._active()
-        return self._client().cookies.get_dict()
-
+        host = self._cookie_host(url)
+        jar = self._client().cookies
+        if not host:
+            return jar.get_dict()
+        # requests 的 cookie jar 已按 domain/path 管理，用域名过滤，避免把其它站点
+        # 的 cookie 串给当前请求（新版脚本依赖 net.getCookie(url) 的域隔离语义）。
+        result = {}
+        try:
+            for cookie in jar:
+                domain = (cookie.domain or "").lstrip(".").lower()
+                if domain and (domain == host or host.endswith("." + domain)):
+                    result[cookie.name] = cookie.value
+        except Exception:
+            return jar.get_dict()
+        return result
     def setCookie(self, url, cookie):
         self._active()
+        host = self._cookie_host(url)
+        if not host:
+            return
         try:
             from http.cookies import SimpleCookie
             jar = SimpleCookie()
             jar.load(cookie)
             for key, morsel in jar.items():
-                self._client().cookies.set(key, morsel.value)
+                domain = morsel.get("domain") or host
+                self._client().cookies.set(key, morsel.value, domain=domain,
+                                           path=morsel.get("path") or "/")
         except Exception:
             pass
 

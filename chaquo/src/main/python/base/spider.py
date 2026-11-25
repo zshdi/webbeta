@@ -8,20 +8,24 @@ from lxml import etree
 from com.github.catvod import Proxy
 from abc import abstractmethod, ABCMeta
 from importlib.machinery import SourceFileLoader
+from threading import Lock
+
+_SPIDER_LOCK = Lock()
 
 
 class Spider(metaclass=ABCMeta):
     _instance = None
-
     def __init__(self):
             self.extend = ''
-
     def __new__(cls, *args, **kwargs):
-        if cls._instance:
-            return cls._instance
-        else:
-            cls._instance = super().__new__(cls)
-            return cls._instance
+        # 单例在并发加载（多个站点的 spider 由不同线程池初始化）时曾被同时创建：
+        # 双重检查加模块级锁保证同一子类只有一个实例，避免后写覆盖先写的状态。
+        # 每个子类持有自己的 _instance，锁共享即可（粒度足够且无死锁）。
+        if cls._instance is None:
+            with _SPIDER_LOCK:
+                if cls._instance is None:
+                    cls._instance = super().__new__(cls)
+        return cls._instance
 
     @abstractmethod
     def init(self, extend=""):
