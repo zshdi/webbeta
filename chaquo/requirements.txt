@@ -7,3 +7,4 @@ cachetools
 pycryptodome
 beautifulsoup4
 pywasm==0.4.8
+websocket-client

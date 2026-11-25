@@ -41,6 +41,7 @@ public class Spider extends com.github.catvod.crawler.Spider {
     private JSObject jsObject;
     private Global global;
     private boolean cat;
+    private boolean classSpider;
 
     public Spider(String api, DexClassLoader dex) {
         this.executor = Executors.newSingleThreadExecutor();
@@ -166,10 +167,20 @@ public class Spider extends com.github.catvod.crawler.Spider {
         ctx.setConsole(new Console());
         ctx.evaluate(Asset.read("js/lib/http.js"));
         ctx.getGlobalObject().setProperty("local", Local.class);
+        // v2 compatibility: new-style scripts do `import {Spider} from "catvod"`.
+        // Resolve that bare specifier to the bundled SDK; everything else keeps the
+        // existing relative resolution so legacy modules are unaffected.
+        ctx.getGlobalObject().setProperty("__catvodSiteKey", siteKey == null ? "" : siteKey);
         ctx.setModuleLoader(new QuickJSContext.BytecodeModuleLoader() {
             @Override
             public String moduleNormalizeName(String baseModuleName, String moduleName) {
-                return UriUtil.resolve(baseModuleName, moduleName);
+                if ("catvod".equals(moduleName)) return "assets://js/lib/catvod.js";
+                String resolved = UriUtil.resolve(baseModuleName, moduleName);
+                // v2 scripts import bundled libs from assets://js/vendor/, but this
+                // build keeps them under js/lib/. Map vendor -> lib so both new-style
+                // and legacy paths resolve to the same files without duplication.
+                if (resolved.startsWith("assets://js/vendor/")) return "assets://js/lib/" + resolved.substring("assets://js/vendor/".length());
+                return resolved;
             }
 
             @Override
@@ -196,9 +207,14 @@ public class Spider extends com.github.catvod.crawler.Spider {
         ctx.evaluateModule(content.replace(spider, global), api);
         ctx.evaluateModule(String.format(Asset.read("js/lib/spider.js"), api));
         jsObject = (JSObject) ctx.getProperty(ctx.getGlobalObject(), spider);
+        // New-style class spiders expect the raw extend string in init(); unlike
+        // legacy cat spiders their config must not be pre-parsed into a JSObject.
+        Object marker = ctx.getProperty(ctx.getGlobalObject(), "__catvodClassSpider");
+        classSpider = marker != null && "true".equalsIgnoreCase(String.valueOf(marker));
     }
 
     private Object getExt(String ext) {
+        if (classSpider) return ext;
         if (!cat) return Json.isObj(ext) ? ctx.parse(ext) : ext;
         JSObject obj = ctx.createNewJSObject();
         obj.setProperty("stype", 3);

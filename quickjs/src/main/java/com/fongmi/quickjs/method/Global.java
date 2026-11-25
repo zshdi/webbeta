@@ -158,6 +158,94 @@ public class Global {
         }
     }
 
+    // --- FongMi/TV v2 JS compatibility bridge --------------------------------
+    // Used by assets/js/lib/net.js. Only the small host surface the new-style
+    // spiders need is exposed; the legacy global API above is unchanged.
+    @Keep
+    @JSMethod
+    public void __catvodRequest(String url, String settings, String id, JSFunction callback) {
+        if (callback == null) return;
+        try {
+            Req req = Req.objectFrom(settings == null ? "{}" : settings);
+            callback.hold();
+            Connect.to(url, req).enqueue(new Callback() {
+                @Override
+                public void onResponse(@NonNull Call call, @NonNull Response res) {
+                    postCallback(callback, () -> callback.call(bridgeResult(Connect.success(ctx, req, res), "")));
+                }
+
+                @Override
+                public void onFailure(@NonNull Call call, @NonNull IOException e) {
+                    postCallback(callback, () -> callback.call(bridgeResult(Connect.error(ctx), String.valueOf(e.getMessage()))));
+                }
+            });
+        } catch (Throwable e) {
+            postCallback(callback, () -> callback.call(bridgeResult(Connect.error(ctx), String.valueOf(e.getMessage()))));
+        }
+    }
+
+    private String bridgeResult(JSObject object, String error) {
+        try {
+            String json = object.stringify();
+            if (error == null || error.isEmpty() || "null".equals(error)) return json;
+            int end = json.lastIndexOf('}');
+            String body = end > 0 ? json.substring(0, end) : "{";
+            return body + (end > 0 ? "," : "") + "\"error\":" + quote(error) + "}";
+        } catch (Throwable e) {
+            return "{\"error\":" + quote(String.valueOf(e.getMessage())) + ",\"code\":0,\"headers\":{},\"content\":\"\"}";
+        }
+    }
+
+    private static String quote(String value) {
+        if (value == null) return "\"\"";
+        StringBuilder sb = new StringBuilder("\"");
+        for (int i = 0; i < value.length(); i++) {
+            char c = value.charAt(i);
+            switch (c) {
+                case '"': sb.append("\\\""); break;
+                case '\\': sb.append("\\\\"); break;
+                case '\n': sb.append("\\n"); break;
+                case '\r': sb.append("\\r"); break;
+                case '\t': sb.append("\\t"); break;
+                default:
+                    if (c < 0x20) sb.append(String.format("\\u%04x", (int) c));
+                    else sb.append(c);
+            }
+        }
+        return sb.append('"').toString();
+    }
+
+    @Keep
+    @JSMethod
+    public String __catvodGetCookie(String url, String id) {
+        return "";
+    }
+
+    @Keep
+    @JSMethod
+    public void __catvodSetCookie(String url, String cookie, String id) {
+        // Root network cookies are managed by the app WebView; no-op in bridge.
+    }
+
+    @Keep
+    @JSMethod
+    public String __catvodSession() {
+        return "session-" + System.nanoTime();
+    }
+
+    @Keep
+    @JSMethod
+    public void __catvodClose(String id) {
+        // Sessions are stateless in this bridge; nothing to release.
+    }
+
+    @Keep
+    @JSMethod
+    public String getUserAgent() {
+        // A stable UA is enough for the v2 bridge; spiders may override per request.
+        return "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Mobile Safari/537.36";
+    }
+
     @Keep
     @JSMethod
     public String joinUrl(String parent, String child) {

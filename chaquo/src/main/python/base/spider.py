@@ -2,6 +2,7 @@ import re
 import os
 import json
 import time
+from urllib.parse import quote
 import requests
 from lxml import etree
 from com.github.catvod import Proxy
@@ -50,6 +51,46 @@ class Spider(metaclass=ABCMeta):
 
     def localProxy(self, param):
         pass
+
+    # --- FongMi/TV v2 modern API defaults -----------------------------------
+    # Marked so compat/runtime.py can tell a spider that overrides proxy() (new
+    # style) from one still using localProxy() (legacy bridge).
+    def proxy(self, params):
+        return [404, "text/plain", ""]
+    proxy._compat_default_proxy = True
+
+    def proxyUrl(self, params=None, local=True):
+        if params is None:
+            params = {}
+        if not isinstance(params, dict) or any(not isinstance(k, str) or not isinstance(v, str) for k, v in params.items()):
+            raise TypeError("Proxy parameters require a dict with string keys and values")
+        query = {"do": "py"}
+        query.update(params)
+        return f'{Proxy.getUrl(local)}?' + '&'.join(
+            f'{k}={quote(str(v), safe="")}' for k, v in query.items())
+
+    def danmakuUrl(self, id):
+        return ""
+
+    def getLogo(self):
+        return ""
+
+    @staticmethod
+    def link(name, target):
+        if not isinstance(target, dict):
+            raise TypeError("link requires a target dict")
+        return '[a=cr:' + json.dumps(target, ensure_ascii=False, separators=(",", ":")) + '/]' + str(name) + '[/a]'
+
+    @staticmethod
+    def page(items, pg, limit, total=None):
+        pg = max(1, int(pg))
+        if limit < 1:
+            raise ValueError("page requires a positive limit")
+        if total is None:
+            total = len(items)
+            items = items[(pg - 1) * limit: pg * limit]
+        return {"list": items, "page": pg, "pagecount": max(1, (total + limit - 1) // limit),
+                "limit": limit, "total": total}
 
     def isVideoFormat(self, url):
         pass
