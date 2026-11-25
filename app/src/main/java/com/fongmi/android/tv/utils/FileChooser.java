@@ -103,10 +103,10 @@ public class FileChooser {
     }
 
     /**
-     * 把分享的 py/js 脚本按原文件名落到外部固定目录（WebHTV/py、WebHTV/js）。
+     * 把分享的 py/js 脚本按原文件名落到外部固定目录（WebHTV/tmp）。
      *
      * <p>与配置导入不同，分享脚本是临时测试/可常驻的本地脚本，放在用户可见的外部目录，
-     * 同名覆盖、不按内容去重、不累积。目录由 {@code Path.root("WebHTV", ...)} 生成。
+     * 同名覆盖、不按内容去重、不累积。目录由 {@code Path.root("WebHTV", "tmp")} 生成。
      *
      * @return 落地后的绝对路径，非 py/js 或失败返回 null
      */
@@ -120,7 +120,7 @@ public class FileChooser {
         name = sharedScriptName(name);
         try (InputStream is = App.get().getContentResolver().openInputStream(uri)) {
             if (is == null) return null;
-            File dir = Path.root("WebHTV", py ? "py" : "js");
+            File dir = Path.root("WebHTV", "tmp");
             if (!dir.isDirectory() && !dir.mkdirs()) return null;
             File target = new File(dir, name);
             Path.write(target, is);
