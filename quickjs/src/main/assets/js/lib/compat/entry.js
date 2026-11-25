@@ -46,6 +46,9 @@ export function adapt(api) {
         search: 'searchContent', play: 'playerContent', live: 'liveContent', action: 'action',
         recommendContent: 'recommendContent', commentContent: 'commentContent'};
     for (const [old, name] of Object.entries(names)) wrapper[old] = async (...args) => output(await api[name](...args), name);
+    // The host dispatcher passes a single id to detail(), but v2 detailContent(ids)
+    // expects the full id array (hongguo.js feeds ids straight into net.map).
+    wrapper.detail = async ids => output(await api.detailContent(Array.isArray(ids) ? ids : [ids]), 'detailContent');
     wrapper.search = async (key, quick, pg = '1') => output(await api.searchContent(key, quick, pg), 'searchContent');
     wrapper.init = extend => api.init(extend);
     wrapper.destroy = () => { dispose(); return api.destroy(); };
