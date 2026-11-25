@@ -64,6 +64,8 @@ class StreamAdapter:
     """Reader returned by ``net.openStream``."""
     def __init__(self, response):
         self._response = response
+        self.code = response.status_code
+        self.headers = dict(response.headers)
         self._iterator = response.iter_content(chunk_size=65536)
         self._buffer = b""
         self._closed = False
