@@ -7,6 +7,7 @@ from importlib.machinery import SourceFileLoader
 import json
 
 from compat.runtime import attach, detach, proxy_result
+from compat import paths
 
 
 def spider(cache, source, file_name=None):
@@ -75,6 +76,8 @@ def redirect(url, timeout=REDIRECT_TIMEOUT, maxHops=REDIRECT_MAX_HOPS, verify=Tr
 
 
 def download(path, api):
+    # 记录 Java 放置依赖的目录；loadModule() 据此加载，二者路径天然一致。
+    paths.set_dependency_dir(path)
     # Spider.init() calls this once for every name returned by getDependence(), so the
     # contract is "materialise one dependency .py file at path".  Two sources exist:
     #   * http(s): fetch it, following redirects manually (redirect() already bounds
