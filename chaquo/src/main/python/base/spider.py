@@ -6,6 +6,7 @@ from urllib.parse import quote
 import requests
 from lxml import etree
 from com.github.catvod import Proxy
+from com.chaquo.python import Python
 from abc import abstractmethod, ABCMeta
 from importlib.machinery import SourceFileLoader
 from threading import Lock
@@ -117,12 +118,13 @@ class Spider(metaclass=ABCMeta):
         return self.loadModule(name).Spider()
 
     def loadModule(self, name):
-        # Use the same Path.py() root as Spider.download() (Java), so the module
-        # directory always matches where dependencies were downloaded. Chaquopy's
-        # Platform has no getApplication() on this runtime; the old call raised
-        # AttributeError here and degraded dependency-based spiders to empty.
-        from com.github.catvod.utils import Path
-        path = os.path.join(str(Path.py().getAbsolutePath()), f'{name}.py')
+        # Resolve dependencies from the app cache dir, matching where Java's
+        # Spider.download() (Path.py(name)) stores them. `Python` is imported at
+        # module top level so Chaquopy's static import scan keeps it on-device;
+        # a function-local Java import is not scanned and raises
+        # "ModuleNotFoundError: No module named 'com'" at runtime.
+        cache_dir = str(Python.getPlatform().getApplication().getCacheDir().getAbsolutePath())
+        path = os.path.join(os.path.join(cache_dir, 'py'), f'{name}.py')
         return SourceFileLoader(name, path).load_module()
 
     def regStr(self, reg, src, group=1):
