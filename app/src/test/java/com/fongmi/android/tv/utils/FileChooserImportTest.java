@@ -109,27 +109,29 @@ public class FileChooserImportTest {
     }
 
     /**
-     * QQ「用其他应用打开」.js/.py 实为 ACTION_SEND，type 是 text/x-javascript /
-     * application/x-javascript 等 x- 前缀 MIME；VIEW 兜底覆盖浏览器/文件管理器打开路径。
-     * mobile manifest 必须同时覆盖两条，HomeActivity 再按文件名判脚本；电视端保持零改动。
-     */
-    @Test
-    public void mobileManifestOpensSharedScriptsFromSendAndView() throws Exception {
-        String mobile = readRepoFile("app/src/mobile/AndroidManifest.xml");
-        String leanback = readRepoFile("app/src/leanback/AndroidManifest.xml");
-        String home = readRepoFile("app/src/mobile/java/com/fongmi/android/tv/ui/activity/HomeActivity.java");
-        assertEquals("SEND 与 VIEW 两条 filter 都要声明 text/x-javascript（QQ 用其他应用打开实测走 VIEW，SEND 也覆盖）",
-                2, mobile.split("<data android:mimeType=\"text/x-javascript\" />", -1).length - 1);
-        assertEquals("SEND 与 VIEW 两条 filter 都要声明 application/x-javascript",
-                2, mobile.split("<data android:mimeType=\"application/x-javascript\" />", -1).length - 1);
-        assertTrue("也需无 MIME 的 content/file VIEW 兜底 filter（覆盖 intent 不带 type 的场景）",
-                mobile.contains("<data android:scheme=\"content\" />\n                <data android:scheme=\"file\" />\n            </intent-filter>"));
-        assertTrue("ACTION_SEND/VIEW 分支需按文件名识别脚本",
-                home.contains("if (!handleSharedScript(intent)) VideoActivity.push(this, intent.getStringExtra(Intent.EXTRA_TEXT));")
-                        && home.contains("if (FileChooser.isSharedScriptUri(intent.getData())) loadSharedScript(intent.getData());"));
-        assertFalse("电视端不需要此项，保持零改动",
-                leanback.contains("android:mimeType=\"text/x-javascript\""));
-    }
+      * QQ「用其他应用打开」.js/.py 的 MIME 由系统 MimeTypeMap 动态推断，机型/版本取值不一，
+      * 逐个枚举补不全。参照影图用 SEND + VIEW 两条 *\/* 全兜底，任意 type 都能让壳子出现在
+      * 选择列表；是否脚本由 HomeActivity 按文件名判定并临时加载。电视端保持零改动。
+      */
+     @Test
+     public void mobileManifestOpensSharedScriptsFromSendAndView() throws Exception {
+         String mobile = readRepoFile("app/src/mobile/AndroidManifest.xml");
+         String leanback = readRepoFile("app/src/leanback/AndroidManifest.xml");
+         String home = readRepoFile("app/src/mobile/java/com/fongmi/android/tv/ui/activity/HomeActivity.java");
+         assertEquals("SEND 与 VIEW 各一条 */* 全兜底 filter（参照影图覆盖任意 MIME）",
+                 2, mobile.split("<data android:mimeType=\"*/*\" />", -1).length - 1);
+         assertTrue("SEND 的 */* 兜底 filter",
+                 mobile.contains("<action android:name=\"android.intent.action.SEND\" />\n\n                <category android:name=\"android.intent.category.DEFAULT\" />\n\n                <data android:mimeType=\"*/*\" />"));
+         assertTrue("VIEW 的 */* 兜底 filter",
+                 mobile.contains("<action android:name=\"android.intent.action.VIEW\" />\n\n                <category android:name=\"android.intent.category.DEFAULT\" />\n\n                <data android:mimeType=\"*/*\" />"));
+         assertTrue("也需无 MIME 的 content/file VIEW 兜底 filter（覆盖 intent 不带 type 的场景）",
+                 mobile.contains("<data android:scheme=\"content\" />\n                <data android:scheme=\"file\" />\n            </intent-filter>"));
+         assertTrue("ACTION_SEND/VIEW 分支需按文件名识别脚本",
+                 home.contains("if (!handleSharedScript(intent)) VideoActivity.push(this, intent.getStringExtra(Intent.EXTRA_TEXT));")
+                         && home.contains("if (FileChooser.isSharedScriptUri(intent.getData())) loadSharedScript(intent.getData());"));
+         assertFalse("电视端不需要此项，保持零改动",
+                 leanback.contains("android:mimeType=\"*/*\""));
+     }
 
     /** 工作目录可能是仓库根或 app/，两种都兼容地定位仓库内文件。 */
     private static String readRepoFile(String relative) throws Exception {

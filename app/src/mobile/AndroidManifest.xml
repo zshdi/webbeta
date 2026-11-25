@@ -64,12 +64,9 @@
                 <data android:mimeType="application/x-javascript" />
                 <data android:mimeType="application/octet-stream" />
             </intent-filter>
-            <!-- QQ「用其他应用打开」.js 实测发的是 VIEW + content Uri + text/x-javascript /
-                 application/x-javascript（系统 query-activities 命中矩阵证实），已在上面主 VIEW
-                 filter 显式声明这两个 MIME。此处的无 mimeType 兜底仅覆盖「intent 本身不带 type」
-                 的场景（浏览器/文件管理器某些路径）：filter 不声明 mimeType 时只匹配无 type 的
-                 intent，带具体 type 的 intent 反而匹配不到，所以两个 path 都必须保留。
-                 交给 HomeActivity 按文件名判脚本（FileChooser.isSharedScriptUri）临时加载。 -->
+            <!-- 无 mimeType 的 scheme 兜底：只匹配「intent 本身不带 type」的打开请求
+                 （部分文件管理器/浏览器路径）。filter 不声明 mimeType 时匹配不到带具体 type
+                 的 intent，所以与下面的 *\/* 全兜底两条 path 必须同时保留。 -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
 
@@ -77,6 +74,26 @@
 
                 <data android:scheme="content" />
                 <data android:scheme="file" />
+            </intent-filter>
+            <!-- QQ「用其他应用打开」.js/.py 的 MIME 由系统 MimeTypeMap 动态推断，不同机型/版本
+                 取值不一（x-javascript、application/json 等冷门值都实测过），逐个枚举 MIME 永远
+                 补不全。参照影图的做法，用 *\/* 全兜底，确保任意 type 的分享/打开都能让壳子出现在
+                 选择列表。是否真为脚本由 HomeActivity 按文件名（FileChooser.isSharedScriptUri）
+                 判定并临时加载，非脚本仍走原有 push/直播链路，不会误当爬虫源。
+                 副作用：分享/打开任意类型文件都会出现本应用，这是全兜底的固有代价。 -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+
+                <data android:mimeType="*/*" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+
+                <data android:mimeType="*/*" />
             </intent-filter>
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
