@@ -6,6 +6,8 @@ import textwrap
 from importlib.machinery import SourceFileLoader
 import json
 
+from compat.runtime import attach, detach, proxy_result
+
 
 def spider(cache, source, file_name=None):
     name = file_name or os.path.basename(source)
@@ -155,6 +157,10 @@ def isVideoFormat(ru, url):
 
 
 def init(ru, extend):
+    # Inject v2 resources before init() so new-style spiders can use self.net
+    # inside init. Idempotent; legacy spiders are unaffected (no attributes
+    # they already define are overwritten).
+    attach(ru)
     ru.init(extend)
 
 
@@ -200,8 +206,10 @@ def liveContent(ru, url):
 
 
 def localProxy(ru, param):
-    result = ru.localProxy(str2json(param))
-    return result
+    # v2 spiders override proxy(params) and return [status, mime, body, headers];
+    # legacy spiders implement localProxy(param). proxy_result() picks the right
+    # one and normalises the modern list into the shape Spider.java expects.
+    return proxy_result(ru, str2json(param))
 
 
 def action(ru, action):
@@ -226,7 +234,10 @@ def subtitle_resolve(ru, request):
     return json.dumps(result, ensure_ascii=False)
 
 def destroy(ru):
-    ru.destroy()
+    try:
+        ru.destroy()
+    finally:
+        detach(ru)
 
 
 def run():
