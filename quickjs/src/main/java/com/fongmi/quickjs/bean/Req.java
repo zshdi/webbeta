@@ -4,6 +4,7 @@ import android.text.TextUtils;
 
 import com.github.catvod.utils.Json;
 import com.google.gson.Gson;
+import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.annotations.SerializedName;
 
@@ -25,7 +26,7 @@ public class Req {
     @SerializedName("method")
     private String method;
     @SerializedName("body")
-    private String body;
+    private JsonElement body;
     @SerializedName("data")
     private JsonElement data;
     @SerializedName("headers")
@@ -56,7 +57,28 @@ public class Req {
     }
 
     public String getBody() {
-        return body;
+        // 字符串 body 保持原样（旧脚本向后兼容）；数组 body 由 getRawBody() 以二进制发送。
+        return body != null && body.isJsonPrimitive() && body.getAsJsonPrimitive().isString() ? body.getAsString() : null;
+    }
+
+    /**
+     * FongMi/TV v2 契约：body 为数字数组时按 0..255 字节发送原始二进制。
+     * hongguo.js 设备注册用 body: Array.from(payload) 传 ttEncrypt 后的二进制包。
+     */
+    public byte[] getRawBody() {
+        if (body == null || !body.isJsonArray()) return null;
+        JsonArray array = body.getAsJsonArray();
+        byte[] bytes = new byte[array.size()];
+        for (int i = 0; i < array.size(); i++) {
+            JsonElement item = array.get(i);
+            if (!item.isJsonPrimitive() || !item.getAsJsonPrimitive().isNumber())
+                throw new IllegalArgumentException("raw body bytes must be integers 0..255");
+            int value = item.getAsInt();
+            if (value < 0 || value > 255)
+                throw new IllegalArgumentException("raw body bytes must be integers 0..255");
+            bytes[i] = (byte) value;
+        }
+        return bytes;
     }
 
     public JsonElement getData() {

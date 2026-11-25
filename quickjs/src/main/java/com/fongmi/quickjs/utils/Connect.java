@@ -69,6 +69,10 @@ public class Connect {
         if (req.getData() != null && "json".equals(req.getPostType())) return getJsonBody(req);
         if (req.getData() != null && "form".equals(req.getPostType())) return getFormBody(req);
         if (req.getData() != null && "form-data".equals(req.getPostType())) return getFormDataBody(req);
+        // v2 契约：body 为数字数组时按原始二进制发送（需要 Content-Type，例如
+        // application/octet-stream）。hongguo.js 设备注册即依赖此路径。
+        byte[] raw = req.getRawBody();
+        if (raw != null && contentType != null) return RequestBody.create(raw, MediaType.get(contentType));
         if (req.getBody() != null && contentType != null) return RequestBody.create(req.getBody(), MediaType.get(contentType));
         return RequestBody.create(new byte[0]);
     }
