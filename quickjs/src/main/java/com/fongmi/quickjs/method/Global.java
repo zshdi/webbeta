@@ -12,11 +12,11 @@ import com.github.catvod.Proxy;
 import com.github.catvod.utils.Trans;
 import com.github.catvod.utils.UriUtil;
 import com.orhanobut.logger.Logger;
-import com.whl.quickjs.wrapper.JSArray;
-import com.whl.quickjs.wrapper.JSFunction;
-import com.whl.quickjs.wrapper.JSMethod;
-import com.whl.quickjs.wrapper.JSObject;
-import com.whl.quickjs.wrapper.QuickJSContext;
+import com.fongmi.quickjs.JSArray;
+import com.fongmi.quickjs.JSFunction;
+import com.fongmi.quickjs.JSMethod;
+import com.fongmi.quickjs.JSObject;
+import com.fongmi.quickjs.QuickJSContext;
 
 import java.io.IOException;
 import java.lang.reflect.Method;

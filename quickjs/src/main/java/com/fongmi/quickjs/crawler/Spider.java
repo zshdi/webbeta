@@ -13,11 +13,9 @@ import com.github.catvod.utils.Asset;
 import com.github.catvod.utils.Json;
 import com.github.catvod.utils.UriUtil;
 import com.github.catvod.utils.Util;
-import com.whl.quickjs.wrapper.JSArray;
-import com.whl.quickjs.wrapper.JSObject;
-import com.whl.quickjs.wrapper.QuickJSContext;
-
-import org.json.JSONArray;
+import com.fongmi.quickjs.JSArray;
+import com.fongmi.quickjs.JSObject;
+import com.fongmi.quickjs.QuickJSContext;
 
 import java.io.ByteArrayInputStream;
 import java.util.Arrays;
@@ -227,16 +225,32 @@ public class Spider extends com.github.catvod.crawler.Spider {
     private Object[] proxy1(Map<String, String> params) throws Exception {
         JSObject obj = submit(() -> JSUtil.toObject(ctx, params)).get();
         JSArray proxy = (JSArray) call("proxy", obj);
-        String json = submit(proxy::stringify).get();
-        JSONArray array = new JSONArray(json);
-        Map<String, String> headers = array.length() > 3 ? Json.toMap(array.optString(3)) : null;
-        boolean base64 = array.length() > 4 && array.optInt(4) == 1;
+        // 直取元素，消除 stringify：图片字节原本被序列化成巨型 JSON 字符串再回解析（瓶颈2）。
+        // native 层对 JS Uint8Array 直接导出 byte[]，一次跨界即得原始字节，无字符串往返。
+        int len = proxy.length();
+        Object code = len > 0 ? proxy.get(0) : null;
+        Object mime = len > 1 ? proxy.get(1) : null;
+        Object body = len > 2 ? proxy.get(2) : null;
+        Object headersObj = len > 3 ? proxy.get(3) : null;
+        Object flag = len > 4 ? proxy.get(4) : null;
+        boolean base64 = toInt(flag) == 1;
+        Map<String, String> headers = toHeaders(headersObj);
         Object[] result = new Object[4];
-        result[0] = array.optInt(0);
-        result[1] = array.optString(1);
-        result[2] = getStream(array.opt(2), base64);
+        result[0] = toInt(code);
+        result[1] = mime == null ? "" : mime.toString();
+        result[2] = getStream(body, base64);
         result[3] = headers;
         return result;
+    }
+
+    private int toInt(Object o) {
+        return o instanceof Number number ? number.intValue() : 0;
+    }
+
+    private Map<String, String> toHeaders(Object o) {
+        if (o == null) return null;
+        if (o instanceof JSObject jsObject) return Json.toMap(jsObject.stringify());
+        return Json.toMap(o.toString());
     }
 
     private Object[] proxy2(Map<String, String> params) throws Exception {

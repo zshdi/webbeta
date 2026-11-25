@@ -5,7 +5,7 @@ import android.text.TextUtils;
 import androidx.annotation.Keep;
 
 import com.github.catvod.utils.Prefers;
-import com.whl.quickjs.wrapper.JSMethod;
+import com.fongmi.quickjs.JSMethod;
 
 public class Local {
 

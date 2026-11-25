@@ -1,6 +1,6 @@
 package com.fongmi.quickjs.crawler;
 
-import com.whl.quickjs.android.QuickJSLoader;
+import com.fongmi.quickjs.QuickJSLoader;
 
 import dalvik.system.DexClassLoader;
 
