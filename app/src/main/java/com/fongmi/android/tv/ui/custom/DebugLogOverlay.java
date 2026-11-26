@@ -254,7 +254,7 @@ public final class DebugLogOverlay {
         LinearLayout bottom = row(a);
         final TextView scrollToggle = actionText(a, "自动滚动:开", onSurfaceVariant, v -> {
             autoScroll = !autoScroll;
-            scrollToggle.setText(autoScroll ? "自动滚动:开" : "自动滚动:关");
+            ((TextView) v).setText(autoScroll ? "自动滚动:开" : "自动滚动:关");
             if (autoScroll) logScroll.post(() -> logScroll.fullScroll(View.FOCUS_DOWN));
         });
         bottom.addView(actionText(a, "复制全部", onSurfaceVariant, v -> copy(logText.getText().toString())), actionParam());
@@ -265,7 +265,7 @@ public final class DebugLogOverlay {
         LinearLayout bottom2 = row(a);
         final TextView pauseToggle = actionText(a, "暂停", onSurfaceVariant, v -> {
             paused = !paused;
-            pauseToggle.setText(paused ? "继续" : "暂停");
+            ((TextView) v).setText(paused ? "继续" : "暂停");
             if (!paused) forceRefresh();
         });
         bottom2.addView(pauseToggle, actionParam());
