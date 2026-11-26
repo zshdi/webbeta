@@ -15,12 +15,8 @@ import android.net.Uri;
 import android.os.Handler;
 import android.os.Looper;
 import android.text.Editable;
-import android.text.SpannableStringBuilder;
-import android.text.Spanned;
 import android.text.TextUtils;
 import android.text.TextWatcher;
-import android.text.style.ForegroundColorSpan;
-import android.text.style.StyleSpan;
 import android.view.GestureDetector;
 import android.view.Gravity;
 import android.view.MotionEvent;
@@ -51,8 +47,10 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.text.SimpleDateFormat;
 import java.util.Date;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 
 /**
  * 应用内调试日志悬浮面板。
@@ -67,6 +65,7 @@ public final class DebugLogOverlay {
     private static final int TAB_API = 2;
     private static final int TAB_SYSTEM = 3;
     private static final long REFRESH_MS = 800L;
+    private static final int MAX_CARDS = 150;
     private static final DebugLogOverlay INSTANCE = new DebugLogOverlay();
 
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -74,7 +73,7 @@ public final class DebugLogOverlay {
     private Activity activity;
     private View panel;
     private View fab;
-    private TextView logText;
+    private LinearLayout logList;
     private ScrollView logScroll;
     private EditText filterEdit;
     private TextView[] tabViews;
@@ -85,7 +84,8 @@ public final class DebugLogOverlay {
     private boolean fabMoved;
     private int tab = TAB_ALL;
     private String filter = "";
-    private String lastRendered = "";
+    private String lastSignature = "";
+    private final Set<String> expandedKeys = new HashSet<>();
     private float touchX, touchY;
     private int fabLeft = -1, fabTop = -1;
     private int panelW = -1, panelH = -1;
@@ -144,7 +144,7 @@ public final class DebugLogOverlay {
         removeCurrentView();
         panel = null;
         fab = null;
-        logText = null;
+        logList = null;
         logScroll = null;
         filterEdit = null;
         tabViews = null;
@@ -302,14 +302,12 @@ public final class DebugLogOverlay {
         });
         root.addView(filterRow, new LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT));
 
-        logText = new TextView(a);
-        logText.setTextSize(10);
-        logText.setTextColor(onSurfaceVariant);
-        logText.setTypeface(Typeface.MONOSPACE);
-        logText.setTextIsSelectable(true);
+        logList = new LinearLayout(a);
+        logList.setOrientation(LinearLayout.VERTICAL);
+        logList.setPadding(dp(4), dp(4), dp(4), dp(4));
         logScroll = new ScrollView(a);
         logScroll.setBackgroundColor(surfaceDim);
-        logScroll.addView(logText);
+        logScroll.addView(logList, new FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT));
         root.addView(logScroll, new LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f));
 
         LinearLayout bottom = row(a);
@@ -318,8 +316,7 @@ public final class DebugLogOverlay {
             ((TextView) v).setText(autoScroll ? "自动滚动:开" : "自动滚动:关");
             if (autoScroll) logScroll.post(() -> logScroll.fullScroll(View.FOCUS_DOWN));
         });
-        bottom.addView(actionText(a, "复制全部", onSurfaceVariant, v -> copy(logText.getText().toString())), actionParam());
-        bottom.addView(actionText(a, "复制末条", onSurfaceVariant, v -> copyLast()), actionParam());
+        bottom.addView(actionText(a, "复制全部", onSurfaceVariant, v -> copyAll()), actionParam());
         bottom.addView(actionText(a, "下载全部", onSurfaceVariant, v -> downloadAll()), actionParam());
         root.addView(bottom, new LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT));
 
@@ -436,7 +433,7 @@ public final class DebugLogOverlay {
     }
 
     private void forceRefresh() {
-        lastRendered = "";
+        lastSignature = "";
         refresh(true);
     }
 
@@ -445,47 +442,118 @@ public final class DebugLogOverlay {
     }
 
     private void refresh(boolean forced) {
-        if (activity == null || logText == null) return;
+        if (activity == null || logList == null) return;
         if (paused && !forced) { handler.postDelayed(refreshRunnable, REFRESH_MS); return; }
         List<String> lines = DebugLogStore.snapshot();
-        StringBuilder flat = new StringBuilder();
+        List<String> shown = new java.util.ArrayList<>();
         for (String line : lines) {
             if (!matchesTab(line) || !matchesFilter(line)) continue;
-            if (flat.length() > 0) flat.append('\n');
-            flat.append(line);
+            shown.add(line);
         }
-        String text = flat.toString();
-        if (!text.equals(lastRendered)) {
-            lastRendered = text;
-            logText.setText(text.isEmpty() ? "暂无匹配的日志（请确认调试日志已开启）" : colorize(text));
-            if (autoScroll) logScroll.post(() -> logScroll.fullScroll(View.FOCUS_DOWN));
+        if (shown.size() > MAX_CARDS) shown = shown.subList(shown.size() - MAX_CARDS, shown.size());
+        String signature = shown.size() + "|" + (shown.isEmpty() ? "" : shown.get(0)) + "|" + (shown.isEmpty() ? "" : shown.get(shown.size() - 1));
+        if (!signature.equals(lastSignature)) {
+            lastSignature = signature;
+            renderCards(shown);
         }
         handler.postDelayed(refreshRunnable, REFRESH_MS);
     }
 
-    private SpannableStringBuilder colorize(String text) {
-        SpannableStringBuilder sb = new SpannableStringBuilder(text);
-        int lineStart = 0;
-        while (lineStart < text.length()) {
-            int lineEnd = text.indexOf('\n', lineStart);
-            if (lineEnd < 0) lineEnd = text.length();
-            // 定位 "] tag:" 中的 tag 起点：第二个 ']' 后到 ": " 之间
-            int firstBracket = text.indexOf('[', lineStart);
-            if (firstBracket >= lineStart && firstBracket < lineEnd) {
-                int secondBracket = text.indexOf('[', firstBracket + 1);
-                if (secondBracket >= 0 && secondBracket < lineEnd) {
-                    int bracketClose = text.indexOf(']', secondBracket);
-                    int colon = bracketClose < 0 ? -1 : text.indexOf(": ", bracketClose + 1);
-                    if (colon > bracketClose && colon <= lineEnd) {
-                        int color = tagColors[Math.abs(tagOf(text.substring(lineStart, lineEnd)).hashCode()) % tagColors.length];
-                        sb.setSpan(new ForegroundColorSpan(color), secondBracket, colon, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-                        sb.setSpan(new StyleSpan(Typeface.BOLD), secondBracket, colon, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-                    }
-                }
-            }
-            lineStart = lineEnd + 1;
+    /** 把日志渲染成可折叠卡片：摘要行常显，展开后显示完整内容，每条独立复制。 */
+    private void renderCards(List<String> lines) {
+        int scrollY = logScroll.getScrollY();
+        logList.removeAllViews();
+        if (lines.isEmpty()) {
+            TextView empty = new TextView(activity);
+            empty.setText("暂无匹配的日志（请确认调试日志已开启）");
+            empty.setTextColor(tagColors[0]);
+            empty.setTextSize(12);
+            empty.setPadding(dp(8), dp(12), dp(8), dp(12));
+            logList.addView(empty);
+            return;
         }
-        return sb;
+        int onSurfaceVariant = ThemeController.current().colorOnSurfaceVariant();
+        for (String line : lines) renderCard(line, onSurfaceVariant);
+        if (autoScroll) logScroll.post(() -> logScroll.fullScroll(View.FOCUS_DOWN));
+        else logScroll.post(() -> logScroll.scrollTo(0, scrollY));
+    }
+
+    private void renderCard(final String line, int onSurfaceVariant) {
+        String tag = tagOf(line);
+        int color = tagColors[TextUtils.isEmpty(tag) ? 0 : Math.abs(tag.hashCode()) % tagColors.length];
+        final boolean expandedCard = expandedKeys.contains(line);
+
+        LinearLayout card = new LinearLayout(activity);
+        card.setOrientation(LinearLayout.VERTICAL);
+        GradientDrawable bg = new GradientDrawable();
+        bg.setCornerRadius(dp(8));
+        bg.setColor(ThemeController.current().colorSurfaceContainerHigh());
+        card.setBackground(bg);
+        LinearLayout.LayoutParams cardLp = new LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT);
+        cardLp.bottomMargin = dp(6);
+        card.setLayoutParams(cardLp);
+
+        LinearLayout head = row(activity);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        head.setPadding(dp(8), dp(6), dp(6), dp(6));
+        TextView arrow = new TextView(activity);
+        arrow.setText(expandedCard ? "▼" : "▶");
+        arrow.setTextColor(color);
+        arrow.setTextSize(12);
+        head.addView(arrow, new LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT));
+
+        TextView summary = new TextView(activity);
+        String time = timeOf(line);
+        summary.setText((TextUtils.isEmpty(tag) ? "LOG" : tag) + (TextUtils.isEmpty(time) ? "" : "  " + time));
+        summary.setTextColor(color);
+        summary.setTextSize(12);
+        summary.setTypeface(Typeface.DEFAULT_BOLD);
+        summary.setSingleLine(true);
+        summary.setEllipsize(TextUtils.TruncateAt.END);
+        head.addView(summary, new LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f));
+
+        TextView copyBtn = actionText(activity, "复制", color, v -> copy(line));
+        head.addView(copyBtn, new LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT));
+        card.addView(head, new LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT));
+
+        if (expandedCard) {
+            TextView detail = new TextView(activity);
+            String full = line.length() > 2000 ? line.substring(0, 2000) + "\n…(已截断)" : line;
+            detail.setText(full);
+            detail.setTextColor(onSurfaceVariant);
+            detail.setTextSize(11);
+            detail.setTypeface(Typeface.MONOSPACE);
+            detail.setTextIsSelectable(true);
+            detail.setPadding(dp(12), dp(2), dp(8), dp(8));
+            card.addView(detail, new LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT));
+        }
+
+        card.setOnClickListener(v -> {
+            if (expandedKeys.contains(line)) expandedKeys.remove(line);
+            else expandedKeys.add(line);
+            renderCards(currentShown());
+        });
+        logList.addView(card);
+    }
+
+    /** 当前过滤后的日志（重渲染时用，保证展开/折叠后内容一致）。 */
+    private List<String> currentShown() {
+        List<String> lines = DebugLogStore.snapshot();
+        List<String> shown = new java.util.ArrayList<>();
+        for (String line : lines) {
+            if (!matchesTab(line) || !matchesFilter(line)) continue;
+            shown.add(line);
+        }
+        if (shown.size() > MAX_CARDS) shown = shown.subList(shown.size() - MAX_CARDS, shown.size());
+        return shown;
+    }
+
+    private String timeOf(String line) {
+        // 格式: yyyy-MM-dd HH:mm:ss.SSS [thread] tag: ...
+        int colon = line.indexOf(' ');
+        if (colon < 0) return "";
+        int end = line.indexOf(' ', colon + 1);
+        return end < 0 ? "" : line.substring(colon + 1, end);
     }
 
     private boolean matchesFilter(String line) {
@@ -516,11 +584,10 @@ public final class DebugLogOverlay {
         return colon < 0 ? "" : line.substring(end + 1, colon).trim();
     }
 
-    private void copyLast() {
-        String text = logText == null ? "" : logText.getText().toString();
-        if (TextUtils.isEmpty(text)) return;
-        String[] lines = text.split("\n");
-        copy(lines[lines.length - 1]);
+    private void copyAll() {
+        List<String> lines = DebugLogStore.snapshot();
+        if (lines.isEmpty()) return;
+        copy(String.join("\n", lines));
     }
 
     private void copy(String text) {
