@@ -562,19 +562,41 @@ public final class DebugLogOverlay {
 
     private boolean matchesTab(String line) {
         if (tab == TAB_ALL) return true;
+        int category = categoryOf(line);
+        return tab == TAB_CONSOLE ? category == 1 : tab == TAB_API ? category == 2 : category == 3;
+    }
+
+    /**
+     * 把一条日志归入互斥的单一分类，避免同一条日志同时命中多个 tab。
+     * 返回 1=控制台 2=接口 3=系统。
+     *
+     * <p>爬虫接口调用（callLogged 产生的 {@code xxx done/failed site=...}）归入「接口」，
+     * 与网页端「站源」分类语义对齐；爬虫的 console 级别输出仍留在「控制台」。</p>
+     */
+    private int categoryOf(String line) {
         String tag = tagOf(line).toLowerCase(Locale.ROOT);
         String low = line.toLowerCase(Locale.ROOT);
-        if (tab == TAB_CONSOLE) {
-            return tag.contains("spider") || tag.contains("quickjs") || tag.contains("python") || tag.contains("console")
-                    || tag.contains("webhome") || low.contains("[debug]") || low.contains("[info]")
-                    || low.contains("[error]") || low.contains("[stderr]");
-        }
-        if (tab == TAB_API) {
-            return tag.contains("net") || tag.contains("http") || tag.contains("proxy") || tag.contains("api")
-                    || tag.contains("cat-") || tag.contains("site") || low.contains("http://") || low.contains("https://");
-        }
-        return !(tag.contains("spider") || tag.contains("quickjs") || tag.contains("python")
-                || tag.contains("net") || tag.contains("proxy"));
+        boolean spider = tag.contains("spider") || tag.contains("quickjs") || tag.contains("python") || tag.contains("cat-");
+        // 爬虫接口调用（callLogged）优先，避免被 spider tag 误判为控制台。
+        if (isApiCall(spider, low)) return 2;
+        // 控制台来源优先于 URL 关键词：网页控制台里打印的 URL 不算接口调用。
+        if (tag.contains("console") || tag.contains("webhome")) return 1;
+        // 网络/代理/站点请求归入接口。
+        if (tag.contains("net") || tag.contains("http") || tag.contains("proxy") || tag.contains("api")
+                || tag.contains("site") || low.contains("http://") || low.contains("https://")) return 2;
+        // 其余带日志级别标记的归入控制台。
+        if (low.contains("[debug]") || low.contains("[info]") || low.contains("[warn]")
+                || low.contains("[error]") || low.contains("[stderr]")) return 1;
+        return 3;
+    }
+
+    /** 识别 callLogged 产生的接口调用日志：接口方法名 + done/failed site=。 */
+    private boolean isApiCall(boolean spider, String low) {
+        if (!spider || !(low.contains(" site="))) return false;
+        boolean method = low.contains("homecontent") || low.contains("homevideocontent")
+                || low.contains("categorycontent") || low.contains("detailcontent")
+                || low.contains("searchcontent") || low.contains("playercontent") || low.contains("livecontent");
+        return method && (low.contains(" done ") || low.contains(" failed "));
     }
 
     private String tagOf(String line) {
