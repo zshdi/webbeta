@@ -79,7 +79,7 @@ public final class DebugLogOverlay {
     private TextView[] tabViews;
     private boolean active;
     private boolean expanded = true;
-    private boolean autoScroll = true;
+    private boolean autoScroll = false;
     private boolean paused;
     private boolean fabMoved;
     private int tab = TAB_ALL;
@@ -311,11 +311,15 @@ public final class DebugLogOverlay {
         root.addView(logScroll, new LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f));
 
         LinearLayout bottom = row(a);
-        final TextView scrollToggle = actionText(a, "自动滚动:开", onSurfaceVariant, v -> {
+        final TextView scrollToggle = actionText(a, "自动滚动:关", onSurfaceVariant, v -> {
             autoScroll = !autoScroll;
             ((TextView) v).setText(autoScroll ? "自动滚动:开" : "自动滚动:关");
             if (autoScroll) logScroll.post(() -> logScroll.fullScroll(View.FOCUS_DOWN));
         });
+        bottom.addView(actionText(a, "全部展开", onSurfaceVariant, v -> {
+            boolean allExpanded = toggleExpandAll();
+            ((TextView) v).setText(allExpanded ? "全部收起" : "全部展开");
+        }), actionParam());
         bottom.addView(actionText(a, "复制全部", onSurfaceVariant, v -> copyAll()), actionParam());
         bottom.addView(actionText(a, "下载全部", onSurfaceVariant, v -> downloadAll()), actionParam());
         root.addView(bottom, new LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT));
@@ -606,6 +610,19 @@ public final class DebugLogOverlay {
         return colon < 0 ? "" : line.substring(end + 1, colon).trim();
     }
 
+    /** 全部展开/全部收起当前显示的日志卡片，返回操作后是否处于全部展开状态。 */
+    private boolean toggleExpandAll() {
+        List<String> shown = currentShown();
+        if (shown.isEmpty()) return false;
+        boolean allExpanded = true;
+        for (String line : shown) {
+            if (!expandedKeys.contains(line)) { allExpanded = false; break; }
+        }
+        expandedKeys.clear();
+        if (!allExpanded) expandedKeys.addAll(shown);
+        renderCards(shown);
+        return !allExpanded;
+    }
     private void copyAll() {
         List<String> lines = DebugLogStore.snapshot();
         if (lines.isEmpty()) return;
