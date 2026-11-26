@@ -9119,7 +9119,7 @@ public class TmdbDetailActivity extends PlaybackActivity implements TrackDialog.
 
     private boolean resetInlineSpeed() {
         if (service() == null || player().isEmpty()) return false;
-        setInlineSpeedText(player().toggleSpeed(getInlinePlaybackSpeed()));
+        setInlineSpeedText(player().setSpeed(getInlinePlaybackSpeed()));
         if (history != null) history.setUserSpeed(player().getSpeed());
         return true;
     }

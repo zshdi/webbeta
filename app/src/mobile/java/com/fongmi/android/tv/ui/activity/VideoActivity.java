@@ -5581,7 +5581,7 @@ private final Task.Scope mPersonalRecommendationTasks = new Task.Scope(Task.reco
     }
 
     private boolean onSpeedLong() {
-        mBinding.control.action.speed.setText(player().toggleSpeed(getPlaybackSpeed()));
+        mBinding.control.action.speed.setText(player().setSpeed(getPlaybackSpeed()));
         saveUserSpeed();
         setR1Callback();
         return true;

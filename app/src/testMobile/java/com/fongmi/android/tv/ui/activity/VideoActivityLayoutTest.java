@@ -828,7 +828,7 @@ public class VideoActivityLayoutTest {
         assertTrue("mobile onPrepare speed restore must apply the default-aware helper", mobileSetSpeed.contains("player().setSpeed(getPlaybackSpeed())"));
         assertTrue("mobile speed helper must resolve explicit 1.0x separately from the personal default", mobilePlaybackSpeed.contains("mHistory.getPlaybackSpeed(PlayerSetting.getDefaultSpeed())"));
         assertTrue("mobile in-player speed changes must be saved only for the current show", mobileSaveUserSpeed.contains("mHistory.setUserSpeed(player().getSpeed())") && !mobileSaveUserSpeed.contains("PlayerSetting.putDefaultSpeed"));
-        assertTrue("mobile persistent speed toggle must use the current show's effective speed", mobileSpeedLong.contains("player().toggleSpeed(getPlaybackSpeed())"));
+        assertTrue("mobile speed long-press must reset to the current show's effective speed", mobileSpeedLong.contains("player().setSpeed(getPlaybackSpeed())"));
         assertTrue("mobile speed dialog must be a per-show override", mobileApplySpeed.contains("history.setUserSpeed(player.getSpeed())") && !mobileApplySpeed.contains("PlayerSetting.putDefaultSpeed"));
         assertTrue("mobile hold release must restore the current show's effective speed", mobileSpeedEnd.contains("player().setSpeed(getPlaybackSpeed())"));
         assertTrue("leanback fast TMDB playback must use the default-aware helper", leanbackFastHistory.contains("float speed = getPlaybackSpeed();"));
