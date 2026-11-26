@@ -14,7 +14,9 @@ import com.fongmi.android.tv.R;
 import com.fongmi.android.tv.server.Server;
 import com.fongmi.android.tv.theme.ThemeController;
 import com.fongmi.android.tv.theme.WebHtvAlertDialogBuilder;
+import com.fongmi.android.tv.ui.custom.DebugLogOverlay;
 import com.fongmi.android.tv.utils.ResUtil;
+import com.fongmi.android.tv.utils.Util;
 import com.fongmi.android.tv.utils.Notify;
 import com.github.catvod.crawler.SpiderDebug;
 import com.google.android.material.textview.MaterialTextView;
@@ -87,8 +89,17 @@ public final class DebugLogDialog {
         // 固定弹窗高度：内容区可滚动，底部三个操作按钮始终固定可见，不会被长内容挤出屏幕。
         float heightFactor = ResUtil.isLand(activity) ? 0.72f : 0.8f;
         int dialogHeight = Math.round(ResUtil.getScreenHeight(activity) * heightFactor);
-        android.app.Dialog dialog = LightDialog.create(activity, activity.getString(R.string.setting_debug_log), scroll, activity.getString(R.string.debug_log_open_browser), v -> open(activity, localUrl), activity.getString(R.string.dialog_negative), null, activity.getString(R.string.debug_log_copy_url), v -> copy(activity, lanUrl), dialogHeight);
-        dialog.show();
+        boolean mobile = Util.isMobile();
+        final android.app.Dialog[] holder = new android.app.Dialog[1];
+        String primaryText = mobile ? activity.getString(R.string.debug_log_open_panel) : activity.getString(R.string.debug_log_open_browser);
+        android.view.View.OnClickListener primaryAction = mobile
+                ? v -> {
+                    if (holder[0] != null && holder[0].isShowing() && !activity.isFinishing()) holder[0].dismiss();
+                    DebugLogOverlay.get().show(activity);
+                }
+                : v -> open(activity, localUrl);
+        holder[0] = LightDialog.create(activity, activity.getString(R.string.setting_debug_log), scroll, primaryText, primaryAction, activity.getString(R.string.dialog_negative), null, activity.getString(R.string.debug_log_copy_url), v -> copy(activity, lanUrl), dialogHeight);
+        holder[0].show();
     }
 
     private static void open(FragmentActivity activity, String url) {

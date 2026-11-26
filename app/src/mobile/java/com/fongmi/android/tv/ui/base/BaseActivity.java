@@ -23,6 +23,7 @@ import com.fongmi.android.tv.setting.Setting;
 import com.fongmi.android.tv.theme.ThemeController;
 import com.fongmi.android.tv.ui.audio.AudioMiniPlayer;
 import com.fongmi.android.tv.ui.custom.CustomWallView;
+import com.fongmi.android.tv.ui.custom.DebugLogOverlay;
 import com.fongmi.android.tv.utils.ResUtil;
 import com.google.android.material.color.DynamicColors;
 import com.google.android.material.color.DynamicColorsOptions;
@@ -152,6 +153,7 @@ public abstract class BaseActivity extends AppCompatActivity {
     protected void onResume() {
         super.onResume();
         if (audioMiniPlayer != null) audioMiniPlayer.onResume();
+        DebugLogOverlay.get().onResume(this);
         Updater.create().resume(this);
     }
 
@@ -160,10 +162,10 @@ public abstract class BaseActivity extends AppCompatActivity {
         if (audioMiniPlayer != null) audioMiniPlayer.onPause();
         super.onPause();
     }
-
     @Override
     protected void onDestroy() {
         if (audioMiniPlayer != null) audioMiniPlayer.onDestroy();
+        DebugLogOverlay.get().onDestroy(this);
         EventBus.getDefault().unregister(this);
         super.onDestroy();
     }
