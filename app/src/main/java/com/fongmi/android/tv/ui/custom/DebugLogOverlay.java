@@ -292,7 +292,7 @@ public final class DebugLogOverlay {
         fab = ball;
     }
 
-    private void dragFab(View v, MotionEvent event) {
+    private boolean dragFab(View v, MotionEvent event) {
         int action = event.getAction();
         if (action == MotionEvent.ACTION_DOWN) {
             touchX = event.getRawX();
