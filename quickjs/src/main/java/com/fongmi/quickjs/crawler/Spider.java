@@ -228,6 +228,12 @@ public class Spider extends com.github.catvod.crawler.Spider {
     private Object[] proxy1(Map<String, String> params) throws Exception {
         JSObject obj = submit(() -> JSUtil.toObject(ctx, params)).get();
         JSArray proxy = (JSArray) call("proxy", obj);
+        // QuickJS 对象操作必须在 QuickJSContext.create 所在的 executor 线程执行，
+        // 否则 whl wrapper 抛 "Must be call same thread"；一次性在该线程提取为纯 Java 数据再返回。
+        return submit(() -> extractProxy(proxy)).get();
+    }
+
+    private Object[] extractProxy(JSArray proxy) {
         // 直取元素，避免 stringify 把整张图片序列化成巨型 JSON 字符串再回解析（图片加载慢的第二个瓶颈）。
         // whl wrapper 对纯 ArrayBuffer 直接导出 byte[]；对 Uint8Array 取其 buffer 属性（同为 ArrayBuffer）。
         int len = proxy.length();
@@ -241,7 +247,7 @@ public class Spider extends com.github.catvod.crawler.Spider {
         SpiderDebug.log("qiyou-proxy", "proxy1 body=%s fastBytes=%d", body == null ? "null" : body.getClass().getName(), bytes == null ? -1 : bytes.length);
         if (bytes == null || bytes.length == 0) {
             // 兜底：直取未拿到有效字节（个别 wrapper 行为差异），回退 stringify 已验证路径。
-            String json = submit(proxy::stringify).get();
+            String json = proxy.stringify();
             JSONArray array = new JSONArray(json);
             return new Object[]{array.optInt(0), array.optString(1),
                     getStream(array.opt(2), array.length() > 4 && array.optInt(4) == 1),
