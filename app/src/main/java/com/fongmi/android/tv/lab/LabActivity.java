@@ -80,6 +80,10 @@ public class LabActivity extends AppCompatActivity implements LabPackageAdapter.
         mBinding.toolbar.setTitleTextColor(Color.WHITE);
         mBinding.toolbar.setOnMenuItemClickListener(item -> {
             int id = item.getItemId();
+            if (id == R.id.lab_editor) {
+                LabEditorActivity.start(this);
+                return true;
+            }
             if (id == R.id.help) {
                 showAbout();
                 return true;

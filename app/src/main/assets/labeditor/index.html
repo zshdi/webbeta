@@ -1,0 +1,497 @@
+<!DOCTYPE html>
+<!-- Lab.json 可视化编辑器页面，兼容独立浏览器与应用内 9978 服务。 -->
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="referrer" content="no-referrer">
+<title>Lab.json 可视化编辑器</title>
+<script src="vue.global.prod.js"></script>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+  <!-- 顶部工具栏 -->
+  <header v-if="!terminalView" class="toolbar">
+    <div class="toolbar-left">
+      <button class="btn-icon sidebar-toggle" @click="sidebarOpen = !sidebarOpen" v-if="!showJsonPreview" aria-label="切换侧边栏"><app-icon name="menu"></app-icon></button>
+      <h1 class="toolbar-title"><app-icon name="flask"></app-icon> Lab.json 编辑器</h1>
+      <span class="version-badge" v-if="data.version">v{{data.version}}</span>
+    </div>
+    <div class="toolbar-right">
+      <button v-if="serverMode" class="btn btn-sm btn-accent" @click="saveToLab" title="保存到当前实验室"><app-icon name="save"></app-icon><span class="btn-text"> 保存</span></button>
+      <button v-if="tvMode && serverMode" class="btn btn-sm btn-accent" @click="openTerminal" title="打开终端"><app-icon name="terminal"></app-icon><span class="btn-text"> 终端</span></button>
+      <button class="btn btn-sm" @click="importJson" title="导入 JSON"><app-icon name="import"></app-icon><span class="btn-text"> 导入</span></button>
+      <button class="btn btn-sm" @click="exportJson" title="导出 JSON"><app-icon name="export"></app-icon><span class="btn-text"> 导出</span></button>
+      <button class="btn btn-sm" @click="copyJson" title="复制到剪贴板"><app-icon name="copy"></app-icon><span class="btn-text"> 复制</span></button>
+      <button class="btn btn-sm btn-accent" @click="showJsonPreview = !showJsonPreview">
+        <app-icon :name="showJsonPreview ? 'back' : 'eye'"></app-icon><span class="btn-text"> {{showJsonPreview ? '返回编辑' : '预览 JSON'}}</span>
+      </button>
+      <button class="btn btn-sm" @click="toggleTheme" :title="isDark?'切换亮色':'切换暗色'">
+        <app-icon :name="isDark ? 'sun' : 'moon'"></app-icon>
+      </button>
+    </div>
+  </header>
+
+  <!-- JSON 预览模式 -->
+  <!-- 大屏通过 ?from=tv 或 #tv 打开的页内终端，避免额外 Activity 与 WebView 跳转。 -->
+  <div v-if="terminalView" class="terminal-page">
+    <header class="terminal-tabs">
+      <div class="terminal-tabs-scroll">
+        <button v-for="session in terminalSessions" :key="session.id" class="terminal-tab" :class="{active: session.id === activeTerminalId}" @click="selectTerminal(session.id)">
+          <span>{{session.title}}</span><app-icon name="close" @click.stop="closeTerminal(session.id)"></app-icon>
+        </button>
+      </div>
+      <button class="terminal-tab-add" @click="createTerminal" aria-label="新建终端"><app-icon name="plus"></app-icon></button>
+    </header>
+    <main class="terminal-screen-wrap">
+      <div class="terminal-toolbar">
+        <span class="terminal-session-title">{{activeTerminal?.title || '终端'}}</span>
+        <span class="terminal-runtime">{{activeTerminal?.runtime || 'ubuntu'}} · {{activeTerminal?.alive ? '运行中' : '已结束'}}</span>
+      </div>
+      <pre ref="terminalOutputRef" class="terminal-output" aria-live="polite">{{terminalOutput}}</pre>
+      <form class="terminal-input-row" @submit.prevent="sendTerminalInput"><span class="terminal-prompt">$</span><input ref="terminalInputRef" v-model="terminalInput" list="terminal-history" autocomplete="off" spellcheck="false" aria-label="终端输入" @keydown.up.prevent="sendTerminalShortcut('\u001b[A')" @keydown.down.prevent="sendTerminalShortcut('\u001b[B')" @keydown.left.prevent="sendTerminalShortcut('\u001b[D')" @keydown.right.prevent="sendTerminalShortcut('\u001b[C')"><datalist id="terminal-history"><option v-for="(command, index) in activeTerminal?.history || []" :key="index" :value="command"></option></datalist><button class="btn btn-sm btn-accent" type="submit">执行</button></form>
+    </main>
+    <footer class="terminal-shortcuts">
+      <button class="terminal-exit" @click="closeTerminalView" title="退出终端"><app-icon name="back"></app-icon><span>退出</span></button>
+      <button v-for="shortcut in terminalShortcuts" :key="shortcut.label" @click="sendTerminalShortcut(shortcut.value)">{{shortcut.label}}</button>
+    </footer>
+  </div>
+
+  <div v-else-if="showJsonPreview" class="json-preview">
+    <textarea readonly :value="prettyJson" class="json-textarea" aria-label="JSON 预览"></textarea>
+  </div>
+
+  <!-- 编辑模式 -->
+  <div v-else class="main-layout">
+    <!-- 左侧导航 -->
+    <div class="sidebar-overlay" v-if="sidebarOpen" @click="sidebarOpen=false"></div>
+    <nav class="sidebar" :class="{open: sidebarOpen}" aria-label="导航">
+      <div class="nav-section">
+        <div class="nav-title" @click="activePanel='global'; sidebarOpen=false"><app-icon name="settings"></app-icon>全局设置</div>
+      </div>
+      <div class="nav-section">
+        <div class="nav-title" @click="activePanel='groups'; sidebarOpen=false"><app-icon name="folder"></app-icon>分组管理 <span class="badge">{{data.groups?.length||0}}</span></div>
+      </div>
+      <div class="nav-section">
+        <div class="nav-title"><app-icon name="package"></app-icon>包列表</div>
+        <div v-for="(pkg, i) in data.lists||[]" :key="i"
+             class="nav-item" :class="{active: activePanel==='pkg' && activePkgIndex===i}"
+             @click="activePanel='pkg'; activePkgIndex=i; sidebarOpen=false">
+          <span class="pkg-icon" v-if="pkg.icon"><img :src="pkg.icon" width="18" height="18" :alt="pkg.name" crossorigin="anonymous" referrerpolicy="no-referrer" @error="$event.target.style.display='none'"></span>
+          <span>{{pkg.name || '未命名'}}</span>
+          <span class="pkg-status">
+            <span v-if="!pkg.available" class="dot dot-gray" title="未上线"></span>
+            <span v-else-if="!pkg.show" class="dot dot-yellow" title="隐藏"></span>
+            <span v-else class="dot dot-green" title="可用"></span>
+          </span>
+        </div>
+        <button class="btn btn-sm btn-block" @click="addPackage"><app-icon name="plus"></app-icon>添加包</button>
+      </div>
+    </nav>
+
+    <!-- 右侧内容 -->
+    <main class="content">
+      <!-- 全局设置 -->
+      <div v-if="activePanel==='global'" class="panel">
+        <h2>全局设置</h2>
+        <div class="form-row">
+          <label for="cfg-version">配置版本</label>
+          <input id="cfg-version" name="cfg-version" v-model="data.version" placeholder="1.0">
+        </div>
+      </div>
+
+      <!-- 分组管理 -->
+      <div v-if="activePanel==='groups'" class="panel">
+        <h2>分组管理</h2>
+        <div v-for="(g, i) in data.groups||[]" :key="i" class="card">
+          <div class="card-header">
+            <strong>{{g.name || g.id}}</strong>
+            <button class="btn-icon btn-danger" @click="data.groups.splice(i,1)" title="删除"><app-icon name="trash"></app-icon></button>
+          </div>
+          <div class="card-body grid-3">
+            <div class="form-row">
+              <label :for="'grp-id-'+i">ID</label>
+              <input :id="'grp-id-'+i" :name="'grp-id-'+i" v-model="g.id" placeholder="runtime">
+            </div>
+            <div class="form-row">
+              <label :for="'grp-name-'+i">名称</label>
+              <input :id="'grp-name-'+i" :name="'grp-name-'+i" v-model="g.name" placeholder="运行环境">
+            </div>
+            <div class="form-row">
+              <label :for="'grp-order-'+i">排序</label>
+              <c-number :id="'grp-order-'+i" :name="'grp-order-'+i" v-model="g.order" placeholder="1"></c-number>
+            </div>
+          </div>
+        </div>
+        <button class="btn" @click="addGroup"><app-icon name="plus"></app-icon>添加分组</button>
+      </div>
+
+      <!-- 包编辑 -->
+      <div v-if="activePanel==='pkg' && currentPkg" class="panel">
+        <div class="panel-header">
+          <h2>
+            <img v-if="currentPkg.icon" :src="currentPkg.icon" width="24" height="24"
+                 style="vertical-align:middle;margin-right:6px" :alt="currentPkg.name" crossorigin="anonymous" referrerpolicy="no-referrer" @error="$event.target.style.display='none'">
+            {{currentPkg.name || '未命名包'}}
+          </h2>
+          <div class="package-actions">
+            <button class="btn btn-sm" @click="copyPackageJson" title="复制当前包 JSON">
+              <app-icon name="copy"></app-icon>复制此包
+            </button>
+            <button class="btn btn-danger btn-sm" @click="deletePackage">
+              <app-icon name="trash"></app-icon>删除此包
+            </button>
+          </div>
+        </div>
+
+        <div class="tabs" role="tablist">
+          <button v-for="t in pkgTabs" :key="t.key" role="tab" :aria-selected="activePkgTab===t.key"
+                  :class="['tab', {active: activePkgTab===t.key}]" @click="activePkgTab=t.key"><app-icon :name="t.icon"></app-icon>{{t.label}}</button>
+        </div>
+
+        <!-- 基本信息 Tab -->
+        <div v-if="activePkgTab==='basic'" class="tab-content" role="tabpanel">
+          <div class="grid-2">
+            <div class="form-row">
+              <label for="pkg-name">包名 <span class="required">*</span></label>
+              <input id="pkg-name" name="pkg-name" v-model="currentPkg.name" placeholder="php">
+            </div>
+            <div class="form-row">
+              <label for="pkg-cmd">命令名 (cmd_name)</label>
+              <input id="pkg-cmd" name="pkg-cmd" v-model="currentPkg.cmd_name" placeholder="留空则使用包名">
+            </div>
+            <div class="form-row">
+              <label for="pkg-ver">版本号</label>
+              <input id="pkg-ver" name="pkg-ver" v-model="currentPkg.version" placeholder="7.3.22">
+            </div>
+            <div class="form-row">
+              <span id="pkg-group-label" class="cs-label-text">分组</span>
+              <c-select v-model="currentPkg.group" aria-labelledby="pkg-group-label"
+                :options="(data.groups||[]).map(g=>({label:g.name+' ('+g.id+')', value:g.id}))"></c-select>
+            </div>
+            <div class="form-row">
+              <span id="pkg-runtime-label" class="cs-label-text">运行环境 (runtime)</span>
+              <c-select v-model="currentPkg.runtime" aria-labelledby="pkg-runtime-label"
+                :options="runtimeOptions"></c-select>
+            </div>
+            <div class="form-row">
+              <label for="pkg-icon">图标 URL</label>
+              <input id="pkg-icon" name="pkg-icon" v-model="currentPkg.icon" placeholder="https://...">
+            </div>
+            <div class="form-row">
+              <label for="pkg-bin">二进制路径</label>
+              <input id="pkg-bin" name="pkg-bin" v-model="currentPkg.binary_path" placeholder="bin/php">
+            </div>
+          </div>
+          <section v-if="currentPkg.runtime==='ubuntu'" class="runtime-section">
+            <div class="section-title"><app-icon name="ubuntu"></app-icon>Ubuntu 命令式安装</div>
+            <p class="section-hint">命令在 Ubuntu Rootfs 中执行；检查命令退出码为 0 时视为已安装。</p>
+            <button v-if="!currentPkg.install" class="btn btn-sm" @click="addInstallConfig"><app-icon name="plus"></app-icon>添加安装配置</button>
+            <div v-else>
+              <div class="form-row">
+                <label for="install-command">安装命令 (command) <span class="required">*</span></label>
+                <textarea id="install-command" name="install-command" v-model="currentPkg.install.command" rows="3" class="mono" placeholder="apt-get update && apt-get install -y php-cli"></textarea>
+              </div>
+              <div class="grid-2">
+                <div class="form-row">
+                  <label for="install-check">安装检查命令 (check_command) <span class="required">*</span></label>
+                  <input id="install-check" name="install-check" v-model="currentPkg.install.check_command" placeholder="command -v php">
+                </div>
+                <div class="form-row">
+                  <label for="install-uninstall">卸载命令 (uninstall_command)</label>
+                  <input id="install-uninstall" name="install-uninstall" v-model="currentPkg.install.uninstall_command" placeholder="apt-get remove -y php-cli">
+                </div>
+                <div class="form-row">
+                  <label for="install-timeout">超时秒数 (timeout)</label>
+                  <c-number id="install-timeout" name="install-timeout" v-model="currentPkg.install.timeout" placeholder="1800"></c-number>
+                </div>
+                <div class="form-row">
+                  <span id="install-mode-label" class="cs-label-text">安装界面 (mode)</span>
+                  <c-select v-model="currentPkg.install.mode" aria-labelledby="install-mode-label" :options="installModeOptions"></c-select>
+                </div>
+              </div>
+              <button class="btn btn-sm btn-danger" @click="currentPkg.install=undefined"><app-icon name="trash"></app-icon>移除安装配置</button>
+            </div>
+          </section>
+          <div class="form-row">
+            <label for="pkg-info">描述信息</label>
+            <textarea id="pkg-info" name="pkg-info" v-model="currentPkg.info" rows="4" placeholder="包的详细描述..."></textarea>
+          </div>
+          <div class="form-row">
+            <label for="pkg-mkdir">创建目录 (mkdir)</label>
+            <input id="pkg-mkdir" name="pkg-mkdir" :value="mkdirStr" @input="parseMkdir($event.target.value)" placeholder="多个目录用逗号分隔">
+            <small>如 /storage/emulated/0/VodPlus/frp, /storage/emulated/0/VodPlus/data</small>
+          </div>
+          <div class="switch-group">
+            <label class="switch-label"><input type="checkbox" name="pkg-available" v-model="currentPkg.available"> 可用 (available)</label>
+            <label class="switch-label"><input type="checkbox" name="pkg-show" v-model="currentPkg.show"> 显示 (show)</label>
+            <label class="switch-label"><input type="checkbox" name="pkg-autoinstall" v-model="currentPkg.auto_install"> 自动安装 (auto_install)</label>
+            <label class="switch-label"><input type="checkbox" name="pkg-install-required" v-model="currentPkg.install_required"> 需要下载安装 (install_required)</label>
+            <label class="switch-label"><input type="checkbox" name="pkg-terminal-auto-open" v-model="currentPkg.terminal_auto_open"> 进入时打开终端 (terminal_auto_open)</label>
+          </div>
+          <div class="form-row" style="margin-top:8px">
+            <label for="pkg-minver">最低版本号 (min_version)</label>
+            <c-number id="pkg-minver" name="pkg-minver" v-model="currentPkg.min_version" placeholder="0 = 不限制"></c-number>
+            <small>ys 的 versionCode，低于此版本的客户端将无法使用该包。0 或留空表示不限制。</small>
+          </div>
+
+          <h3>环境变量 (var_path)</h3>
+          <div v-for="(val, key) in currentPkg.var_path||{}" :key="key" class="kv-row">
+            <input :value="key" @change="renameKey(currentPkg.var_path, key, $event.target.value)" :aria-label="'环境变量名 '+key" :name="'env-key-'+key" placeholder="KEY">
+            <input :value="val" @input="currentPkg.var_path[key]=$event.target.value" :aria-label="'环境变量值 '+key" :name="'env-val-'+key" placeholder="VALUE">
+            <button class="btn-icon btn-danger" @click="deleteKey(currentPkg.var_path, key)" :aria-label="'删除 '+key"><app-icon name="trash"></app-icon></button>
+          </div>
+          <button class="btn btn-sm" @click="addEnvVar"><app-icon name="plus"></app-icon>添加环境变量</button>
+
+          <h3>设置项 (settings)</h3>
+          <div v-for="(s, i) in currentPkg.settings||[]" :key="i" class="card card-compact">
+            <div class="card-header">
+              <strong>{{s.key || '未命名'}}</strong>
+              <button class="btn-icon btn-danger" @click="currentPkg.settings.splice(i,1)" aria-label="删除设置项"><app-icon name="trash"></app-icon></button>
+            </div>
+            <div class="card-body grid-3">
+              <div class="form-row"><label :for="'set-key-'+i">Key</label><input :id="'set-key-'+i" :name="'set-key-'+i" v-model="s.key"></div>
+              <div class="form-row"><label :for="'set-name-'+i">名称</label><input :id="'set-name-'+i" :name="'set-name-'+i" v-model="s.name"></div>
+              <div class="form-row"><span :id="'set-type-label-'+i" class="cs-label-text">类型</span><c-select v-model="s.type" :options="varTypes" :aria-labelledby="'set-type-label-'+i"></c-select></div>
+              <div class="form-row"><label :for="'set-def-'+i">默认值</label><input :id="'set-def-'+i" :name="'set-def-'+i" v-model="s.default"></div>
+              <div class="form-row"><label :for="'set-hint-'+i">提示</label><input :id="'set-hint-'+i" :name="'set-hint-'+i" v-model="s.hint"></div>
+            </div>
+          </div>
+          <button class="btn btn-sm" @click="addSetting"><app-icon name="plus"></app-icon>添加设置项</button>
+        </div>
+
+        <!-- 命令 Tab -->
+        <div v-if="activePkgTab==='commands'" class="tab-content" role="tabpanel">
+          <div v-for="(cmd, ci) in currentPkg.commands||[]" :key="ci" class="card">
+            <div class="card-header" @click="cmd._expanded = !cmd._expanded" style="cursor:pointer">
+              <div>
+                <strong>{{cmd.name || cmd.id || '未命名命令'}}</strong>
+                <span class="badge" v-if="cmd.auto_execute">自动执行</span>
+                <span class="badge badge-blue" v-if="cmd.download">需下载</span>
+              </div>
+              <div>
+                <span class="expand-arrow"><app-icon :name="cmd._expanded ? 'chevron-down' : 'chevron-right'"></app-icon></span>
+                <button class="btn-icon" @click.stop="moveItem(currentPkg.commands, ci, -1)" aria-label="上移"><app-icon name="arrow-up"></app-icon></button>
+                <button class="btn-icon" @click.stop="moveItem(currentPkg.commands, ci, 1)" aria-label="下移"><app-icon name="arrow-down"></app-icon></button>
+                <button class="btn-icon btn-danger" @click.stop="currentPkg.commands.splice(ci,1)" aria-label="删除命令"><app-icon name="trash"></app-icon></button>
+              </div>
+            </div>
+            <div v-if="cmd._expanded" class="card-body">
+              <div class="grid-2">
+                <div class="form-row"><label :for="'cmd-id-'+ci">ID <span class="required">*</span></label><input :id="'cmd-id-'+ci" :name="'cmd-id-'+ci" v-model="cmd.id"></div>
+                <div class="form-row"><label :for="'cmd-name-'+ci">名称</label><input :id="'cmd-name-'+ci" :name="'cmd-name-'+ci" v-model="cmd.name"></div>
+              </div>
+              <div class="form-row"><label :for="'cmd-desc-'+ci">描述</label><input :id="'cmd-desc-'+ci" :name="'cmd-desc-'+ci" v-model="cmd.description"></div>
+              <div class="form-row">
+                <label :for="'cmd-cmd-'+ci">命令 <span class="required">*</span></label>
+                <textarea :id="'cmd-cmd-'+ci" :name="'cmd-cmd-'+ci" v-model="cmd.command" rows="2" class="mono"></textarea>
+              </div>
+              <div class="grid-2">
+                <div class="form-row">
+                  <label :for="'cmd-stop-'+ci">停止命令 (stop_command)</label>
+                  <input :id="'cmd-stop-'+ci" :name="'cmd-stop-'+ci" v-model="cmd.stop_command" placeholder="留空则终止启动进程">
+                </div>
+                <div class="form-row">
+                  <label :for="'cmd-check-'+ci">运行检查命令 (check_command)</label>
+                  <input :id="'cmd-check-'+ci" :name="'cmd-check-'+ci" v-model="cmd.check_command" placeholder="如 pgrep -f 服务名">
+                </div>
+              </div>
+              <div class="switch-group">
+                <label class="switch-label"><input type="checkbox" :name="'cmd-auto-'+ci" v-model="cmd.auto_execute"> 自动执行</label>
+                <label class="switch-label"><input type="checkbox" :name="'cmd-output-'+ci" v-model="cmd.show_output"> 显示输出</label>
+                <label class="switch-label"><input type="checkbox" :name="'cmd-background-'+ci" v-model="cmd.background"> 后台运行</label>
+              </div>
+              <div class="form-row">
+                <label :for="'cmd-minver-'+ci">最低版本号 (min_version)</label>
+                <c-number :id="'cmd-minver-'+ci" :name="'cmd-minver-'+ci" v-model="cmd.min_version" placeholder="0 = 不限制"></c-number>
+                <small>低于此版本的客户端将无法运行该命令。0 或留空表示不限制。</small>
+              </div>
+
+              <!-- 命令下载配置 -->
+              <details class="sub-section">
+                <summary><app-icon name="download"></app-icon>下载配置 (download)
+                  <button v-if="!cmd.download" class="btn btn-sm" @click.prevent="cmd.download={title:'',url:'',extract_to:'',check_file:'',size:'',save_to:'',required:false,mirrors:{}}">添加</button>
+                  <button v-else class="btn btn-sm btn-danger" @click.prevent="cmd.download=undefined">移除</button>
+                </summary>
+                <div v-if="cmd.download" class="indent">
+                  <div class="grid-2">
+                    <div class="form-row"><label :for="'cdl-title-'+ci">标题 (title)</label><input :id="'cdl-title-'+ci" :name="'cdl-title-'+ci" v-model="cmd.download.title" placeholder="下载地址"></div>
+                    <div class="form-row"><label :for="'cdl-url-'+ci">下载 URL</label><input :id="'cdl-url-'+ci" :name="'cdl-url-'+ci" v-model="cmd.download.url"></div>
+                    <div class="form-row"><label :for="'cdl-size-'+ci">大小</label><input :id="'cdl-size-'+ci" :name="'cdl-size-'+ci" v-model="cmd.download.size" placeholder="120 KB"></div>
+                    <div class="form-row"><label :for="'cdl-saveto-'+ci">直接保存到 (save_to)</label><input :id="'cdl-saveto-'+ci" :name="'cdl-saveto-'+ci" v-model="cmd.download.save_to" placeholder="如 /storage/emulated/0/VodPlus/mihomo/config.yaml"></div>
+                    <div class="form-row"><label :for="'cdl-ext-'+ci">解压到 (extract_to)</label><input :id="'cdl-ext-'+ci" :name="'cdl-ext-'+ci" v-model="cmd.download.extract_to" placeholder="Proxy" :disabled="!!cmd.download.save_to"></div>
+                    <div class="form-row"><label :for="'cdl-chk-'+ci">检查文件 (check_file)</label><input :id="'cdl-chk-'+ci" :name="'cdl-chk-'+ci" v-model="cmd.download.check_file" placeholder="Proxy/T4Proxy.js"></div>
+                  </div>
+                  <div class="switch-group" style="margin-top:6px">
+                    <label class="switch-label"><input type="checkbox" :name="'cdl-req-'+ci" v-model="cmd.download.required"> 必填 (required)</label>
+                  </div>
+                  <h4>镜像 (mirrors)</h4>
+                  <div v-for="(val, key) in cmd.download.mirrors||{}" :key="key" class="kv-row">
+                    <input :value="key" @change="renameKey(cmd.download.mirrors, key, $event.target.value)" :aria-label="'镜像名 '+key" :name="'cdm-k-'+ci+'-'+key" placeholder="镜像名">
+                    <input :value="val" @input="cmd.download.mirrors[key]=$event.target.value" :aria-label="'镜像URL '+key" :name="'cdm-v-'+ci+'-'+key" placeholder="URL">
+                    <button class="btn-icon btn-danger" @click="deleteKey(cmd.download.mirrors, key)" :aria-label="'删除镜像 '+key"><app-icon name="trash"></app-icon></button>
+                  </div>
+                  <button class="btn btn-sm" @click="addMirrorTo(cmd.download)"><app-icon name="plus"></app-icon>添加镜像</button>
+                </div>
+              </details>
+
+              <!-- 变量 -->
+              <details class="sub-section" :open="cmd.variables?.length>0">
+                <summary><app-icon name="variables"></app-icon>变量 ({{cmd.variables?.length||0}})</summary>
+                <div class="indent">
+                  <div v-for="(v, vi) in cmd.variables||[]" :key="vi" class="card card-compact">
+                    <div class="card-header">
+                      <strong>{{v.name || v.key}}</strong>
+                      <div>
+                        <button class="btn-icon" @click="moveItem(cmd.variables,vi,-1)" aria-label="上移"><app-icon name="arrow-up"></app-icon></button>
+                        <button class="btn-icon" @click="moveItem(cmd.variables,vi,1)" aria-label="下移"><app-icon name="arrow-down"></app-icon></button>
+                        <button class="btn-icon btn-danger" @click="cmd.variables.splice(vi,1)" aria-label="删除变量"><app-icon name="trash"></app-icon></button>
+                      </div>
+                    </div>
+                    <div class="card-body grid-3">
+                      <div class="form-row"><label :for="'var-key-'+ci+'-'+vi">Key</label><input :id="'var-key-'+ci+'-'+vi" :name="'var-key-'+ci+'-'+vi" v-model="v.key"></div>
+                      <div class="form-row"><label :for="'var-name-'+ci+'-'+vi">名称</label><input :id="'var-name-'+ci+'-'+vi" :name="'var-name-'+ci+'-'+vi" v-model="v.name"></div>
+                      <div class="form-row"><span :id="'var-type-label-'+ci+'-'+vi" class="cs-label-text">类型</span><c-select v-model="v.type" :options="varTypes" :aria-labelledby="'var-type-label-'+ci+'-'+vi"></c-select></div>
+                      <div class="form-row"><label :for="'var-def-'+ci+'-'+vi">默认值</label><input :id="'var-def-'+ci+'-'+vi" :name="'var-def-'+ci+'-'+vi" v-model="v.default"></div>
+                      <div class="form-row"><label :for="'var-hint-'+ci+'-'+vi">提示</label><input :id="'var-hint-'+ci+'-'+vi" :name="'var-hint-'+ci+'-'+vi" v-model="v.hint"></div>
+                      <div class="form-row"><label class="switch-label"><input type="checkbox" :name="'var-req-'+ci+'-'+vi" v-model="v.required"> 必填</label></div>
+                      <template v-if="v.type==='number'">
+                        <div class="form-row"><label :for="'var-min-'+ci+'-'+vi">最小值</label><c-number :id="'var-min-'+ci+'-'+vi" :name="'var-min-'+ci+'-'+vi" v-model="v.min"></c-number></div>
+                        <div class="form-row"><label :for="'var-max-'+ci+'-'+vi">最大值</label><c-number :id="'var-max-'+ci+'-'+vi" :name="'var-max-'+ci+'-'+vi" v-model="v.max"></c-number></div>
+                      </template>
+                      <template v-if="v.type==='file'">
+                        <div class="form-row"><label :for="'var-filter-'+ci+'-'+vi">文件过滤</label><input :id="'var-filter-'+ci+'-'+vi" :name="'var-filter-'+ci+'-'+vi" v-model="v.filter" placeholder="*.php"></div>
+                      </template>
+                      <template v-if="v.type==='select'">
+                        <div class="form-row full-width">
+                          <label>选项 (options)</label>
+                          <div v-for="(opt, oi) in v.options||[]" :key="oi" class="kv-row">
+                            <input v-model="opt.label" :aria-label="'选项显示文本 '+(oi+1)" :name="'opt-l-'+ci+'-'+vi+'-'+oi" placeholder="显示文本">
+                            <input v-model="opt.value" :aria-label="'选项值 '+(oi+1)" :name="'opt-v-'+ci+'-'+vi+'-'+oi" placeholder="值">
+                            <button class="btn-icon btn-danger" @click="v.options.splice(oi,1)" aria-label="删除选项"><app-icon name="trash"></app-icon></button>
+                          </div>
+                          <button class="btn btn-sm" @click="if(!v.options)v.options=[];v.options.push({label:'',value:''})"><app-icon name="plus"></app-icon>添加选项</button>
+                        </div>
+                      </template>
+                    </div>
+                  </div>
+                  <button class="btn btn-sm" @click="addVariable(cmd)"><app-icon name="plus"></app-icon>添加变量</button>
+                </div>
+              </details>
+
+              <!-- 快捷按钮 clicks -->
+              <details class="sub-section" :open="cmd.clicks?.length>0">
+                <summary><app-icon name="pointer"></app-icon>快捷按钮 ({{cmd.clicks?.length||0}})</summary>
+                <div class="indent">
+                  <div v-for="(c, ki) in cmd.clicks||[]" :key="ki" class="card card-compact">
+                    <div class="card-header">
+                      <strong>{{c.title || '未命名'}}</strong>
+                      <div>
+                        <button class="btn-icon" @click="moveItem(cmd.clicks,ki,-1)" aria-label="上移"><app-icon name="arrow-up"></app-icon></button>
+                        <button class="btn-icon" @click="moveItem(cmd.clicks,ki,1)" aria-label="下移"><app-icon name="arrow-down"></app-icon></button>
+                        <button class="btn-icon btn-danger" @click="cmd.clicks.splice(ki,1)" aria-label="删除按钮"><app-icon name="trash"></app-icon></button>
+                      </div>
+                    </div>
+                    <div class="card-body grid-3">
+                      <div class="form-row"><label :for="'clk-title-'+ci+'-'+ki">标题</label><input :id="'clk-title-'+ci+'-'+ki" :name="'clk-title-'+ci+'-'+ki" v-model="c.title"></div>
+                      <div class="form-row"><span :id="'clk-action-label-'+ci+'-'+ki" class="cs-label-text">动作</span><c-select v-model="c.action" :options="clickActions" :aria-labelledby="'clk-action-label-'+ci+'-'+ki"></c-select></div>
+                      <div class="form-row"><label :for="'clk-val-'+ci+'-'+ki">值</label><input :id="'clk-val-'+ci+'-'+ki" :name="'clk-val-'+ci+'-'+ki" v-model="c.value"></div>
+                      <template v-if="c.action==='webview'">
+                        <div class="form-row"><span :id="'clk-style-label-'+ci+'-'+ki" class="cs-label-text">样式</span><c-select v-model="c.style" :options="[{label:'默认',value:''},{label:'dialog',value:'dialog'}]" :aria-labelledby="'clk-style-label-'+ci+'-'+ki"></c-select></div>
+                      </template>
+                      <div class="form-row" v-if="['alert','webview','qrcode'].includes(c.action)">
+                        <label :for="'clk-content-'+ci+'-'+ki">内容描述</label><input :id="'clk-content-'+ci+'-'+ki" :name="'clk-content-'+ci+'-'+ki" v-model="c.content">
+                      </div>
+                    </div>
+                  </div>
+                  <button class="btn btn-sm" @click="addClick(cmd)"><app-icon name="plus"></app-icon>添加快捷按钮</button>
+                </div>
+              </details>
+            </div>
+          </div>
+          <button class="btn" @click="addCommand"><app-icon name="plus"></app-icon>添加命令</button>
+        </div>
+
+        <!-- 下载 Tab -->
+        <div v-if="activePkgTab==='downloads'" class="tab-content" role="tabpanel">
+          <div v-for="(dl, di) in currentPkg.downloads||[]" :key="di" class="card">
+            <div class="card-header" @click="dl._expanded = !dl._expanded" style="cursor:pointer">
+              <div>
+                <strong>{{dl.arch || '未指定架构'}}</strong>
+                <span class="badge" v-if="dl.version">v{{dl.version}}</span>
+                <span class="badge" v-if="dl.size">{{dl.size}}</span>
+              </div>
+              <div>
+                <span class="expand-arrow"><app-icon :name="dl._expanded ? 'chevron-down' : 'chevron-right'"></app-icon></span>
+                <button class="btn-icon btn-danger" @click.stop="currentPkg.downloads.splice(di,1)" aria-label="删除下载项"><app-icon name="trash"></app-icon></button>
+              </div>
+            </div>
+            <div v-if="dl._expanded" class="card-body">
+              <div class="grid-2">
+                <div class="form-row"><span :id="'dl-arch-label-'+di" class="cs-label-text">架构 (arch) <span class="required">*</span></span>
+                  <c-select v-model="dl.arch" :options="['arm64-v8a','armeabi-v7a','x86_64','x86']" :aria-labelledby="'dl-arch-label-'+di"></c-select>
+                </div>
+                <div class="form-row"><label :for="'dl-ver-'+di">架构版本 (version)</label>
+                  <input :id="'dl-ver-'+di" :name="'dl-ver-'+di" v-model="dl.version" :placeholder="currentPkg.version || '留空则使用包版本'">
+                </div>
+                <div class="form-row"><label :for="'dl-url-'+di">下载 URL <span class="required">*</span></label><input :id="'dl-url-'+di" :name="'dl-url-'+di" v-model="dl.url"></div>
+                <div class="form-row"><label :for="'dl-lib-'+di">扩展包 URL (liburl)</label><input :id="'dl-lib-'+di" :name="'dl-lib-'+di" v-model="dl.liburl"></div>
+                <div class="form-row"><label :for="'dl-size-'+di">大小</label><input :id="'dl-size-'+di" :name="'dl-size-'+di" v-model="dl.size" placeholder="15.2 MB"></div>
+              </div>
+              <h4>镜像 (mirrors)</h4>
+              <div v-for="(val, key) in dl.mirrors||{}" :key="key" class="kv-row">
+                <input :value="key" @change="renameKey(dl.mirrors, key, $event.target.value)" :aria-label="'镜像名 '+key" :name="'dlm-k-'+di+'-'+key" placeholder="镜像名">
+                <input :value="val" @input="dl.mirrors[key]=$event.target.value" :aria-label="'镜像URL '+key" :name="'dlm-v-'+di+'-'+key" placeholder="URL">
+                <button class="btn-icon btn-danger" @click="deleteKey(dl.mirrors, key)" :aria-label="'删除镜像 '+key"><app-icon name="trash"></app-icon></button>
+              </div>
+              <button class="btn btn-sm" @click="addMirrorTo(dl)"><app-icon name="plus"></app-icon>添加镜像</button>
+            </div>
+          </div>
+          <button class="btn" @click="addDownload"><app-icon name="plus"></app-icon>添加下载项</button>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <!-- 隐藏的文件输入 -->
+  <input type="file" ref="fileInput" accept=".json" style="display:none" @change="onFileImport" aria-label="导入文件" name="file-import">
+
+  <!-- 自定义模态框 -->
+  <div v-if="modal.show" class="modal-overlay" @click.self="modalCancel" role="dialog" :aria-label="modal.title">
+    <div class="modal-box">
+      <div class="modal-title">{{modal.title}}</div>
+      <div v-if="modal.message" class="modal-message">{{modal.message}}</div>
+      <input v-if="modal.type==='prompt'" v-model="modal.inputVal" class="modal-input" name="modal-input"
+             :placeholder="modal.placeholder" :aria-label="modal.title" @keyup.enter="modalOk" @keyup.esc="modalCancel">
+      <div class="modal-actions">
+        <button class="btn modal-btn" @click="modalCancel">取消</button>
+        <button class="btn btn-accent modal-btn" @click="modalOk">确定</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 导入弹窗 -->
+  <div v-if="pasteModal.show" class="modal-overlay" @click.self="pasteModal.show=false" role="dialog" aria-label="导入 JSON">
+    <div class="modal-box" style="max-width:560px">
+      <div class="modal-title"><app-icon name="import"></app-icon>导入 JSON</div>
+      <div class="modal-message">支持完整 lab.json，也支持粘贴“复制此包”生成的单包 JSON</div>
+      <button class="btn btn-block" @click="importFromFile" style="margin-bottom:12px"><app-icon name="folder"></app-icon>从文件选择...</button>
+      <textarea v-model="pasteModal.text" class="modal-input mono" name="paste-json-input"
+                style="height:200px;resize:vertical;font-size:12px;line-height:1.5"
+                placeholder="在此粘贴 JSON 内容..." aria-label="粘贴 JSON"></textarea>
+      <div class="modal-actions">
+        <button class="btn modal-btn" @click="pasteModal.show=false">取消</button>
+        <button class="btn btn-accent modal-btn" @click="importFromPaste">导入</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div v-if="toast" class="toast" :class="toast.type" role="alert">{{toast.msg}}</div>
+</div>
+
+<script src="icons.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

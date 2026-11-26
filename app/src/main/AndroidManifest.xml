@@ -126,7 +126,11 @@
             android:exported="false"
             android:configChanges="keyboard|keyboardHidden|orientation|screenSize|screenLayout|smallestScreenSize|uiMode"
             android:theme="@style/Theme.App.Lab" />
-
+        <activity
+            android:name=".lab.LabEditorActivity"
+            android:exported="false"
+            android:configChanges="keyboard|keyboardHidden|orientation|screenSize|screenLayout|smallestScreenSize|uiMode"
+            android:theme="@style/Theme.App.Lab" />
         <activity
             android:name=".lab.LabDetailActivity"
             android:exported="false"

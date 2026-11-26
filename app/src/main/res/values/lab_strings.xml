@@ -19,6 +19,7 @@
 <string name="app_lab">实验室</string>
 <string name="nav_setting">设置</string>
 <string name="menu_help">帮助</string>
+<string name="lab_editor_menu">LAB 编辑器</string>
 <string name="lab_run">运行</string>
 <string name="lab_output">输出</string>
 <string name="lab_no_output">暂无输出</string>
