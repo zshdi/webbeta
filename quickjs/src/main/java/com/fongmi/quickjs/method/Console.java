@@ -2,7 +2,7 @@ package com.fongmi.quickjs.method;
 
 import com.github.catvod.crawler.SpiderDebug;
 import com.orhanobut.logger.Logger;
-import com.fongmi.quickjs.QuickJSContext;
+import com.whl.quickjs.wrapper.QuickJSContext;
 
 public class Console implements QuickJSContext.Console {
 

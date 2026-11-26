@@ -13,9 +13,9 @@ import com.github.catvod.utils.Asset;
 import com.github.catvod.utils.Json;
 import com.github.catvod.utils.UriUtil;
 import com.github.catvod.utils.Util;
-import com.fongmi.quickjs.JSArray;
-import com.fongmi.quickjs.JSObject;
-import com.fongmi.quickjs.QuickJSContext;
+import com.whl.quickjs.wrapper.JSArray;
+import com.whl.quickjs.wrapper.JSObject;
+import com.whl.quickjs.wrapper.QuickJSContext;
 
 import org.json.JSONArray;
 
@@ -227,8 +227,6 @@ public class Spider extends com.github.catvod.crawler.Spider {
     private Object[] proxy1(Map<String, String> params) throws Exception {
         JSObject obj = submit(() -> JSUtil.toObject(ctx, params)).get();
         JSArray proxy = (JSArray) call("proxy", obj);
-        // Uint8Array 经 stringify 序列化为 base64 字符串，getStream 再解码还原字节；
-        // 直取元素(proxy.get)无法还原 Uint8Array 原始字节，会得到空流，故保留 stringify 路径。
         String json = submit(proxy::stringify).get();
         JSONArray array = new JSONArray(json);
         Map<String, String> headers = array.length() > 3 ? Json.toMap(array.optString(3)) : null;

@@ -1,8 +1,8 @@
 package com.fongmi.quickjs.utils;
 
-import com.fongmi.quickjs.JSCallFunction;
-import com.fongmi.quickjs.JSFunction;
-import com.fongmi.quickjs.JSObject;
+import com.whl.quickjs.wrapper.JSCallFunction;
+import com.whl.quickjs.wrapper.JSFunction;
+import com.whl.quickjs.wrapper.JSObject;
 
 import java.util.concurrent.CompletableFuture;
 

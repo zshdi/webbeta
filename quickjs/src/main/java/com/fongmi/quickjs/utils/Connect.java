@@ -5,8 +5,8 @@ import com.github.catvod.net.OkHttp;
 import com.github.catvod.utils.Json;
 import com.github.catvod.utils.Util;
 import com.google.common.net.HttpHeaders;
-import com.fongmi.quickjs.JSObject;
-import com.fongmi.quickjs.QuickJSContext;
+import com.whl.quickjs.wrapper.JSObject;
+import com.whl.quickjs.wrapper.QuickJSContext;
 
 import java.security.SecureRandom;
 import java.util.List;
@@ -39,9 +39,10 @@ public class Connect {
             if (req.getBuffer() == 0) jsObject.setProperty("content", new String(res.body().bytes(), req.getCharset()));
             if (req.getBuffer() == 1) jsObject.setProperty("content", JSUtil.toArray(ctx, res.body().bytes()));
             if (req.getBuffer() == 2) jsObject.setProperty("content", Util.base64(res.body().bytes()));
-            // 原壳契约 buffer=3：wrapper 的 setProperty(byte[]) 直通 native，一次 JNI
-            // 构造 ArrayBuffer，脚本用 new Uint8Array(content) 读取，零拷贝零序列化。
-            if (req.getBuffer() == 3) jsObject.setProperty("content", res.body().bytes());
+            // v2 契约：buffer=3 回传 ArrayBuffer，由脚本用 new Uint8Array(content) 读取。
+            // wrapper 的 setProperty(byte[]) 会走 JSON.stringify，字节在序列化中丢失；
+            // 改为 0..255 整数数组，JS 侧 Uint8Array 才能拿到原始字节（图片/分片代理依赖此路径）。
+            if (req.getBuffer() == 3) jsObject.setProperty("content", JSUtil.toUnsignedArray(ctx, res.body().bytes()));
             return jsObject;
         } catch (Exception e) {
             return error(ctx);

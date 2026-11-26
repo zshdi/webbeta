@@ -5,11 +5,11 @@ import androidx.annotation.Nullable;
 import com.github.catvod.crawler.SpiderDebug;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
-import com.fongmi.quickjs.QuickJSLoader;
-import com.fongmi.quickjs.JSCallFunction;
-import com.fongmi.quickjs.JSFunction;
-import com.fongmi.quickjs.JSObject;
-import com.fongmi.quickjs.QuickJSContext;
+import com.whl.quickjs.android.QuickJSLoader;
+import com.whl.quickjs.wrapper.JSCallFunction;
+import com.whl.quickjs.wrapper.JSFunction;
+import com.whl.quickjs.wrapper.JSObject;
+import com.whl.quickjs.wrapper.QuickJSContext;
 
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
