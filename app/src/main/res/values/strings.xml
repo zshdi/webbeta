@@ -1903,6 +1903,7 @@
     <string name="copied">Copied</string>
     <string name="debug_log_dialog_message">Debug log service is running.\n\nLAN URL:\n%1$s\n\nIf this TV has no browser, open the LAN URL from a computer or phone on the same network.</string>
     <string name="debug_log_open_browser">Open browser</string>
+    <string name="debug_log_open_panel">Open in app</string>
     <string name="debug_log_copy_url">Copy URL</string>
     <string name="debug_log_no_browser">No browser app found. Use the LAN URL from another device.</string>
     <string name="debug_log_url_copied">Debug log URL copied</string>

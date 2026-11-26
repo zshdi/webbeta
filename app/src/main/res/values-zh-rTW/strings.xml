@@ -1807,6 +1807,7 @@
     <string name="copied">已複製</string>
     <string name="debug_log_dialog_message">調試日誌服務已啟動。\n\n局域網地址：\n%1$s\n\n電視端沒有瀏覽器也沒關係，請在同一局域網的電腦或手機瀏覽器中打開局域網地址。</string>
     <string name="debug_log_open_browser">打開瀏覽器</string>
+    <string name="debug_log_open_panel">應用內檢視</string>
     <string name="debug_log_copy_url">複製地址</string>
     <string name="debug_log_no_browser">未找到可打開網頁的應用，請使用局域網地址訪問</string>
     <string name="debug_log_url_copied">調試日誌地址已複製</string>
