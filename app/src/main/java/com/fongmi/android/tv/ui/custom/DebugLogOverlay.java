@@ -35,7 +35,16 @@ import com.fongmi.android.tv.ui.dialog.LightDialog;
 import com.fongmi.android.tv.utils.Notify;
 import com.fongmi.android.tv.utils.ResUtil;
 import com.github.catvod.crawler.DebugLogStore;
+import com.github.catvod.crawler.diagnostics.DiagnosticLogBuffer;
+import com.github.catvod.crawler.diagnostics.DiagnosticReport;
+import com.github.catvod.utils.Path;
 
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.text.SimpleDateFormat;
+import java.util.Date;
 import java.util.List;
 import java.util.Locale;
 
@@ -249,13 +258,17 @@ public final class DebugLogOverlay {
         });
         bottom.addView(actionText(a, "复制全部", onSurfaceVariant, v -> copy(logText.getText().toString())), actionParam());
         bottom.addView(actionText(a, "复制末条", onSurfaceVariant, v -> copyLast()), actionParam());
-        bottom.addView(actionText(a, "清空", onSurfaceVariant, v -> {
+        bottom.addView(actionText(a, "下载全部", onSurfaceVariant, v -> downloadAll()), actionParam());
+        root.addView(bottom, new LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT));
+
+        LinearLayout bottom2 = row(a);
+        bottom2.addView(actionText(a, "清空", onSurfaceVariant, v -> {
             DebugLogStore.clear();
             forceRefresh();
         }), actionParam());
-        bottom.addView(scrollToggle, actionParam());
-        bottom.addView(actionText(a, "文本模式", onSurfaceVariant, v -> openBrowser()), actionParam());
-        root.addView(bottom, new LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT));
+        bottom2.addView(scrollToggle, actionParam());
+        bottom2.addView(actionText(a, "文本模式", onSurfaceVariant, v -> openBrowser()), actionParam());
+        root.addView(bottom2, new LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT));
 
         panel = root;
 
@@ -378,6 +391,28 @@ public final class DebugLogOverlay {
         ClipboardManager manager = (ClipboardManager) activity.getSystemService(Context.CLIPBOARD_SERVICE);
         if (manager != null) manager.setPrimaryClip(ClipData.newPlainText("调试日志", text));
         Notify.show("已复制");
+    }
+
+    /** 复用网页端 /debug/logs.txt 的导出源，把完整日志保存到 WebHTV 目录。 */
+    private void downloadAll() {
+        new Thread(() -> {
+            try {
+                String name = "webhtv-debug-log-" + new SimpleDateFormat("yyyyMMdd-HHmmss", Locale.ROOT).format(new Date()) + ".txt";
+                File dir = Path.root("WebHTV");
+                if (!dir.exists() && !dir.mkdirs()) throw new java.io.IOException("无法创建目录 " + dir.getAbsolutePath());
+                File target = new File(dir, name);
+                DiagnosticLogBuffer.Export source = DiagnosticReport.text(DebugLogStore.export());
+                try (InputStream input = source.input; OutputStream output = new FileOutputStream(target)) {
+                    byte[] buffer = new byte[8192];
+                    int read;
+                    while ((read = input.read(buffer)) != -1) output.write(buffer, 0, read);
+                }
+                final String path = target.getAbsolutePath();
+                if (activity != null) handler.post(() -> Notify.show("日志已保存：" + path));
+            } catch (Exception e) {
+                if (activity != null) handler.post(() -> Notify.show("日志保存失败：" + e.getMessage()));
+            }
+        }, "debug-log-download").start();
     }
 
     private void openBrowser() {
