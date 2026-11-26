@@ -548,64 +548,24 @@ const app = createApp({
     function cleanForExport(raw) {
       const obj = JSON.parse(JSON.stringify(raw));
       (obj.lists || []).forEach(pkg => {
+        // 只清理编辑器运行时注入的 UI/临时字段，业务字段一律原样保留，
+        // 避免「打开编辑器什么都没改，保存后 install_required/background 等
+        // 默认值字段被删除，App 端反序列化成 false 导致下载安装按钮消失」。
         delete pkg.deleted_commands;
         delete pkg.imported;
         delete pkg.user_settings_json;
-        if (!pkg.runtime || pkg.runtime === 'android') delete pkg.runtime;
-        if (!pkg.terminal_auto_open) delete pkg.terminal_auto_open;
-        if (pkg.install_required !== false) delete pkg.install_required;
-        if (pkg.install) {
-          if (!pkg.install.uninstall_command) delete pkg.install.uninstall_command;
-          if (!pkg.install.timeout || Number(pkg.install.timeout) === 1800) delete pkg.install.timeout;
-          if (!pkg.install.mode || pkg.install.mode === 'silent') delete pkg.install.mode;
-          if (!pkg.install.command && !pkg.install.check_command) delete pkg.install;
-        }
-        // 清理包级别 min_version 为 0 时不导出
-        if (!pkg.min_version) delete pkg.min_version;
         (pkg.commands || []).forEach(cmd => {
           delete cmd._expanded;
           delete cmd.cached_variable_values;
           delete cmd.cached_command;
           delete cmd.locally_modified;
-          if (!cmd.stop_command) delete cmd.stop_command;
-          if (!cmd.check_command) delete cmd.check_command;
-          if (!cmd.background) delete cmd.background;
-          // 清理命令级别 min_version 为 0 时不导出
-          if (!cmd.min_version) delete cmd.min_version;
-          // 清理空的 download（save_to 模式允许 url 为空）
-          if (cmd.download && !cmd.download.url && !cmd.download.save_to) delete cmd.download;
-          // 清理 download 内部默认值
-          if (cmd.download) {
-            if (!cmd.download.save_to) delete cmd.download.save_to;
-            if (!cmd.download.required) delete cmd.download.required;
-          }
-          // 清理空 mirrors
-          if (cmd.download?.mirrors && Object.keys(cmd.download.mirrors).length === 0) delete cmd.download.mirrors;
-          // 清理空 variables/clicks
-          if (cmd.variables?.length === 0) delete cmd.variables;
-          if (cmd.clicks?.length === 0) delete cmd.clicks;
         });
-        // 清理空 settings
-        if (pkg.settings?.length === 0) delete pkg.settings;
-        if (pkg.user_settings_json && Object.keys(pkg.user_settings_json).length === 0) delete pkg.user_settings_json;
-        // 清理空 var_path
-        if (pkg.var_path && Object.keys(pkg.var_path).length === 0) delete pkg.var_path;
-        // 清理空 downloads mirrors
         (pkg.downloads || []).forEach(dl => {
           delete dl._expanded;
-          if (dl.mirrors && Object.keys(dl.mirrors).length === 0) delete dl.mirrors;
-          // 清理空 version/liburl
-          if (!dl.version) delete dl.version;
-          if (!dl.liburl) delete dl.liburl;
         });
-        // 清理 mkdir
-        if (pkg.mkdir === '' || (Array.isArray(pkg.mkdir) && pkg.mkdir.length === 0)) delete pkg.mkdir;
-        // 清理 cmd_name
-        if (!pkg.cmd_name) delete pkg.cmd_name;
       });
       return obj;
     }
-
     // ===== 添加操作 =====
     function addGroup() {
       if (!data.groups) data.groups = [];
