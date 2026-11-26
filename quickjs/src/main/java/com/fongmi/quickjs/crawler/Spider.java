@@ -266,12 +266,33 @@ public class Spider extends com.github.catvod.crawler.Spider {
     }
 
     private ByteArrayInputStream getStream(Object o, boolean base64) {
-        if (o instanceof byte[]) {
-            return new ByteArrayInputStream((byte[]) o);
-        } else {
-            String content = o.toString();
-            if (base64 && content.contains("base64,")) content = content.split("base64,")[1];
-            return new ByteArrayInputStream(base64 ? Util.decode(content) : content.getBytes());
+        if (o instanceof byte[] bytes) {
+            return new ByteArrayInputStream(bytes);
         }
+        byte[] bytes = proxyBytes(o);
+        if (bytes != null) return new ByteArrayInputStream(bytes);
+        String content = o.toString();
+        if (base64 && content.contains("base64,")) content = content.split("base64,")[1];
+        return new ByteArrayInputStream(base64 ? Util.decode(content) : content.getBytes());
+    }
+
+    // wrapper 对 JS Uint8Array 元素不一定导出 byte[]，可能给 int[] 或装箱的 Object[]/Integer[]。
+    // 原壳 proxyBody 的 proxyBytes 正是处理这些数字数组；此处对齐，避免走 toString 把字节变垃圾文本。
+    private byte[] proxyBytes(Object o) {
+        if (o instanceof int[] ints) {
+            byte[] bytes = new byte[ints.length];
+            for (int i = 0; i < ints.length; i++) bytes[i] = (byte) ints[i];
+            return bytes;
+        }
+        if (o instanceof Object[] arr) {
+            byte[] bytes = new byte[arr.length];
+            for (int i = 0; i < arr.length; i++) {
+                Object v = arr[i];
+                if (!(v instanceof Number n)) return null;
+                bytes[i] = (byte) n.intValue();
+            }
+            return bytes;
+        }
+        return null;
     }
 }
