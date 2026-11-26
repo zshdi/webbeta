@@ -233,7 +233,7 @@ public class Spider extends com.github.catvod.crawler.Spider {
         return submit(() -> extractProxy(proxy)).get();
     }
 
-    private Object[] extractProxy(JSArray proxy) {
+    private Object[] extractProxy(JSArray proxy) throws Exception {
         // 直取元素，避免 stringify 把整张图片序列化成巨型 JSON 字符串再回解析（图片加载慢的第二个瓶颈）。
         // whl wrapper 对纯 ArrayBuffer 直接导出 byte[]；对 Uint8Array 取其 buffer 属性（同为 ArrayBuffer）。
         int len = proxy.length();
