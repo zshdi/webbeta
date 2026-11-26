@@ -107,9 +107,9 @@ public final class DebugLogOverlay {
         return active;
     }
 
-    /** 从设置入口打开，默认展开面板。 */
+    /** 从设置入口打开，默认收成悬浮球；用户点开后再切页面会保留展开状态。 */
     public void show(Activity activity) {
-        mount(activity, true);
+        mount(activity, false);
     }
 
     /** Activity 回到前台时把悬浮层迁移到当前页面，保证跨页面仍然可用。 */
