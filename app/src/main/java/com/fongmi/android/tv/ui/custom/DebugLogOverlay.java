@@ -15,10 +15,16 @@ import android.net.Uri;
 import android.os.Handler;
 import android.os.Looper;
 import android.text.Editable;
+import android.text.SpannableStringBuilder;
+import android.text.Spanned;
 import android.text.TextUtils;
 import android.text.TextWatcher;
+import android.text.style.ForegroundColorSpan;
+import android.text.style.StyleSpan;
+import android.view.GestureDetector;
 import android.view.Gravity;
 import android.view.MotionEvent;
+import android.view.ScaleGestureDetector;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.EditText;
@@ -82,6 +88,13 @@ public final class DebugLogOverlay {
     private String lastRendered = "";
     private float touchX, touchY;
     private int fabLeft = -1, fabTop = -1;
+    private int panelW = -1, panelH = -1;
+    private int panelLeft = -1, panelTop = -1;
+    private boolean panelMoved;
+    private ScaleGestureDetector scaleDetector;
+    private GestureDetector gestureDetector;
+    private boolean scaling;
+    private int[] tagColors;
 
     private DebugLogOverlay() {
     }
@@ -149,11 +162,21 @@ public final class DebugLogOverlay {
         if (v == null || content == null) return;
         FrameLayout.LayoutParams lp;
         if (expanded) {
-            int w = Math.min(ResUtil.getScreenWidth(activity), ResUtil.dp2px(560));
-            int h = Math.round(ResUtil.getScreenHeight(activity) * 0.72f);
-            lp = new FrameLayout.LayoutParams(w, h);
-            lp.gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
-            lp.bottomMargin = ResUtil.dp2px(24);
+            int screenW = ResUtil.getScreenWidth(activity);
+            int screenH = ResUtil.getScreenHeight(activity);
+            if (panelW <= 0) panelW = Math.min(screenW - dp(16), dp(560));
+            if (panelH <= 0) panelH = Math.round(screenH * 0.72f);
+            panelW = Math.max(dp(240), Math.min(panelW, screenW - dp(16)));
+            panelH = Math.max(dp(200), Math.min(panelH, screenH - dp(48)));
+            lp = new FrameLayout.LayoutParams(panelW, panelH);
+            if (panelLeft >= 0 && panelTop >= 0) {
+                lp.gravity = Gravity.TOP | Gravity.START;
+                lp.leftMargin = panelLeft;
+                lp.topMargin = panelTop;
+            } else {
+                lp.gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
+                lp.bottomMargin = ResUtil.dp2px(24);
+            }
         } else {
             int size = ResUtil.dp2px(56);
             int screenW = ResUtil.getScreenWidth(activity);
@@ -174,6 +197,42 @@ public final class DebugLogOverlay {
         if (exp) handler.post(refreshRunnable);
     }
 
+    private void applyPanelSize() {
+        if (panel == null || !(panel.getLayoutParams() instanceof FrameLayout.LayoutParams)) return;
+        FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) panel.getLayoutParams();
+        lp.width = panelW;
+        lp.height = panelH;
+        panel.setLayoutParams(lp);
+    }
+
+    private void applyPanelPosition() {
+        if (panel == null || !(panel.getLayoutParams() instanceof FrameLayout.LayoutParams)) return;
+        FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) panel.getLayoutParams();
+        lp.gravity = Gravity.TOP | Gravity.START;
+        lp.leftMargin = panelLeft;
+        lp.topMargin = panelTop;
+        lp.bottomMargin = 0;
+        panel.setLayoutParams(lp);
+    }
+
+    private int firstPanelLeft() {
+        if (panel != null && panel.getLayoutParams() instanceof FrameLayout.LayoutParams) {
+            FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) panel.getLayoutParams();
+            if (lp.leftMargin > 0) return lp.leftMargin;
+        }
+        int screenW = activity == null ? 0 : ResUtil.getScreenWidth(activity);
+        return Math.max(0, (screenW - panelW) / 2);
+    }
+
+    private int firstPanelTop() {
+        if (panel != null && panel.getLayoutParams() instanceof FrameLayout.LayoutParams) {
+            FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) panel.getLayoutParams();
+            if (lp.topMargin > 0) return lp.topMargin;
+        }
+        int screenH = activity == null ? 0 : ResUtil.getScreenHeight(activity);
+        return Math.max(0, screenH - panelH - dp(24));
+    }
+
     private void build(Activity a) {
         ThemeTokens tokens = ThemeController.current();
         final int onSurface = tokens.colorOnSurface();
@@ -182,6 +241,8 @@ public final class DebugLogOverlay {
         final int primaryContainer = tokens.colorPrimaryContainer();
         int primary = tokens.colorPrimary();
         int onPrimary = tokens.colorOnPrimary();
+        tagColors = new int[]{primary, tokens.colorSecondary(), tokens.colorTertiary(),
+                tokens.colorError(), tokens.colorPrimaryContainer()};
 
         LinearLayout root = new LinearLayout(a);
         root.setOrientation(LinearLayout.VERTICAL);
@@ -242,7 +303,7 @@ public final class DebugLogOverlay {
         root.addView(filterRow, new LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT));
 
         logText = new TextView(a);
-        logText.setTextSize(11);
+        logText.setTextSize(10);
         logText.setTextColor(onSurfaceVariant);
         logText.setTypeface(Typeface.MONOSPACE);
         logText.setTextIsSelectable(true);
@@ -274,10 +335,49 @@ public final class DebugLogOverlay {
             forceRefresh();
         }), actionParam());
         bottom2.addView(scrollToggle, actionParam());
-        bottom2.addView(actionText(a, "文本模式", onSurfaceVariant, v -> openBrowser()), actionParam());
+        bottom2.addView(actionText(a, a.getString(R.string.debug_log_open_browser), onSurfaceVariant, v -> openBrowser()), actionParam());
         root.addView(bottom2, new LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT));
 
         panel = root;
+        scaleDetector = new ScaleGestureDetector(a, new ScaleGestureDetector.SimpleOnScaleGestureListener() {
+            @Override public boolean onScale(ScaleGestureDetector detector) {
+                float factor = detector.getScaleFactor();
+                int screenW = ResUtil.getScreenWidth(activity);
+                int screenH = ResUtil.getScreenHeight(activity);
+                panelW = Math.max(dp(240), Math.min(Math.round(panelW * factor), screenW - dp(16)));
+                panelH = Math.max(dp(200), Math.min(Math.round(panelH * factor), screenH - dp(48)));
+                applyPanelSize();
+                return true;
+            }
+        });
+        gestureDetector = new GestureDetector(a, new GestureDetector.SimpleOnGestureListener() {
+            @Override public void onLongPress(MotionEvent e) {
+                if (scaling) return;
+                panelMoved = true;
+                panelLeft = firstPanelLeft();
+                panelTop = firstPanelTop();
+            }
+            @Override public boolean onScroll(MotionEvent e1, MotionEvent e2, float dx, float dy) {
+                if (!panelMoved) return false;
+                panelLeft -= Math.round(dx);
+                panelTop -= Math.round(dy);
+                panelLeft = Math.max(0, Math.min(panelLeft, ResUtil.getScreenWidth(activity) - panelW));
+                panelTop = Math.max(0, Math.min(panelTop, ResUtil.getScreenHeight(activity) - panelH));
+                applyPanelPosition();
+                return true;
+            }
+        });
+        titleRow.setOnTouchListener((v, event) -> {
+            if (event.getPointerCount() > 1) scaling = true;
+            scaleDetector.onTouchEvent(event);
+            gestureDetector.onTouchEvent(event);
+            if (event.getAction() == MotionEvent.ACTION_UP || event.getAction() == MotionEvent.ACTION_CANCEL) {
+                scaling = false;
+                panelMoved = false;
+            }
+            // 不拦截子 view（收起/关闭按钮）的点击
+            return panelMoved || scaling;
+        });
 
         TextView ball = new TextView(a);
         ball.setText("日志");
@@ -348,19 +448,44 @@ public final class DebugLogOverlay {
         if (activity == null || logText == null) return;
         if (paused && !forced) { handler.postDelayed(refreshRunnable, REFRESH_MS); return; }
         List<String> lines = DebugLogStore.snapshot();
-        StringBuilder sb = new StringBuilder();
+        StringBuilder flat = new StringBuilder();
         for (String line : lines) {
             if (!matchesTab(line) || !matchesFilter(line)) continue;
-            if (sb.length() > 0) sb.append('\n');
-            sb.append(line);
+            if (flat.length() > 0) flat.append('\n');
+            flat.append(line);
         }
-        String text = sb.toString();
+        String text = flat.toString();
         if (!text.equals(lastRendered)) {
             lastRendered = text;
-            logText.setText(text.isEmpty() ? "暂无匹配的日志（请确认调试日志已开启）" : text);
+            logText.setText(text.isEmpty() ? "暂无匹配的日志（请确认调试日志已开启）" : colorize(text));
             if (autoScroll) logScroll.post(() -> logScroll.fullScroll(View.FOCUS_DOWN));
         }
         handler.postDelayed(refreshRunnable, REFRESH_MS);
+    }
+
+    private SpannableStringBuilder colorize(String text) {
+        SpannableStringBuilder sb = new SpannableStringBuilder(text);
+        int lineStart = 0;
+        while (lineStart < text.length()) {
+            int lineEnd = text.indexOf('\n', lineStart);
+            if (lineEnd < 0) lineEnd = text.length();
+            // 定位 "] tag:" 中的 tag 起点：第二个 ']' 后到 ": " 之间
+            int firstBracket = text.indexOf('[', lineStart);
+            if (firstBracket >= lineStart && firstBracket < lineEnd) {
+                int secondBracket = text.indexOf('[', firstBracket + 1);
+                if (secondBracket >= 0 && secondBracket < lineEnd) {
+                    int bracketClose = text.indexOf(']', secondBracket);
+                    int colon = bracketClose < 0 ? -1 : text.indexOf(": ", bracketClose + 1);
+                    if (colon > bracketClose && colon <= lineEnd) {
+                        int color = tagColors[Math.abs(tagOf(text.substring(lineStart, lineEnd)).hashCode()) % tagColors.length];
+                        sb.setSpan(new ForegroundColorSpan(color), secondBracket, colon, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                        sb.setSpan(new StyleSpan(Typeface.BOLD), secondBracket, colon, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                    }
+                }
+            }
+            lineStart = lineEnd + 1;
+        }
+        return sb;
     }
 
     private boolean matchesFilter(String line) {
