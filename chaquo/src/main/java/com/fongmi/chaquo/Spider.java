@@ -65,42 +65,44 @@ public class Spider extends com.github.catvod.crawler.Spider {
 
     @Override
     public String homeContent(boolean filter) {
-        return toStr(app.callAttr("homeContent", obj, filter));
+        return callLoggedUnchecked(TAG, "homeContent", "filter=" + filter, () -> toStr(app.callAttr("homeContent", obj, filter)));
     }
 
     @Override
     public String homeVideoContent() {
-        return toStr(app.callAttr("homeVideoContent", obj));
+        return callLoggedUnchecked(TAG, "homeVideoContent", "", () -> toStr(app.callAttr("homeVideoContent", obj)));
     }
 
     @Override
     public String categoryContent(String tid, String pg, boolean filter, HashMap<String, String> extend) {
-        return toStr(app.callAttr("categoryContent", obj, tid, pg, filter, gson.toJson(extend)));
+        return callLoggedUnchecked(TAG, "categoryContent", "tid=" + tid + " pg=" + pg + " filter=" + filter + " extend=" + gson.toJson(extend),
+                () -> toStr(app.callAttr("categoryContent", obj, tid, pg, filter, gson.toJson(extend))));
     }
 
     @Override
     public String detailContent(List<String> ids) {
-        return toStr(app.callAttr("detailContent", obj, gson.toJson(ids)));
+        return callLoggedUnchecked(TAG, "detailContent", "ids=" + gson.toJson(ids), () -> toStr(app.callAttr("detailContent", obj, gson.toJson(ids))));
     }
 
     @Override
     public String searchContent(String key, boolean quick) {
-        return toStr(app.callAttr("searchContent", obj, key, quick));
+        return callLoggedUnchecked(TAG, "searchContent", "key=" + key + " quick=" + quick, () -> toStr(app.callAttr("searchContent", obj, key, quick)));
     }
 
     @Override
     public String searchContent(String key, boolean quick, String pg) {
-        return toStr(app.callAttr("searchContent", obj, key, quick, pg));
+        return callLoggedUnchecked(TAG, "searchContent", "key=" + key + " quick=" + quick + " pg=" + pg, () -> toStr(app.callAttr("searchContent", obj, key, quick, pg)));
     }
 
     @Override
     public String playerContent(String flag, String id, List<String> vipFlags) {
-        return toStr(app.callAttr("playerContent", obj, flag, id, gson.toJson(vipFlags)));
+        return callLoggedUnchecked(TAG, "playerContent", "flag=" + flag + " id=" + id + " vipFlags=" + gson.toJson(vipFlags),
+                () -> toStr(app.callAttr("playerContent", obj, flag, id, gson.toJson(vipFlags))));
     }
 
     @Override
     public String liveContent(String url) {
-        return toStr(app.callAttr("liveContent", obj, url));
+        return callLoggedUnchecked(TAG, "liveContent", "url=" + url, () -> toStr(app.callAttr("liveContent", obj, url)));
     }
 
     @Override

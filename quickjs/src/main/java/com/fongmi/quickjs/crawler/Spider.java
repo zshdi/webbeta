@@ -33,6 +33,8 @@ import dalvik.system.DexClassLoader;
 
 public class Spider extends com.github.catvod.crawler.Spider {
 
+    private static final String TAG = "quickjs";
+
     private final ExecutorService executor;
     private final DexClassLoader dex;
     private final String api;
@@ -64,44 +66,48 @@ public class Spider extends com.github.catvod.crawler.Spider {
 
     @Override
     public String homeContent(boolean filter) throws Exception {
-        return (String) call("home", filter);
+        return callLogged(TAG, "homeContent", "filter=" + filter, () -> (String) call("home", filter));
     }
 
     @Override
     public String homeVideoContent() throws Exception {
-        return (String) call("homeVod");
+        return callLogged(TAG, "homeVideoContent", "", () -> (String) call("homeVod"));
     }
 
     @Override
     public String categoryContent(String tid, String pg, boolean filter, HashMap<String, String> extend) throws Exception {
-        JSObject obj = submit(() -> JSUtil.toObject(ctx, extend)).get();
-        return (String) call("category", tid, pg, filter, obj);
+        return callLogged(TAG, "categoryContent", "tid=" + tid + " pg=" + pg + " filter=" + filter + " extend=" + extend, () -> {
+            JSObject obj = submit(() -> JSUtil.toObject(ctx, extend)).get();
+            return (String) call("category", tid, pg, filter, obj);
+        });
     }
 
     @Override
     public String detailContent(List<String> ids) throws Exception {
-        return (String) call("detail", ids.get(0));
+        return callLogged(TAG, "detailContent", "ids=" + ids, () -> (String) call("detail", ids.get(0)));
     }
 
     @Override
     public String searchContent(String key, boolean quick) throws Exception {
-        return (String) call("search", key, quick);
+        return callLogged(TAG, "searchContent", "key=" + key + " quick=" + quick, () -> (String) call("search", key, quick));
     }
 
     @Override
     public String searchContent(String key, boolean quick, String pg) throws Exception {
-        return (String) call("search", key, quick, pg);
+        return callLogged(TAG, "searchContent", "key=" + key + " quick=" + quick + " pg=" + pg, () -> (String) call("search", key, quick, pg));
     }
 
     @Override
     public String playerContent(String flag, String id, List<String> vipFlags) throws Exception {
-        JSArray array = submit(() -> JSUtil.toArray(ctx, vipFlags)).get();
-        return (String) call("play", flag, id, array);
+        return callLogged(TAG, "playerContent", "flag=" + flag + " id=" + id + " vipFlags=" + vipFlags, () -> {
+            JSArray array = submit(() -> JSUtil.toArray(ctx, vipFlags)).get();
+            return (String) call("play", flag, id, array);
+        });
     }
 
     @Override
     public String liveContent(String url) throws Exception {
-        return (String) call("live", url);
+        return callLogged(TAG, "liveContent", "url=" + url, () -> (String) call("live", url));
     }
 
     @Override
