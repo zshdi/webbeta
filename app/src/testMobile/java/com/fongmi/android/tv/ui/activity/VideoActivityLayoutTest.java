@@ -839,7 +839,7 @@ public class VideoActivityLayoutTest {
         assertTrue("leanback onPrepare speed restore must apply the default-aware helper", leanbackSetSpeed.contains("player().setSpeed(getPlaybackSpeed())"));
         assertTrue("leanback speed helper must resolve explicit 1.0x separately from the personal default", leanbackPlaybackSpeed.contains("mHistory.getPlaybackSpeed(PlayerSetting.getDefaultSpeed())"));
         assertTrue("leanback in-player speed changes must be saved only for the current show", leanbackSaveUserSpeed.contains("mHistory.setUserSpeed(player().getSpeed())") && !leanbackSaveUserSpeed.contains("PlayerSetting.putDefaultSpeed"));
-        assertTrue("leanback persistent speed toggle must use the current show's effective speed", leanbackSpeedLong.contains("player().toggleSpeed(getPlaybackSpeed())"));
+        assertTrue("leanback speed long-press must reset to the current show's effective speed", leanbackSpeedLong.contains("player().setSpeed(getPlaybackSpeed())"));
         assertTrue("leanback speed dialog must be a per-show override", leanbackApplySpeed.contains("history.setUserSpeed(player.getSpeed())") && !leanbackApplySpeed.contains("PlayerSetting.putDefaultSpeed"));
         assertTrue("leanback hold release must restore the current show's effective speed", leanbackSpeedEnd.contains("player().setSpeed(getPlaybackSpeed())"));
         assertTrue("shared speed toggle must preserve the normal 1.0x baseline for live and cast playback", defaultToggleSpeed.contains("return toggleSpeed(1.0f, 1.0f);"));

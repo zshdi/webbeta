@@ -5594,7 +5594,7 @@ private boolean runtimeSourceOnly;
     }
 
     private boolean onSpeedLong() {
-        mBinding.control.action.speed.setText(player().toggleSpeed(getPlaybackSpeed()));
+        mBinding.control.action.speed.setText(player().setSpeed(getPlaybackSpeed()));
         saveUserSpeed();
         setR1Callback();
         return true;
