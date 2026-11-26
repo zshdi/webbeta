@@ -266,6 +266,12 @@ public class Spider extends com.github.catvod.crawler.Spider {
     }
 
     private ByteArrayInputStream getStream(Object o, boolean base64) {
+        android.util.Log.e("qiyou-proxy", "body type=" + (o == null ? "null" : o.getClass().getName())
+                + " len=" + (o instanceof byte[] ? ((byte[]) o).length
+                    : o instanceof int[] ? ((int[]) o).length
+                    : o instanceof Object[] ? ((Object[]) o).length
+                    : o instanceof CharSequence ? o.toString().length() : -1)
+                + " preview=" + (o instanceof CharSequence ? o.toString().substring(0, Math.min(40, o.toString().length())) : "(non-string)"));
         if (o instanceof byte[] bytes) {
             return new ByteArrayInputStream(bytes);
         }
