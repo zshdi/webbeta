@@ -88,8 +88,13 @@ function client(id = '') {
                 if (!explicit) headers.Cookie = cookie;
                 settings.headers = headers;
             }
+            // 宿主直接回传结果对象（不再 stringify 成 JSON 字符串），省掉大数组在
+            // 单线程 executor 上的 stringify + JSON.parse 往返；仅当收到字符串时兜底解析。
             const reply = await new Promise((resolve, reject) => {
-                try { globalThis.__catvodRequest(String(url), stringify(settings), id, text => { try { resolve(JSON.parse(text)); } catch (e) { reject(e); } }); }
+                try { globalThis.__catvodRequest(String(url), stringify(settings), id, value => {
+                    if (typeof value === 'string') { try { resolve(JSON.parse(value)); } catch (e) { reject(e); } }
+                    else resolve(value);
+                }); }
                 catch (error) { reject(error); }
             });
             // 吸收响应里的 Set-Cookie，维持会话状态。

@@ -171,48 +171,30 @@ public class Global {
             Connect.to(url, req).enqueue(new Callback() {
                 @Override
                 public void onResponse(@NonNull Call call, @NonNull Response res) {
-                    postCallback(callback, () -> callback.call(bridgeResult(Connect.success(ctx, req, res), "")));
+                    // v2 bridge: 直接把结果 JSObject 交给回调，不再 stringify 成 JSON 字符串。
+                    // 图片/buffer=3 的结果含几万元素整数数组，stringify + JS 侧 JSON.parse
+                    // 都会占用 Spider 的单线程 executor，一页多图串行累加会把 category/home
+                    // 的回调挤到队尾导致 30s 超时（兼容新旧写法后才出现）。
+                    postCallback(callback, () -> callback.call(Connect.success(ctx, req, res)));
                 }
 
                 @Override
                 public void onFailure(@NonNull Call call, @NonNull IOException e) {
-                    postCallback(callback, () -> callback.call(bridgeResult(Connect.error(ctx), String.valueOf(e.getMessage()))));
+                    postCallback(callback, () -> callback.call(withError(Connect.error(ctx), String.valueOf(e.getMessage()))));
                 }
             });
         } catch (Throwable e) {
-            postCallback(callback, () -> callback.call(bridgeResult(Connect.error(ctx), String.valueOf(e.getMessage()))));
+            postCallback(callback, () -> callback.call(withError(Connect.error(ctx), String.valueOf(e.getMessage()))));
         }
     }
 
-    private String bridgeResult(JSObject object, String error) {
+    /** 给结果对象补 error 字段，保持与旧 bridgeResult 的失败语义一致（JS 侧检查 reply.error）。 */
+    private JSObject withError(JSObject object, String error) {
         try {
-            String json = object.stringify();
-            if (error == null || error.isEmpty() || "null".equals(error)) return json;
-            int end = json.lastIndexOf('}');
-            String body = end > 0 ? json.substring(0, end) : "{";
-            return body + (end > 0 ? "," : "") + "\"error\":" + quote(error) + "}";
-        } catch (Throwable e) {
-            return "{\"error\":" + quote(String.valueOf(e.getMessage())) + ",\"code\":0,\"headers\":{},\"content\":\"\"}";
+            object.setProperty("error", error == null ? "" : error);
+        } catch (Throwable ignored) {
         }
-    }
-
-    private static String quote(String value) {
-        if (value == null) return "\"\"";
-        StringBuilder sb = new StringBuilder("\"");
-        for (int i = 0; i < value.length(); i++) {
-            char c = value.charAt(i);
-            switch (c) {
-                case '"': sb.append("\\\""); break;
-                case '\\': sb.append("\\\\"); break;
-                case '\n': sb.append("\\n"); break;
-                case '\r': sb.append("\\r"); break;
-                case '\t': sb.append("\\t"); break;
-                default:
-                    if (c < 0x20) sb.append(String.format("\\u%04x", (int) c));
-                    else sb.append(c);
-            }
-        }
-        return sb.append('"').toString();
+        return object;
     }
 
     @Keep
