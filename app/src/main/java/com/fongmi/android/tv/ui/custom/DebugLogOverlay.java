@@ -75,6 +75,7 @@ public final class DebugLogOverlay {
     private boolean active;
     private boolean expanded = true;
     private boolean autoScroll = true;
+    private boolean paused;
     private boolean fabMoved;
     private int tab = TAB_ALL;
     private String filter = "";
@@ -262,6 +263,12 @@ public final class DebugLogOverlay {
         root.addView(bottom, new LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT));
 
         LinearLayout bottom2 = row(a);
+        final TextView pauseToggle = actionText(a, "暂停", onSurfaceVariant, v -> {
+            paused = !paused;
+            pauseToggle.setText(paused ? "继续" : "暂停");
+            if (!paused) forceRefresh();
+        });
+        bottom2.addView(pauseToggle, actionParam());
         bottom2.addView(actionText(a, "清空", onSurfaceVariant, v -> {
             DebugLogStore.clear();
             forceRefresh();
@@ -330,11 +337,16 @@ public final class DebugLogOverlay {
 
     private void forceRefresh() {
         lastRendered = "";
-        refresh();
+        refresh(true);
     }
 
     private void refresh() {
+        refresh(false);
+    }
+
+    private void refresh(boolean forced) {
         if (activity == null || logText == null) return;
+        if (paused && !forced) { handler.postDelayed(refreshRunnable, REFRESH_MS); return; }
         List<String> lines = DebugLogStore.snapshot();
         StringBuilder sb = new StringBuilder();
         for (String line : lines) {
