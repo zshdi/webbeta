@@ -460,7 +460,10 @@ public final class ClearKeyMp4DataSource implements DataSource {
             if (segments.get(mid).start <= position) lo = mid + 1;
             else hi = mid;
         }
-        segmentIndex = lo;
+        // lo 是第一个 start > position 的下标；必须回退到最后一个 start <= position 的片段，
+        // 因为 seek 位置可能落在某个 sample 内部（非边界），其尾部仍需解密。
+        segmentIndex = lo - 1;
+        if (segmentIndex < 0) segmentIndex = 0;
         cipherSegment = null;
         cipherStreamStart = 0;
         cipher = null;
