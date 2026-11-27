@@ -85,6 +85,7 @@ public class Manage implements Process {
             if (url.equals("/manage/remote/newFolder")) return forwardTo(session, "/newFolder");
             if (url.equals("/manage/remote/delFolder")) return forwardTo(session, "/delFolder");
             if (url.equals("/manage/remote/delFile")) return forwardTo(session, "/delFile");
+            if (url.equals("/manage/remote/rename")) return forwardTo(session, "/rename");
             Response forwarded = forward(session, url);
             if (forwarded != null) return forwarded;
             return switch (url) {

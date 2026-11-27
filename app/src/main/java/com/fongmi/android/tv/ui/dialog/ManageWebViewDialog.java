@@ -14,6 +14,7 @@ import android.text.TextUtils;
 import android.view.KeyEvent;
 import android.view.LayoutInflater;
 import android.view.ViewGroup;
+import android.webkit.JavascriptInterface;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebSettings;
@@ -149,6 +150,7 @@ public final class ManageWebViewDialog extends BaseBottomSheetDialog {
     protected void initView() {
         if (TextUtils.isEmpty(url)) url = ManageService.getLocalUrl();
         WebViewUtil.configureBase(binding.webView, "manage");
+        binding.webView.addJavascriptInterface(new ManageBridge(), "ManageBridge");
         WebSettings settings = binding.webView.getSettings();
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
@@ -341,6 +343,22 @@ public final class ManageWebViewDialog extends BaseBottomSheetDialog {
                 SpiderDebug.log(TAG, "session failed close=%s error=%s", close, e.getMessage());
             }
         });
+    }
+
+    /** 供管理页 JS 唤起系统浏览器：App 内 WebView 里 window.open 会被自身拦截。 */
+    public final class ManageBridge {
+        @JavascriptInterface
+        public void openExternal(String link) {
+            if (TextUtils.isEmpty(link)) return;
+            App.post(() -> {
+                try {
+                    requireActivity().startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(link)));
+                } catch (Throwable e) {
+                    SpiderDebug.log(TAG, "openExternal failed url=%s error=%s", link, e.getMessage());
+                    Notify.show(R.string.manage_page_no_browser);
+                }
+            });
+        }
     }
 
     private final class ManageSessionRunnable implements Runnable {

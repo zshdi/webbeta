@@ -298,6 +298,16 @@ function openBackgroundSettings() {
     }, '后台设置打开失败');
 }
 
+function openRemoteBrowser() {
+    if (!target) { warnToast('请先选择远端设备'); devicePanelOpen = true; updateRemotePicker(); loadDevices(); return; }
+    let host = '';
+    try { host = new URL(target).hostname; } catch (e) {}
+    if (!host) host = String(target).replace(/^https?:\/\//, '').split('/')[0].replace(/:\d+$/, '');
+    const url = 'http://' + host + ':8901';
+    if (window.ManageBridge && typeof window.ManageBridge.openExternal === 'function') window.ManageBridge.openExternal(url);
+    else window.open(url, '_blank');
+}
+
 function showLoading() { loadingCount++; $('#loadingToast').show(); }
 function hideLoading() { loadingCount = Math.max(0, loadingCount - 1); if (loadingCount === 0) $('#loadingToast').hide(); }
 
@@ -428,6 +438,7 @@ function updateRemotePicker() {
     $('#remotePicker').css('display', visible ? 'grid' : 'none');
     $('#deviceList').toggle(visible && devicePanelOpen);
     $('#changeDeviceBtn').text(devicePanelOpen ? '收起列表' : '选择设备');
+    $('#openRemoteBrowserBtn').toggle(mode === 'remote' && !!target);
     updateTargetText();
 }
 
@@ -581,9 +592,10 @@ function buildFileTreeNode(item, depth) {
     if (localOnly && isEditablePath(path)) fileActions.push(`<button class="file-action" type="button" onclick="openTextEditor('${ep}')">编辑</button>`);
     fileActions.push(`<button class="file-action" type="button" onclick="downloadPath('${ep}')">下载</button>`);
     fileActions.push(`<button class="file-action danger" type="button" onclick="showDelFileDialog('${ep}')">删除</button>`);
+    const renameBtn = `<button class="file-action" type="button" onclick="showRenameDialog('${ep}','${escPath(item.name || path)}')">重命名</button>`;
     const actions = isDir
-        ? `<button class="file-action" type="button" onclick="downloadArchive(['${ep}'])">打包</button><button class="file-action danger" type="button" onclick="showDelFolderDialog('${ep}','${escPath(parentPath(path))}')">删除</button>`
-        : fileActions.join('');
+        ? `<button class="file-action" type="button" onclick="downloadArchive(['${ep}'])">打包</button>${renameBtn}<button class="file-action danger" type="button" onclick="showDelFolderDialog('${ep}','${escPath(parentPath(path))}')">删除</button>`
+        : fileActions.join('') + renameBtn;
     return `<div class="file-tree-row${active}" style="--depth:${depth}" data-path="${escHtml(path)}">
         ${toggle}
         <label class="tree-check file-tree-check"><input type="checkbox" aria-label="选择 ${escHtml(item.name || path)}" onchange="toggleFileSelection('${ep}',this.checked)"${checked}></label>
@@ -726,6 +738,29 @@ function confirmDelFile(yes) {
     if (yes !== 1) return;
     const remote = mode === 'remote' && !!target;
     postAction(remote ? '/manage/remote/delFile' : '/delFile', { ...(remote ? { target } : {}), root: fileRoot, path: currentFile }, () => listFile(currentRoot), '删除失败');
+}
+
+let pendingRename = null;
+function showRenameDialog(path, name) {
+    pendingRename = { path, refreshPath: parentPath(path) };
+    $('#renameContent').val(name || path);
+    openDialog('renameDialog');
+    $('#renameContent').trigger('focus').select();
+}
+function confirmRename(yes) {
+    closeDialog('renameDialog');
+    const item = pendingRename;
+    pendingRename = null;
+    const name = $('#renameContent').val().trim();
+    $('#renameContent').val('');
+    if (yes !== 1 || !item || !name) return;
+    if (name === '.' || name === '..' || name.includes('/') || name.includes('\\')) { warnToast('名称不合法'); return; }
+    const remote = mode === 'remote' && !!target;
+    postAction(remote ? '/manage/remote/rename' : '/rename', { ...(remote ? { target } : {}), root: fileRoot, path: item.path, name }, () => {
+        fileTreeCache = {};
+        listFile(item.refreshPath);
+        warnToast('重命名成功');
+    }, '重命名失败');
 }
 
 let extractingPath = '';

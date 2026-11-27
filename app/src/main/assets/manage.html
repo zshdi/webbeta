@@ -48,6 +48,7 @@
             <div class="target-actions">
                 <button id="changeDeviceBtn" class="md-btn md-btn-tonal md-btn-compact" onclick="toggleDevicePanel()" type="button">选择设备</button>
                 <button class="md-btn md-btn-tonal md-btn-compact" onclick="scanDevices()" type="button">发现</button>
+                <button id="openRemoteBrowserBtn" class="md-btn md-btn-tonal md-btn-compact" onclick="openRemoteBrowser()" type="button">打开浏览器</button>
             </div>
             <div id="deviceList" class="device-list"></div>
         </section>
@@ -415,6 +416,16 @@
             <div class="md-dialog-actions">
                 <button onclick="confirmDelFolder(0)" class="md-dialog-btn">取消</button>
                 <button onclick="confirmDelFolder(1)" class="md-dialog-btn error">删除</button>
+            </div>
+        </div>
+    </div>
+    <div id="renameDialog" class="md-dialog-overlay">
+        <div class="md-dialog">
+            <div class="md-dialog-title">重命名</div>
+            <div class="md-dialog-body"><input id="renameContent" class="md-input" type="text" placeholder="请输入新名称" /></div>
+            <div class="md-dialog-actions">
+                <button onclick="confirmRename(0)" class="md-dialog-btn">取消</button>
+                <button onclick="confirmRename(1)" class="md-dialog-btn">确定</button>
             </div>
         </div>
     </div>

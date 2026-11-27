@@ -33,7 +33,7 @@ public class Local implements Process {
 
     @Override
     public boolean isRequest(IHTTPSession session, String url) {
-        return url.startsWith("/file") || url.startsWith("/upload") || url.startsWith("/newFolder") || url.startsWith("/delFolder") || url.startsWith("/delFile");
+        return url.startsWith("/file") || url.startsWith("/upload") || url.startsWith("/newFolder") || url.startsWith("/delFolder") || url.startsWith("/delFile") || url.startsWith("/rename");
     }
 
     @Override
@@ -42,6 +42,7 @@ public class Local implements Process {
         if (url.startsWith("/upload")) return upload(session.getParms(), files);
         if (url.startsWith("/newFolder")) return newFolder(session.getParms());
         if (url.startsWith("/delFolder") || url.startsWith("/delFile")) return delete(session.getParms());
+        if (url.startsWith("/rename")) return rename(session.getParms());
         return null;
     }
 
@@ -94,6 +95,25 @@ public class Local implements Process {
         if (target == null || target.equals(root)) return Nano.error(Status.BAD_REQUEST, "Invalid path");
         Path.clear(target);
         return Nano.ok();
+    }
+
+    private Response rename(Map<String, String> params) {
+        File root = fileRoot(params);
+        File target = resolve(root, params.get("path"));
+        String name = params.get("name");
+        if (target == null || target.equals(root) || !validName(name)) return Nano.error(Status.BAD_REQUEST, "Invalid path");
+        File dest = resolve(target.getParentFile(), name);
+        if (dest == null || dest.equals(target)) return Nano.error(Status.BAD_REQUEST, "Invalid name");
+        if (dest.exists()) return Nano.error(Status.BAD_REQUEST, "目标已存在");
+        if (!target.renameTo(dest)) return Nano.error("重命名失败");
+        JsonObject object = new JsonObject();
+        object.addProperty("path", relativeTo(dest, root.getAbsolutePath()));
+        return Nano.ok(object.toString());
+    }
+
+    private static boolean validName(String name) {
+        if (name == null || name.isEmpty() || ".".equals(name) || "..".equals(name)) return false;
+        return name.indexOf('/') < 0 && name.indexOf('\\') < 0 && name.indexOf('\0') < 0;
     }
 
     /** 文件管理根目录：sdcard（默认）= 共享存储，app = 本 App 私有 dataDir。 */
