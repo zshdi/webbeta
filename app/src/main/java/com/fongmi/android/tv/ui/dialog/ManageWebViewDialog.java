@@ -221,6 +221,9 @@ public final class ManageWebViewDialog extends BaseBottomSheetDialog {
         sheet.setLayoutParams(params);
         BottomSheetBehavior<FrameLayout> behavior = BottomSheetBehavior.from(sheet);
         behavior.setPeekHeight(height);
+        // 弹窗固定 94% 高、常驻展开，关闭走右上角 X 与返回键；
+        // 禁用拖拽手势，否则内容区下滑被 BottomSheet 抢去当"下拉关闭"，WebView 滚不动。
+        behavior.setDraggable(false);
         behavior.setState(BottomSheetBehavior.STATE_EXPANDED);
     }
 
