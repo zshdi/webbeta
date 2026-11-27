@@ -145,6 +145,9 @@ public class ManageService extends Service {
     }
 
     public static boolean shouldOpenBackgroundPowerSettings(Context context) {
+        // 手机端管理页在 App 内 WebView 中运行，原生每 20s 补一次会话保活，
+        // 不依赖页面 JS 心跳，无需引导用户去开后台高耗电白名单。
+        if ("mobile".equals(BuildConfig.FLAVOR_mode)) return false;
         if (backgroundPowerGuided && isStrictBackgroundBrand()) return false;
         return shouldRequestBatteryOptimizations(context) || isStrictBackgroundBrand();
     }
