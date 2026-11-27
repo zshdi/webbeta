@@ -2493,12 +2493,12 @@ window.addEventListener('popstate', function () {
 
 $(function () {
 startHeartbeat();
-    // 页面真正关闭时主动通知服务端进入短宽限期停服；pagehide 覆盖移动端/返回缓存场景，
-    // 先停掉心跳定时器，避免关闭信号发出后又被下一次 heartbeat(touch) 撤销。
+    // 真正离开页面（关闭标签/导航走）时通知服务端进入短宽限期停服。
+    // 不绑定 pagehide：手机浏览器切到后台/锁屏也会触发 pagehide，会导致误发关闭信号、
+    // 电视端 20 秒后停服，正是“切后台回来就要重新链接”的根因。
     const signalClose = () => {
         if (heartbeatTimer) { clearInterval(heartbeatTimer); heartbeatTimer = null; }
         if (remoteHealthTimer) { clearInterval(remoteHealthTimer); remoteHealthTimer = null; }
-        // 页面卸载时 ajax 可能被取消，优先用 sendBeacon 保证关闭信号送达
         try {
             const body = new URLSearchParams({ close: 'true' });
             if (!(navigator.sendBeacon && navigator.sendBeacon('/manage/session', body))) heartbeat(true);
@@ -2506,10 +2506,7 @@ startHeartbeat();
             heartbeat(true);
         }
     };
-    window.addEventListener('pagehide', signalClose);
     window.addEventListener('beforeunload', signalClose);
-    // 从 bfcache 恢复（返回键）时重新启动心跳，否则页面活着但不再保活
-    window.addEventListener('pageshow', e => { if (e.persisted) startHeartbeat(); });
     setManageMode('local');
     updateSyncPathsVisible();
     $('#newFolderContent').on('keydown', function (e) { if (e.key === 'Enter') { this.blur(); confirmNewFolder(1); } });

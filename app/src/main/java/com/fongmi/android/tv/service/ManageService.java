@@ -36,11 +36,11 @@ public class ManageService extends Service {
 
     private static final String ACTION_START = BuildConfig.APPLICATION_ID + ".manage.START";
     private static final String ACTION_STOP = BuildConfig.APPLICATION_ID + ".manage.STOP";
-    // 浏览器页面关闭时会主动发 close 信号（closeRequested=true），此时用较短的宽限期确认
-    // 没有后续请求就停服；异常失联（崩溃/被杀/切网络，没有 close 信号）则用一个很长的兜底
-    // 超时释放前台服务与 WakeLock/WiFiLock，避免永久占用且不再需要频繁“重新链接”。
+    // 没有后续请求时用空闲超时停服，释放前台服务与 WakeLock/WiFiLock，避免电视端长期占用资源。
+    // 注意：手机浏览器切后台会冻结页面 JS 心跳，因此这里的超时不能太短；页面正常关闭时
+    // 若客户端发了 close 信号则用更短的宽限期停服。
     private static final long CLOSE_GRACE_TIMEOUT = 20_000L;
-    private static final long IDLE_TIMEOUT = 1_800_000L;
+    private static final long IDLE_TIMEOUT = 300_000L;
     private static final long CHECK_INTERVAL = 15_000L;
     private static volatile ManageService instance;
     private static volatile boolean running;
