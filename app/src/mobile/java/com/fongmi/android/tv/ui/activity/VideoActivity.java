@@ -10185,7 +10185,7 @@ private void checkOrientation() {
         }
         dockShortDramaControls();
         mBinding.control.action.getRoot().setVisibility(View.GONE);
-        mBinding.control.info.setVisibility(View.GONE);
+        mBinding.control.info.setVisibility(mHistory == null || player().isEmpty() ? View.GONE : View.VISIBLE);
         mBinding.control.shortDramaChangeSource.setVisibility(View.VISIBLE);
         mBinding.control.shortDramaEpisodes.setVisibility(View.VISIBLE);
         // 画质仍受站点是否返回多地址约束（避免弹出只有一个选项的面板）。这里直接复用
@@ -10273,6 +10273,7 @@ private void checkOrientation() {
                 mBinding.control.shortDramaChangeSource,
                 mBinding.control.shortDramaQuality,
                 mBinding.control.shortDramaEpisodes,
+                mBinding.control.info,
                 mBinding.control.setting,
         };
     }
