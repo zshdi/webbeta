@@ -36,12 +36,17 @@ public class ManageService extends Service {
 
     private static final String ACTION_START = BuildConfig.APPLICATION_ID + ".manage.START";
     private static final String ACTION_STOP = BuildConfig.APPLICATION_ID + ".manage.STOP";
-    private static final long IDLE_TIMEOUT = 600_000L;
+    // 浏览器页面关闭时会主动发 close 信号（closeRequested=true），此时用较短的宽限期确认
+    // 没有后续请求就停服；异常失联（崩溃/被杀/切网络，没有 close 信号）则用一个很长的兜底
+    // 超时释放前台服务与 WakeLock/WiFiLock，避免永久占用且不再需要频繁“重新链接”。
+    private static final long CLOSE_GRACE_TIMEOUT = 20_000L;
+    private static final long IDLE_TIMEOUT = 1_800_000L;
     private static final long CHECK_INTERVAL = 15_000L;
     private static volatile ManageService instance;
     private static volatile boolean running;
     private static volatile boolean backgroundPowerGuided;
     private static volatile long lastAccess;
+    private static volatile boolean closeRequested;
     private PowerManager.WakeLock wakeLock;
     private WifiManager.WifiLock wifiLock;
 
@@ -49,8 +54,10 @@ public class ManageService extends Service {
         @Override
         public void run() {
             if (!running) return;
-            if (System.currentTimeMillis() - lastAccess > IDLE_TIMEOUT) {
-                SpiderDebug.log("server", "manage page idle timeout");
+            long idle = System.currentTimeMillis() - lastAccess;
+            long timeout = closeRequested ? CLOSE_GRACE_TIMEOUT : IDLE_TIMEOUT;
+            if (idle > timeout) {
+                SpiderDebug.log("server", "manage page idle timeout idle=%d timeout=%d closeRequested=%s", idle, timeout, closeRequested);
                 stopSelf();
                 return;
             }
@@ -76,12 +83,16 @@ public class ManageService extends Service {
 
     public static void touch() {
         if (running && !Server.get().isRunning()) Server.get().startManage();
-        if (!running && !Server.get().isRunning()) return;
+        // 关闭信号后只要还有任何请求进来（心跳/操作），说明页面仍在使用，撤销待停状态
+        closeRequested = false;
         lastAccess = System.currentTimeMillis();
     }
 
     public static void closeSoon() {
+        if (!running) return;
         SpiderDebug.log("server", "manage page close signal received");
+        closeRequested = true;
+        lastAccess = System.currentTimeMillis();
     }
 
     public static String getLocalUrl() {
@@ -97,7 +108,7 @@ public class ManageService extends Service {
     }
 
     public static long getIdleTimeout() {
-        return IDLE_TIMEOUT;
+        return closeRequested ? CLOSE_GRACE_TIMEOUT : IDLE_TIMEOUT;
     }
 
     public static boolean isWakeLockHeld() {
@@ -183,6 +194,7 @@ public class ManageService extends Service {
         super.onCreate();
         instance = this;
         running = true;
+        closeRequested = false;
         Server.get().startManage();
         touch();
         startForegroundCompat(notification());

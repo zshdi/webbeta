@@ -7,6 +7,7 @@ let mode = 'local';
 let currentView = 'files';
 let target = '';
 let targetName = '';
+let targetUuid = '';
 let currentRoot = '';
 let currentParent = '';
 let currentFile = '';
@@ -62,7 +63,12 @@ const FILE_TIMEOUT = 15000;
 const UPLOAD_TIMEOUT = 60000;
 const SYNC_TIMEOUT = 600000;
 const REMOTE_HEALTH_INTERVAL = 6000;
+// 探活去抖：连续失败达到阈值才判离线，避免单次超时（电视 CPU 忙/Wi-Fi 抖动）误判
+const REMOTE_FAIL_THRESHOLD = 3;
+const REMOTE_PING_TIMEOUT = 4000;
 const REMOTE_HEALTH_BLOCK_MS = 18000;
+// target 自愈：连续离线多少次后自动重新发现设备并按 uuid/name 匹配新 IP
+const REMOTE_SELF_HEAL_FAILS = 4;
 const CONFIG_UPLOAD_DIR = 'WebHTV/Config';
 const LOGIN_TEXTAREA_LIMIT = 32 * 1024;
 const LOGIN_TEXTAREA_LINE_LIMIT = 1600;
@@ -140,39 +146,92 @@ function pingRemote(force = false, callback) {
     if (remoteHealthPending[key]) {
         if (callback) setTimeout(() => {
             const state = targetHealth(key);
-            if (state && state.ok != null && !state.checking) callback(!!state.ok);
+            if (state && state.lastSuccess != null && !state.checking) callback(!!state.lastSuccess);
             else pingRemote(force, callback);
         }, 500);
         return;
     }
     remoteHealthPending[key] = true;
-    if (!remoteHealth[key]) remoteHealth[key] = { checking: true, time: 0 };
-    else remoteHealth[key].checking = true;
+    const prev = remoteHealth[key] || {};
+    const wasOffline = prev.ok === false;
+    const prevFails = prev.fails || 0;
+    remoteHealth[key] = Object.assign({}, prev, { checking: true, time: prev.time || 0, fails: prevFails });
     updateTargetHealthUi();
-    $.ajax({ url: '/manage/remote/ping', data: { target: key }, timeout: 1800, cache: false })
+
+    let succeeded = false;
+    let fails = 0;
+    const finish = (success, info) => {
+        succeeded = success;
+        fails = success ? 0 : prevFails + 1;
+        // 去抖：成功立刻在线；失败需连续达到阈值才判离线，避免单次抖动误判
+        let ok;
+        if (success) ok = true;
+        else if (fails >= REMOTE_FAIL_THRESHOLD) ok = false;
+        else ok = prev.ok !== false;
+        remoteHealth[key] = Object.assign({}, remoteHealth[key], {
+            ok, checking: false, time: Date.now(), fails,
+            lastSuccess: success,
+            message: info.message || '',
+            name: info.name || targetName || '',
+            device: info.device || {}
+        });
+        if (target === key && info.device && info.device.name && !targetName) targetName = info.device.name;
+    };
+
+    $.ajax({ url: '/manage/remote/ping', data: { target: key }, timeout: REMOTE_PING_TIMEOUT, cache: false })
         .done(res => {
             let data = {};
             try { data = parseJson(res); } catch (e) {}
             const device = data.device || {};
-            remoteHealth[key] = {
-                ok: !!data.ok,
-                checking: false,
-                time: Date.now(),
-                message: data.message || '',
-                name: device.name || ''
-            };
-            if (target === key && device.name && !targetName) targetName = device.name;
+            finish(!!data.ok, { device, message: data.message || '', name: device.name || '' });
         })
-        .fail((xhr, status) => {
-            remoteHealth[key] = { ok: false, checking: false, time: Date.now(), message: status || 'failed' };
-        })
+        .fail((xhr, status) => finish(false, { message: status || 'failed' }))
         .always(() => {
             remoteHealthPending[key] = false;
             updateTargetText();
             updateTargetHealthUi();
             renderDeviceHealth();
-            if (callback) callback(!!(remoteHealth[key] && remoteHealth[key].ok));
+            if (callback) callback(succeeded);
+            // 断线恢复：从离线变回在线时自动重载当前视图，无需手动重连
+            if (succeeded && wasOffline && target === key) onRemoteRecovered();
+            // 持续离线：自动重新发现设备，按 uuid/name 匹配新 IP 自愈
+            if (!succeeded && fails >= REMOTE_SELF_HEAL_FAILS && target === key) healTargetSelf(key);
         });
+}
+
+function onRemoteRecovered() {
+    if (!remoteManageActive()) return;
+    loadCurrentView(true);
+}
+
+function healTargetSelf(oldTarget) {
+    const state = remoteHealth[oldTarget];
+    const now = Date.now();
+    if (state && state.lastHeal && now - state.lastHeal < 30000) return;
+    if (state) state.lastHeal = now;
+    // scan=true 触发的扫描是异步的，先触发再延迟取最新列表，避免拿到旧 IP
+    $.ajax({ url: '/manage/devices?scan=true', timeout: REQUEST_TIMEOUT, cache: false }).always(() => {
+        setTimeout(() => {
+            getJson('/manage/devices', data => {
+                const list = (data && data.devices) || [];
+                const oldUuid = (state && state.device && state.device.uuid) || targetUuid;
+                let match = null;
+                if (oldUuid) match = list.find(d => d.uuid === oldUuid);
+                if (!match && targetName) match = list.find(d => d.name === targetName);
+                if (match && match.ip && match.ip !== oldTarget) {
+                    target = match.ip;
+                    targetName = match.name || targetName;
+                    targetUuid = match.uuid || '';
+                    remoteHealth[healthKey(match.ip)] = { ok: true, checking: false, time: Date.now(), fails: 0, lastSuccess: true, name: targetName, device: match };
+                    warnToast('远端设备 IP 已更新，正在重连');
+                    updateTargetText();
+                    updateTargetHealthUi();
+                    startRemoteHealth();
+                    loadCurrentView(true);
+                }
+            }, '设备重新发现失败');
+        }, 2500);
+    });
 }
 
 function targetHealth(url = target) {
@@ -335,15 +394,16 @@ function renderDevices(devices) {
         const active = target === device.ip ? ' active' : '';
         const state = targetHealth(device.ip);
         const health = state && state.ok === false ? ' offline' : state && state.ok === true ? ' online' : '';
-        return `<button class="device-item${active}${health}" data-ip="${escHtml(device.ip || '')}" type="button" onclick="selectDevice('${escPath(device.ip)}','${escPath(device.name || device.ip)}')"><i class="device-dot"></i><span>${escHtml(device.name || device.ip)}</span><small>${escHtml(device.ip || '')}</small></button>`;
+        return `<button class="device-item${active}${health}" data-ip="${escHtml(device.ip || '')}" type="button" onclick="selectDevice('${escPath(device.ip)}','${escPath(device.name || device.ip)}','${escPath(device.uuid || '')}')"><i class="device-dot"></i><span>${escHtml(device.name || device.ip)}</span><small>${escHtml(device.ip || '')}</small></button>`;
     }).join('') || '<div class="empty-state">未发现设备，请确认电视和手机在同一局域网，并已打开 App</div>');
     updateRemotePicker();
     renderDeviceHealth();
 }
 
-function selectDevice(ip, name) {
+function selectDevice(ip, name, uuid) {
     target = ip;
     targetName = name;
+    targetUuid = uuid || '';
     devicePanelOpen = false;
     updateTargetText();
     updateRemotePicker();
@@ -2432,7 +2492,24 @@ window.addEventListener('popstate', function () {
 });
 
 $(function () {
-    startHeartbeat();
+startHeartbeat();
+    // 页面真正关闭时主动通知服务端进入短宽限期停服；pagehide 覆盖移动端/返回缓存场景，
+    // 先停掉心跳定时器，避免关闭信号发出后又被下一次 heartbeat(touch) 撤销。
+    const signalClose = () => {
+        if (heartbeatTimer) { clearInterval(heartbeatTimer); heartbeatTimer = null; }
+        if (remoteHealthTimer) { clearInterval(remoteHealthTimer); remoteHealthTimer = null; }
+        // 页面卸载时 ajax 可能被取消，优先用 sendBeacon 保证关闭信号送达
+        try {
+            const body = new URLSearchParams({ close: 'true' });
+            if (!(navigator.sendBeacon && navigator.sendBeacon('/manage/session', body))) heartbeat(true);
+        } catch (e) {
+            heartbeat(true);
+        }
+    };
+    window.addEventListener('pagehide', signalClose);
+    window.addEventListener('beforeunload', signalClose);
+    // 从 bfcache 恢复（返回键）时重新启动心跳，否则页面活着但不再保活
+    window.addEventListener('pageshow', e => { if (e.persisted) startHeartbeat(); });
     setManageMode('local');
     updateSyncPathsVisible();
     $('#newFolderContent').on('keydown', function (e) { if (e.key === 'Enter') { this.blur(); confirmNewFolder(1); } });
