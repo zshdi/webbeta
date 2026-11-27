@@ -227,7 +227,9 @@ public class Manage implements Process {
         String target = params.get("target");
         if (TextUtils.isEmpty(target)) return Nano.error(Status.BAD_REQUEST, "Missing target");
         String path = params.getOrDefault("path", "");
-        String remote = target.replaceAll("/+$", "") + "/file" + encodePath(path) + (bool(params.get("download"), false) ? "?download=1" : "");
+        String root = "app".equals(params.get("root")) ? "app" : "sdcard";
+        String query = "root=" + root + (bool(params.get("download"), false) ? "&download=1" : "");
+        String remote = target.replaceAll("/+$", "") + "/file" + encodePath(path) + "?" + query;
         okhttp3.Response response = OkHttp.client(30000).newCall(new Request.Builder().url(remote).build()).execute();
         ResponseBody responseBody = response.body();
         if (responseBody == null) return NanoHTTPD.newFixedLengthResponse(Status.INTERNAL_ERROR, "text/plain; charset=utf-8", "Empty response");
@@ -253,6 +255,7 @@ public class Manage implements Process {
         if (TextUtils.isEmpty(target)) return Nano.error(Status.BAD_REQUEST, "Missing target");
         MultipartBody.Builder body = new MultipartBody.Builder().setType(MultipartBody.FORM);
         body.addFormDataPart("path", params.getOrDefault("path", ""));
+        body.addFormDataPart("root", params.getOrDefault("root", "sdcard"));
         for (String key : files.keySet()) {
             File temp = new File(files.get(key));
             String name = params.getOrDefault(key, temp.getName());
@@ -321,9 +324,15 @@ public class Manage implements Process {
         return json(object);
     }
 
+    /** 文件管理根目录：sdcard（默认）= 共享存储，app = 本 App 私有 dataDir。 */
+    private static File fileRoot(Map<String, String> params) throws Exception {
+        if ("app".equals(params.get("root"))) return new File(App.get().getApplicationInfo().dataDir).getCanonicalFile();
+        return Path.root().getCanonicalFile();
+    }
+
     private Response fileTree(Map<String, String> params) throws Exception {
         String path = cleanRelativePath(params.getOrDefault("path", ""));
-        File root = Path.root().getCanonicalFile();
+        File root = fileRoot(params);
         File dir = path.isEmpty() ? root : new File(root, path).getCanonicalFile();
         if (!inside(root, dir) || !dir.isDirectory()) return Nano.error(Status.NOT_FOUND, "Directory not found");
         JsonObject object = new JsonObject();
@@ -352,10 +361,10 @@ public class Manage implements Process {
 
     private static final long TEXT_MAX_BYTES = 2L * 1024 * 1024;
 
-    private File managedFile(String path) throws Exception {
+    private File managedFile(String path, Map<String, String> params) throws Exception {
         String normalized = SyncFiles.normalize(path);
         if (normalized.isEmpty()) return null;
-        File root = Path.root().getCanonicalFile();
+        File root = fileRoot(params);
         File file = new File(root, normalized).getCanonicalFile();
         return inside(root, file) ? file : null;
     }
@@ -370,15 +379,15 @@ public class Manage implements Process {
     /** 手动解压：只对本地设备已有的 zip 生效，解压到该 zip 所在目录。 */
     private Response fileExtract(Map<String, String> params) throws Exception {
         String path = params.get("path");
-        File root = Path.root().getCanonicalFile();
-        File archive = managedFile(path);
+        File root = fileRoot(params);
+        File archive = managedFile(path, params);
         if (archive == null || !archive.isFile() || !archive.getName().toLowerCase(Locale.ROOT).endsWith(".zip"))
             return Nano.error(Status.BAD_REQUEST, "Not a zip file");
         File dir = archive.getParentFile();
         if (dir == null || !inside(root, dir)) return Nano.error(Status.BAD_REQUEST, "Invalid path");
         boolean overwrite = Boolean.parseBoolean(params.get("overwrite"));
         try {
-            int count = SyncFiles.extractArchiveTo(archive, dir, overwrite);
+            int count = SyncFiles.extractArchiveTo(root, archive, dir, overwrite);
             JsonObject object = new JsonObject();
             object.addProperty("count", count);
             return json(object);
@@ -388,7 +397,7 @@ public class Manage implements Process {
     }
 
     private Response fileRead(Map<String, String> params) throws Exception {
-        File file = managedFile(params.get("path"));
+        File file = managedFile(params.get("path"), params);
         if (!isEditable(file)) return Nano.error(Status.BAD_REQUEST, "Not an editable text file");
         if (file.length() > TEXT_MAX_BYTES) return Nano.error(Status.BAD_REQUEST, "File too large");
         try {
@@ -410,7 +419,7 @@ public class Manage implements Process {
     }
 
     private Response fileSave(Map<String, String> params) throws Exception {
-        File file = managedFile(params.get("path"));
+        File file = managedFile(params.get("path"), params);
         if (!isEditable(file)) return Nano.error(Status.BAD_REQUEST, "Not an editable text file");
         String content = params.get("content");
         if (content == null) return Nano.error(Status.BAD_REQUEST, "Missing content");
@@ -561,12 +570,12 @@ public class Manage implements Process {
         return json(object);
     }
 
-    private Response fileArchive(Map<String, String> params) throws IOException {
+    private Response fileArchive(Map<String, String> params) throws Exception {
         String text = params.getOrDefault("paths", params.getOrDefault("path", ""));
         if (TextUtils.isEmpty(text)) return Nano.error(Status.BAD_REQUEST, "Missing paths");
         List<String> paths = SyncFiles.getPaths(text);
         if (paths.isEmpty()) return Nano.error(Status.BAD_REQUEST, "Missing paths");
-        SyncFiles.Archive archive = SyncFiles.createArchive(paths);
+        SyncFiles.Archive archive = SyncFiles.createArchive(fileRoot(params), paths);
         if (archive == null) return Nano.error(Status.NOT_FOUND, "No files to archive");
         InputStream input = new FilterInputStream(new FileInputStream(archive.getFile())) {
             @Override

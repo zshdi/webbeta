@@ -87,6 +87,11 @@ public class SyncFiles {
         return createArchive(Path.root(), Path.cache(), paths, running, progress);
     }
 
+    /** 以指定根目录打包（文件管理支持切换 App 私有目录 / 共享存储）。 */
+    public static Archive createArchive(File root, List<String> paths) throws IOException {
+        return createArchive(root, Path.cache(), paths, null, null);
+    }
+
     static Archive createArchive(File root, File cache, List<String> paths) throws IOException {
         return createArchive(root, cache, paths, null, null);
     }
@@ -164,9 +169,14 @@ public class SyncFiles {
      * @return 实际写入的文件数
      */
     public static int extractArchiveTo(File archive, File dir, boolean overwrite) throws IOException {
+        return extractArchiveTo(Path.root().getCanonicalFile(), archive, dir, overwrite);
+    }
+
+    /** 以指定根目录做 Zip Slip 边界校验（文件管理支持切换 App 私有目录 / 共享存储）。 */
+    public static int extractArchiveTo(File root, File archive, File dir, boolean overwrite) throws IOException {
         if (archive == null || !archive.isFile() || archive.length() <= 0 || dir == null) return 0;
         File base = dir.getCanonicalFile();
-        if (!base.isDirectory() || !inside(Path.root().getCanonicalFile(), base)) return 0;
+        if (!base.isDirectory() || !inside(root.getCanonicalFile(), base)) return 0;
         int count = 0;
         byte[] buffer = new byte[BUFFER_SIZE];
         try (ZipInputStream zis = new ZipInputStream(new BufferedInputStream(new FileInputStream(archive), BUFFER_SIZE))) {

@@ -4,6 +4,7 @@ import static fi.iki.elonen.NanoHTTPD.MIME_PLAINTEXT;
 import static fi.iki.elonen.NanoHTTPD.getMimeTypeForFile;
 import static fi.iki.elonen.NanoHTTPD.newFixedLengthResponse;
 
+import com.fongmi.android.tv.App;
 import com.fongmi.android.tv.server.Nano;
 import com.fongmi.android.tv.server.impl.Process;
 import com.fongmi.android.tv.utils.FileUtil;
@@ -46,8 +47,10 @@ public class Local implements Process {
 
     private Response getFile(Map<String, String> headers, Map<String, String> params, String path) {
         try {
-            File file = Path.local(path.substring(5));
-            if (file.isDirectory()) return getFolder(file);
+            File root = fileRoot(params);
+            File file = resolve(root, path.substring(5));
+            if (file == null) return Nano.error(Status.BAD_REQUEST, "Invalid path");
+            if (file.isDirectory()) return getFolder(file, root);
             if (file.isFile()) return getFile(headers, params, file, getMimeTypeForFile(path));
             throw new FileNotFoundException();
         } catch (Exception e) {
@@ -62,31 +65,62 @@ public class Local implements Process {
     }
 
     private Response upload(Map<String, String> params, Map<String, String> files) {
-        String path = params.get("path");
+        File root = fileRoot(params);
+        File dir = resolve(root, params.get("path"));
+        if (dir == null || !dir.isDirectory()) return Nano.error(Status.BAD_REQUEST, "Invalid path");
         for (String k : files.keySet()) {
             String fn = params.get(k);
             File temp = new File(files.get(k));
-            if (fn.toLowerCase().endsWith(".zip")) FileUtil.zipDecompress(temp, Path.root(path));
-            else Path.copy(temp, Path.root(path, fn));
+            File target = resolve(dir, fn);
+            if (target == null) continue;
+            if (fn.toLowerCase().endsWith(".zip")) FileUtil.zipDecompress(temp, dir);
+            else Path.copy(temp, target);
         }
         return Nano.ok();
     }
 
     private Response newFolder(Map<String, String> params) {
-        String path = params.get("path");
-        String name = params.get("name");
-        Path.root(path, name).mkdirs();
+        File root = fileRoot(params);
+        File dir = resolve(root, params.get("path"));
+        File target = resolve(dir, params.get("name"));
+        if (target == null) return Nano.error(Status.BAD_REQUEST, "Invalid path");
+        target.mkdirs();
         return Nano.ok();
     }
 
     private Response delete(Map<String, String> params) {
-        String path = params.get("path");
-        Path.clear(Path.root(path));
+        File root = fileRoot(params);
+        File target = resolve(root, params.get("path"));
+        if (target == null || target.equals(root)) return Nano.error(Status.BAD_REQUEST, "Invalid path");
+        Path.clear(target);
         return Nano.ok();
     }
 
-    private Response getFolder(File dir) {
-        File rootDir = Path.root();
+    /** 文件管理根目录：sdcard（默认）= 共享存储，app = 本 App 私有 dataDir。 */
+    private static File fileRoot(Map<String, String> params) {
+        if ("app".equals(params.get("root"))) {
+            try {
+                return new File(App.get().getApplicationInfo().dataDir).getCanonicalFile();
+            } catch (Exception e) {
+                return new File(App.get().getApplicationInfo().dataDir);
+            }
+        }
+        return Path.root();
+    }
+
+    /** 在 root 下解析相对路径，canonical 越界一律拒绝，避免 ../ 访问私有目录之外的文件。 */
+    private static File resolve(File root, String path) {
+        try {
+            File base = root.getCanonicalFile();
+            File file = new File(base, path == null ? "" : path).getCanonicalFile();
+            String basePath = base.getPath();
+            return file.getPath().equals(basePath) || file.getPath().startsWith(basePath + File.separator) ? file : null;
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private Response getFolder(File dir, File rootDir) {
         String rootPath = rootDir.getAbsolutePath();
         JsonArray files = new JsonArray();
         for (File file : Path.list(dir)) {

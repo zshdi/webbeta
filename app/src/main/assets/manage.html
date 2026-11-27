@@ -59,7 +59,7 @@
                     <div class="file-hero">
                         <div class="file-hero-main">
                             <div class="manage-title">文件管理</div>
-                            <div class="manage-subtitle">管理当前目标设备的外置存储目录</div>
+                            <div class="manage-subtitle">管理目标设备的共享存储或 App 私有目录</div>
                         </div>
                         <div class="file-hero-actions">
                             <button class="md-btn md-btn-filled" onclick="uploadFile()">上传文件</button>
@@ -67,6 +67,12 @@
                         </div>
                     </div>
 
+                    <div class="file-root-bar">
+                        <div class="segmented file-root-switch">
+                            <button id="fileRootSdcard" class="segment active" onclick="setFileRoot('sdcard')" type="button">外部目录</button>
+                            <button id="fileRootApp" class="segment" onclick="setFileRoot('app')" type="button">私有目录</button>
+                        </div>
+                    </div>
                     <div class="file-control-bar">
                         <div id="fileBreadcrumb" class="file-breadcrumb"></div>
                         <div class="file-control-actions">
@@ -85,7 +91,6 @@
 
                     <div class="file-list-shell">
                         <div class="file-tree-panel file-tree-panel-full">
-                            <div class="file-tree-title">目录树</div>
                             <div id="fileTree" class="file-tree file-tree-flat"></div>
                         </div>
                     </div>

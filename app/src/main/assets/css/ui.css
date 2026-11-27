@@ -870,6 +870,19 @@ body.manage-page.local-mode .remote-only {
     background: var(--md-surface-container-high);
 }
 
+.file-root-bar {
+    padding: 12px 18px 0;
+    background: var(--md-surface-container);
+}
+
+.file-root-switch {
+    width: 100%;
+}
+
+.file-root-switch .segment {
+    flex: 1;
+}
+
 .file-breadcrumb {
     display: flex;
     align-items: center;
@@ -1261,6 +1274,7 @@ body.manage-page.local-mode .remote-only {
     .file-hero { align-items: flex-start; flex-direction: column; padding: 16px; }
     .file-hero-actions { width: 100%; }
     .file-hero-actions .md-btn { flex: 1 1 140px; }
+    .file-root-bar { padding: 10px 12px 0; }
     .file-control-bar { align-items: stretch; flex-direction: column; padding: 10px 12px; }
     .file-control-actions { justify-content: flex-end; }
     .file-selection-bar { align-items: stretch; flex-direction: column; padding: 8px 12px; }

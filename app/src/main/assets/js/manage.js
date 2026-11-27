@@ -9,6 +9,7 @@ let target = '';
 let targetName = '';
 let targetUuid = '';
 let currentRoot = '';
+let fileRoot = 'sdcard'; // sdcard = 共享存储，app = App 私有目录
 let currentParent = '';
 let currentFile = '';
 let fileTreeExpanded = new Set(['']);
@@ -83,11 +84,14 @@ function targetQuery(extra = {}) { return new URLSearchParams({ ...targetParam()
 function activeKey() { return mode + ':' + target; }
 function healthKey(url = target) { return String(url || '').replace(/\/+$/, ''); }
 
+function fileParam(extra = {}) { return { root: fileRoot, ...extra }; }
+
 function fileApi(path, download = false) {
     path = fileRequestPath(path);
-    if (mode === 'remote' && target) return '/manage/remote/file?' + new URLSearchParams({ target, path, download: download ? '1' : '' }).toString();
+    if (mode === 'remote' && target) return '/manage/remote/file?' + new URLSearchParams({ ...targetParam(), root: fileRoot, path, download: download ? '1' : '' }).toString();
     const encoded = path.split('/').map(encodeURIComponent).join('/');
-    return '/file' + encoded + (download ? '?download=1' : '');
+    const query = new URLSearchParams({ ...fileParam(download ? { download: '1' } : {}) }).toString();
+    return '/file' + encoded + '?' + query;
 }
 
 function fileRequestPath(path) {
@@ -522,14 +526,14 @@ function loadFileTree(path = '') {
 function renderFileTree() {
     const selected = syncNormalize(currentRoot);
     const rootActive = selected ? '' : ' active';
-    const rootExpanded = fileTreeExpanded.has('');
     const visible = [];
     const rows = [`<div class="file-tree-row file-tree-root${rootActive}" style="--depth:0" data-path="">
-        <button class="tree-toggle file-tree-toggle" type="button" onclick="toggleFileTree('')" aria-label="${rootExpanded ? '收起' : '展开'}">${rootExpanded ? '−' : '+'}</button>
+        <span class="tree-toggle placeholder"></span>
         <span class="tree-check file-tree-check"></span>
         <button class="file-tree-main" type="button" onclick="listFile('')"><img class="file-icon" src="${icDir}" alt=""><span>全部文件</span></button>
         <div class="file-tree-actions"></div>
     </div>`];
+    fileTreeExpanded.add('');
     buildFileTreeRows('', 0, rows, visible);
     currentFiles = visible;
     $('#fileTree').html(rows.join('') || '<div class="empty-state compact">没有目录</div>');
@@ -630,6 +634,20 @@ function updateFileSelection() {
     $('#fileSelectAll').prop('checked', all).prop('indeterminate', partial);
 }
 
+function setFileRoot(root) {
+    if (root !== 'sdcard' && root !== 'app') return;
+    fileRoot = root;
+    $('#fileRootSdcard').toggleClass('active', root === 'sdcard');
+    $('#fileRootApp').toggleClass('active', root === 'app');
+    currentRoot = '';
+    currentParent = '';
+    fileTreeExpanded = new Set(['']);
+    fileTreeCache = {};
+    fileTreeLoading = new Set();
+    clearFileSelection();
+    listFile('');
+}
+
 function listFile(path = '') {
     if (!ensureTarget()) return;
     path = fileRequestPath(path);
@@ -670,6 +688,7 @@ function confirmUpload(yes) {
     if (!files.length) return;
     const formData = new FormData();
     formData.append('path', currentRoot);
+    formData.append('root', fileRoot);
     const remote = mode === 'remote' && !!target;
     if (blockOfflineRemote(remote ? '/manage/remote/upload' : '/upload', remote ? { target } : {})) return;
     if (remote) formData.append('target', target);
@@ -688,7 +707,7 @@ function confirmNewFolder(yes) {
     $('#newFolderContent').val('');
     if (yes !== 1 || !name) return;
     const remote = mode === 'remote' && !!target;
-    postAction(remote ? '/manage/remote/newFolder' : '/newFolder', { ...(remote ? { target } : {}), path: currentRoot, name }, () => listFile(currentRoot), '新增失败');
+    postAction(remote ? '/manage/remote/newFolder' : '/newFolder', { ...(remote ? { target } : {}), root: fileRoot, path: currentRoot, name }, () => listFile(currentRoot), '新增失败');
 }
 
 function showDelFolderDialog(path, refreshPath) { pendingDelFolder = { path, refreshPath }; $('#delFolderContent').text('是否删除 ' + path); openDialog('delFolder'); }
@@ -698,7 +717,7 @@ function confirmDelFolder(yes) {
     const { path, refreshPath } = pendingDelFolder;
     pendingDelFolder = null;
     const remote = mode === 'remote' && !!target;
-    postAction(remote ? '/manage/remote/delFolder' : '/delFolder', { ...(remote ? { target } : {}), path }, () => listFile(refreshPath), '删除失败');
+    postAction(remote ? '/manage/remote/delFolder' : '/delFolder', { ...(remote ? { target } : {}), root: fileRoot, path }, () => listFile(refreshPath), '删除失败');
 }
 
 function showDelFileDialog(path) { currentFile = path; $('#delFileContent').text('是否删除 ' + path); openDialog('delFile'); }
@@ -706,7 +725,7 @@ function confirmDelFile(yes) {
     closeDialog('delFile');
     if (yes !== 1) return;
     const remote = mode === 'remote' && !!target;
-    postAction(remote ? '/manage/remote/delFile' : '/delFile', { ...(remote ? { target } : {}), path: currentFile }, () => listFile(currentRoot), '删除失败');
+    postAction(remote ? '/manage/remote/delFile' : '/delFile', { ...(remote ? { target } : {}), root: fileRoot, path: currentFile }, () => listFile(currentRoot), '删除失败');
 }
 
 let extractingPath = '';
@@ -720,7 +739,7 @@ function confirmExtract(yes) {
     closeDialog('extractDialog');
     if (yes !== 1) return;
     const overwrite = $('#extractOverwrite').prop('checked') ? '1' : '0';
-    postJson('/manage/file/extract', { path: extractingPath, overwrite }, data => {
+    postJson('/manage/file/extract', { root: fileRoot, path: extractingPath, overwrite }, data => {
         const count = Number(data.count || 0);
         warnToast(count > 0 ? `已解压 ${count} 个文件` : '没有解压出文件（可能已存在，勾选覆盖后重试）');
         listFile(currentRoot);
@@ -732,14 +751,14 @@ function openTextEditor(path) {
     editingPath = path;
     $('#textEditorPath').text(path);
     $('#textEditorContent').val('');
-    getJson('/manage/file/read?path=' + encodeURIComponent(path), data => {
+    getJson('/manage/file/read?' + targetQuery({ root: fileRoot, path }), data => {
         $('#textEditorContent').val(data.content || '');
         openDialog('textEditorDialog');
     }, '读取文件失败');
 }
 function saveTextFile() {
     const content = $('#textEditorContent').val();
-    postJson('/manage/file/save', { path: editingPath, content }, () => {
+    postJson('/manage/file/save', { root: fileRoot, path: editingPath, content }, () => {
         closeDialog('textEditorDialog');
         warnToast('文件已保存');
         listFile(currentRoot);
@@ -762,7 +781,7 @@ function downloadPath(path) {
 function downloadSelectedArchive() { downloadArchive(Array.from(fileSelection)); }
 function downloadArchive(paths) {
     if (!paths || !paths.length) return;
-    const query = new URLSearchParams({ ...targetParam(), paths: paths.join('\n') }).toString();
+    const query = new URLSearchParams({ ...targetParam(), root: fileRoot, paths: paths.join('\n') }).toString();
     if (blockOfflineRemote(archiveApi(), targetParam())) return;
     const a = document.createElement('a');
     a.href = archiveApi() + '?' + query;
