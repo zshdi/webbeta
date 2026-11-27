@@ -207,6 +207,23 @@ public final class ClearKeyMp4DataSource implements DataSource {
         return c;
     }
 
+    /**
+     * encv/enca are SampleEntry: after bodyStart there is a fixed-length sample entry header,
+     * and real child boxes (sinf etc.) start only after that header. Iterating boxes directly
+     * from bodyStart would parse header bytes as boxes and fail with "Malformed MP4 child box".
+     * VisualSampleEntry header is 78 bytes, AudioSampleEntry header is 28 bytes.
+     */
+    @Nullable
+    private static Box sampleEntryChild(byte[] b, Box entry, String type) throws IOException {
+        int header = "encv".equals(entry.type) ? 78 : 28;
+        int from = entry.bodyStart + header;
+        if (from > entry.end) return null;
+        for (Box c : childrenOf(b, from, entry.end)) {
+            if (type.equals(c.type)) return c;
+        }
+        return null;
+    }
+
     /** 用上游工厂临时开一个 Range 请求，读取定长字节；只读 moov 元数据，不碰整个文件。 */
     private static byte[] readRange(DataSource.Factory factory, DataSpec spec, long pos, int len) throws IOException {
         DataSource ds = factory.createDataSource();
@@ -306,7 +323,8 @@ public final class ClearKeyMp4DataSource implements DataSource {
             if ("enca".equals(entry.type) && u16(moov, entry.bodyStart + 8) != 0) {
                 throw new IOException("Unsupported audio sample entry version");
             }
-            Box sinf = requireChild(moov, entry, "sinf");
+            Box sinf = sampleEntryChild(moov, entry, "sinf");
+            if (sinf == null) throw new IOException("Missing MP4 sinf in " + entry.type);
             Box schm = requireChild(moov, sinf, "schm");
             if (!"cenc".equals(fourcc(moov, schm.bodyStart + 4))) {
                 throw new IOException("Only patternless CENC AES-CTR supported");
@@ -314,7 +332,7 @@ public final class ClearKeyMp4DataSource implements DataSource {
             Box schi = requireChild(moov, sinf, "schi");
             Box tenc = requireChild(moov, schi, "tenc");
             if ((moov[tenc.bodyStart] & 0xff) != 0) throw new IOException("Only tenc version 0 supported");
-            int ivSize = moov[tenc.bodyStart + 6] & 0xff;
+            int ivSize = moov[tenc.bodyStart + 7] & 0xff;
             if (ivSize != 8 && ivSize != 16) throw new IOException("Only 8/16-byte sample IV supported");
             trackIvSize = ivSize;
             byte[] kid = Arrays.copyOfRange(moov, tenc.bodyStart + 8, tenc.bodyStart + 24);
