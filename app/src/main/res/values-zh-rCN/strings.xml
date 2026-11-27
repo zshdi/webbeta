@@ -1863,6 +1863,8 @@
     <string name="manage_page_web">浏览器页面</string>
     <string name="manage_page_dialog_message">管理页面已启动。\n\n局域网地址：\n%1$s\n\n本机地址：\n%2$s\n\n管理文件或设置时请保持页面打开。浏览器页面关闭一段时间后服务会自动停止，也可以手动停止。</string>
     <string name="manage_page_open_browser">打开浏览器</string>
+    <string name="manage_page_open_mobile">打开管理页面</string>
+    <string name="manage_page_dialog_message_mobile">管理页面已启动。\n\n局域网地址：\n%1$s\n\n本机地址：\n%2$s\n\n管理文件或设置时请保持页面打开。关闭 App 内页面一段时间后服务会自动停止，也可以手动停止。</string>
     <string name="manage_page_web_view_title">管理页面</string>
     <string name="manage_page_web_view_close">关闭管理页面</string>
     <string name="manage_page_web_view_download_started">正在下载 %1$s</string>

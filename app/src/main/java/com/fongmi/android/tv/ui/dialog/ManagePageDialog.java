@@ -47,7 +47,9 @@ public final class ManagePageDialog {
         SpiderDebug.log("server", "manage page ready url=%s lan=%s", localUrl, lanUrl);
 
         DialogManagePageBinding binding = DialogManagePageBinding.inflate(LayoutInflater.from(activity));
-        binding.message.setText(activity.getString(R.string.manage_page_dialog_message, lanUrl, localUrl));
+        boolean mobile = Util.isMobile();
+        binding.message.setText(activity.getString(mobile ? R.string.manage_page_dialog_message_mobile : R.string.manage_page_dialog_message, lanUrl, localUrl));
+        binding.open.setText(mobile ? R.string.manage_page_open_mobile : R.string.manage_page_open_browser);
         setScrollHeight(activity, binding.contentScroll, 0.34f, 300);
 
         Dialog dialog = LightDialog.create(activity, null, binding.getRoot(), 0.68f, 0.92f, 640);
