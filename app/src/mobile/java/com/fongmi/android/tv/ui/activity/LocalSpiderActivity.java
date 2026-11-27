@@ -232,7 +232,7 @@ public class LocalSpiderActivity extends AppCompatActivity {
         List<File> scripts = collectFilterScripts(value);
         int count = 0;
         for (File file : scripts) {
-            if (!LocalSpiderSetting.contains(file.getAbsolutePath())) continue;
+            if (!isSiteLoaded(file.getAbsolutePath())) continue;
             cancelPersistent(file.getAbsolutePath());
             count++;
         }
@@ -242,6 +242,14 @@ public class LocalSpiderActivity extends AppCompatActivity {
         }
         Toast.makeText(this, getString(R.string.local_spider_batch_cancelled, count), Toast.LENGTH_SHORT).show();
         refresh();
+    }
+
+    private boolean isSiteLoaded(String path) {
+        String key = LocalSpiderSetting.key(path);
+        for (Site site : VodConfig.get().getSites()) {
+            if (LocalSpiderSetting.isLocalSite(site) && key.equals(site.getKey())) return true;
+        }
+        return false;
     }
 
     private List<Site> buildSites(List<File> scripts) {
