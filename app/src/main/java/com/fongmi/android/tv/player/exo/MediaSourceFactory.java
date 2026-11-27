@@ -349,9 +349,8 @@ public class MediaSourceFactory implements MediaSource.Factory {
     @Nullable
     private static Map<String, byte[]> extractClearKeys(MediaItem mediaItem) {
         MediaItem.DrmConfiguration drm = mediaItem.localConfiguration == null ? null : mediaItem.localConfiguration.drmConfiguration;
-        if (drm == null || drm.licenseUri == null) return null;
-        // 不依赖定制 media3 是否暴露 schemeUuid：只有 ClearKey 的内嵌 JWK 能被解析成 16 字节 keys，
-        // 其他 DRM 的 licenseUri 是远程 URL，JsonParser 会抛异常自动跳过。
+        // 定制 media3 的 DrmConfiguration 字段名是 scheme（非标准 media3 的 schemeUuid），且无 getter
+        if (drm == null || !C.CLEARKEY_UUID.equals(drm.scheme) || drm.licenseUri == null) return null;
         String jwk = drm.licenseUri.toString();
         try {
             JsonObject root = JsonParser.parseString(jwk).getAsJsonObject();
