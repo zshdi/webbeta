@@ -611,15 +611,28 @@ public class LocalSpiderActivity extends AppCompatActivity {
         CharSequence[] items = {
                 getString(R.string.local_spider_action_load_home),
                 getString(persistent ? R.string.local_spider_action_remove : R.string.local_spider_action_add),
+                getString(R.string.local_spider_action_cancel),
                 getString(R.string.local_spider_rename),
                 getString(R.string.local_spider_delete)
         };
         new AlertDialog.Builder(this).setTitle(file.getName()).setItems(items, (dialog, which) -> {
             if (which == 0) load(file, persistent);
             else if (which == 1) togglePersistent(file);
-            else if (which == 2) renameScript(file);
+            else if (which == 2) cancelScript(file);
+            else if (which == 3) renameScript(file);
             else deleteScript(file);
         }).show();
+    }
+
+    private void cancelScript(File file) {
+        String path = file.getAbsolutePath();
+        if (!isSiteLoaded(path) && !LocalSpiderSetting.contains(path)) {
+            Toast.makeText(this, R.string.local_spider_not_loaded, Toast.LENGTH_SHORT).show();
+            return;
+        }
+        cancelPersistent(path);
+        Toast.makeText(this, R.string.local_spider_cancelled, Toast.LENGTH_SHORT).show();
+        refresh();
     }
 
     private void togglePersistent(File file) {

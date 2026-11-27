@@ -3153,6 +3153,7 @@
     <string name="local_spider_action_load_home">加载为首页</string>
     <string name="local_spider_action_add">加入常驻</string>
     <string name="local_spider_action_remove">取消常驻</string>
+    <string name="local_spider_action_cancel">取消加载</string>
     <string name="local_spider_rename">重命名</string>
     <string name="local_spider_delete">删除</string>
     <string name="local_spider_delete_confirm">确定删除 %1$s？</string>
@@ -3166,6 +3167,8 @@
     <string name="local_spider_renamed">已重命名</string>
     <string name="local_spider_deleted">已删除</string>
     <string name="local_spider_current_cancelled">已取消当前源常驻</string>
+    <string name="local_spider_cancelled">已取消加载</string>
+    <string name="local_spider_not_loaded">脚本未加载</string>
     <string name="local_spider_persistent_manager">常驻源管理（%1$d）</string>
     <string name="local_spider_select_all">全选/取消</string>
     <string name="local_spider_cancel_selected">取消选中常驻</string>
