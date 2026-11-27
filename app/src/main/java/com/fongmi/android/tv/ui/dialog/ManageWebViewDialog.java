@@ -65,6 +65,14 @@ public final class ManageWebViewDialog extends BaseBottomSheetDialog {
     private static final String TAG = "manage-webview";
     private static final long HEARTBEAT_INTERVAL = 20_000L;
 
+    // 必须声明在 picker 之前：picker 的初始化器里引用了 chooser，
+    // Java 不允许用简单名前向引用随后声明的实例字段（illegal forward reference）。
+    private ValueCallback<Uri[]> chooser;
+    private DialogManageWebViewBinding binding;
+    private ManageSessionRunnable heartbeat;
+    private String url;
+    private boolean closed;
+
     private final ActivityResultLauncher<Intent> picker = registerForActivityResult(
             new ActivityResultContracts.StartActivityForResult(), result -> {
                 ValueCallback<Uri[]> callback = chooser;
@@ -77,12 +85,6 @@ public final class ManageWebViewDialog extends BaseBottomSheetDialog {
                         && new File(uri.getPath()).isDirectory()) uri = null;
                 callback.onReceiveValue(uri == null ? null : new Uri[]{uri});
             });
-
-    private DialogManageWebViewBinding binding;
-    private ManageSessionRunnable heartbeat;
-    private ValueCallback<Uri[]> chooser;
-    private String url;
-    private boolean closed;
 
     public static void show(FragmentActivity activity, String url) {
         if (activity == null || activity.isFinishing() || TextUtils.isEmpty(url)) return;
