@@ -349,11 +349,20 @@ public class ExoUtil {
         return getMediaItem(spec, decode, spec.getKey());
     }
 
+    /** ClearKey JWK 原文经 requestMetadata.extras 传给 MediaSourceFactory，绕开 media3 原生 DRM 建 session。 */
+    public static final String EXTRA_CLEARKEY_JWK = "__clearkey_jwk__";
+
     public static MediaItem getMediaItem(PlaySpec spec, int decode, String mediaId) {
         MediaItem.Builder builder = new MediaItem.Builder().setUri(spec.getUri());
         builder.setSubtitleConfigurations(buildSubtitleConfigs(spec.getSubs()));
-        builder.setDrmConfiguration(buildDrmConfig(spec.getDrm()));
-        builder.setRequestMetadata(buildRequestMetadata(spec));
+        Drm drm = spec.getDrm();
+        // ClearKey + 内嵌 JWK：不走 DrmConfiguration（否则 media3 尝试建 native DRM session 卡在 prepare），
+        // 把 JWK 原文放进 extras 交由 MediaSourceFactory 做 CENC MP4 sample 自定义解密。
+        boolean clearKeyJwk = drm != null && drm.getUUID().equals(C.CLEARKEY_UUID)
+                && drm.getKey() != null && drm.getKey().trim().startsWith("{");
+        if (clearKeyJwk) builder.setDrmConfiguration(null);
+        else builder.setDrmConfiguration(buildDrmConfig(drm));
+        builder.setRequestMetadata(buildRequestMetadata(spec, clearKeyJwk ? drm.getKey() : null));
         builder.setMediaMetadata(spec.getMetadata());
         // HLS 去广告统一在 ExoHlsAdblockDataSource 完成：那里同时跑结构化规则与 legacy
         // 兜底，并带超大清单尺寸保护。custom media3 的 HlsPlaylistParser 在 adblock=true
@@ -377,7 +386,10 @@ public class ExoUtil {
     public static Map<String, String> extractHeaders(MediaItem item) {
         Bundle extras = item.requestMetadata.extras;
         if (extras == null) return new HashMap<>();
-        return extras.keySet().stream().filter(key -> extras.getString(key) != null).collect(Collectors.toMap(key -> key, extras::getString));
+        return extras.keySet().stream()
+                .filter(key -> !EXTRA_CLEARKEY_JWK.equals(key))
+                .filter(key -> extras.getString(key) != null)
+                .collect(Collectors.toMap(key -> key, extras::getString));
     }
 
     /**
@@ -1091,8 +1103,10 @@ public class ExoUtil {
         return buildMediaSourceFactory(dolbyVisionPlaybackState).createMediaSource(mediaItem);
     }
 
-    private static MediaItem.RequestMetadata buildRequestMetadata(PlaySpec spec) {
-        return new MediaItem.RequestMetadata.Builder().setMediaUri(spec.getUri()).setExtras(PlayerHelper.toBundle(spec.getHeaders())).build();
+    private static MediaItem.RequestMetadata buildRequestMetadata(PlaySpec spec, String clearKeyJwk) {
+        Bundle extras = PlayerHelper.toBundle(spec.getHeaders());
+        if (clearKeyJwk != null) extras.putString(EXTRA_CLEARKEY_JWK, clearKeyJwk);
+        return new MediaItem.RequestMetadata.Builder().setMediaUri(spec.getUri()).setExtras(extras).build();
     }
 
     private static List<MediaItem.SubtitleConfiguration> buildSubtitleConfigs(List<Sub> subs) {

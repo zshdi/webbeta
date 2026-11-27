@@ -348,10 +348,17 @@ public class MediaSourceFactory implements MediaSource.Factory {
      */
     @Nullable
     private static Map<String, byte[]> extractClearKeys(MediaItem mediaItem) {
-        MediaItem.DrmConfiguration drm = mediaItem.localConfiguration == null ? null : mediaItem.localConfiguration.drmConfiguration;
-        // 定制 media3 的 DrmConfiguration 字段名是 scheme（非标准 media3 的 schemeUuid），且无 getter
-        if (drm == null || !C.CLEARKEY_UUID.equals(drm.scheme) || drm.licenseUri == null) return null;
-        String jwk = drm.licenseUri.toString();
+        String jwk = null;
+        // 优先：ExoUtil 通过 requestMetadata.extras 传来的 JWK 原文（不经过 Uri.parse，不被编码破坏）
+        if (mediaItem.requestMetadata != null && mediaItem.requestMetadata.extras != null) {
+            jwk = mediaItem.requestMetadata.extras.getString(ExoUtil.EXTRA_CLEARKEY_JWK);
+        }
+        // 兼容：从 DrmConfiguration.licenseUri 取（定制 media3 字段名为 scheme，且无 getter）
+        if (jwk == null) {
+            MediaItem.DrmConfiguration drm = mediaItem.localConfiguration == null ? null : mediaItem.localConfiguration.drmConfiguration;
+            if (drm != null && C.CLEARKEY_UUID.equals(drm.scheme) && drm.licenseUri != null) jwk = drm.licenseUri.toString();
+        }
+        if (jwk == null || !jwk.trim().startsWith("{")) return null;
         try {
             JsonObject root = JsonParser.parseString(jwk).getAsJsonObject();
             JsonArray keys = root.getAsJsonArray("keys");
@@ -368,9 +375,10 @@ public class MediaSourceFactory implements MediaSource.Factory {
                 for (byte b : kid) hex.append(String.format(Locale.US, "%02x", b & 0xff));
                 result.put(hex.toString(), key);
             }
+            if (SpiderDebug.isEnabled()) SpiderDebug.log("clearkey", "extract-keys keys=%d kid=%s", result.size(), result.isEmpty() ? "-" : result.keySet().iterator().next());
             return result.isEmpty() ? null : result;
-        } catch (Exception ignored) {
-            // licenseUri 不是内嵌 JWK（可能是远程 URL）——交给 Media3 原生 DRM 处理
+        } catch (Exception e) {
+            if (SpiderDebug.isEnabled()) SpiderDebug.log("clearkey", "extract-keys-failed reason=%s", e.getClass().getSimpleName());
             return null;
         }
     }
