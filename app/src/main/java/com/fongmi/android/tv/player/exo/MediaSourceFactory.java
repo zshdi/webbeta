@@ -50,10 +50,17 @@ import com.github.catvod.crawler.SpiderDebug;
 import com.github.catvod.net.OkHttp;
 import com.github.catvod.utils.Path;
 import com.google.common.base.Ascii;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+
+import android.util.Base64;
 
 import java.io.File;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.util.HashMap;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -318,21 +325,55 @@ public class MediaSourceFactory implements MediaSource.Factory {
     public @C.ContentType int[] getSupportedTypes() {
         return defaultMediaSourceFactory.getSupportedTypes();
     }
-
     @NonNull
     @Override
     public MediaSource createMediaSource(@NonNull MediaItem mediaItem) {
         Map<String, String> headers = ExoUtil.extractHeaders(mediaItem);
-        DefaultMediaSourceFactory itemFactory = createItemMediaSourceFactory(headers);
+        Map<String, byte[]> clearKeys = extractClearKeys(mediaItem);
+        if (clearKeys != null) mediaItem = mediaItem.buildUpon().setDrmConfiguration(null).build();
+        DefaultMediaSourceFactory itemFactory = createItemMediaSourceFactory(headers, null, null, clearKeys);
         String url = mediaItem.requestMetadata.mediaUri != null ? mediaItem.requestMetadata.mediaUri.toString() : "";
         AssFontSet fonts = assSession == null ? null : assSession.beginMediaFonts();
         if (fonts != null || mediaItem.localConfiguration != null
                 && mediaItem.localConfiguration.tag instanceof com.fongmi.android.tv.player.PlaybackDiagnosticCollector.Context) {
-            itemFactory = createItemMediaSourceFactory(headers, fonts, mediaItem);
+            itemFactory = createItemMediaSourceFactory(headers, fonts, mediaItem, clearKeys);
         }
         if (isConcatenatingUrl(url)) return createConcatenatingMediaSource(mediaItem, url, itemFactory);
         return itemFactory.createMediaSource(mediaItem);
     }
+
+    /**
+     * 从 ClearKey MediaItem 的 JWK licenseUri 里提取 KID->key。返回 null 表示不走自定义解密。
+     * JWK 形如 {"keys":[{"kty":"oct","kid":"<b64url(16B)>","k":"<b64url(16B)>"}]}
+     */
+    @Nullable
+    private static Map<String, byte[]> extractClearKeys(MediaItem mediaItem) {
+        MediaItem.DrmConfiguration drm = mediaItem.localConfiguration == null ? null : mediaItem.localConfiguration.drmConfiguration;
+        if (drm == null || !C.CLEARKEY_UUID.equals(drm.schemeUuid) || drm.licenseUri == null) return null;
+        String jwk = drm.licenseUri.toString();
+        try {
+            JsonObject root = JsonParser.parseString(jwk).getAsJsonObject();
+            JsonArray keys = root.getAsJsonArray("keys");
+            if (keys == null || keys.size() == 0) return null;
+            Map<String, byte[]> result = new HashMap<>();
+            int flags = Base64.URL_SAFE | Base64.NO_PADDING | Base64.NO_WRAP;
+            for (JsonElement e : keys) {
+                JsonObject k = e.getAsJsonObject();
+                if (!"oct".equals(k.optString("kty", "oct"))) continue;
+                byte[] kid = Base64.decode(k.get("kid").getAsString(), flags);
+                byte[] key = Base64.decode(k.get("k").getAsString(), flags);
+                if (kid.length != 16 || key.length != 16) continue;
+                StringBuilder hex = new StringBuilder(32);
+                for (byte b : kid) hex.append(String.format(Locale.US, "%02x", b & 0xff));
+                result.put(hex.toString(), key);
+            }
+            return result.isEmpty() ? null : result;
+        } catch (Exception ignored) {
+            // licenseUri 不是内嵌 JWK（可能是远程 URL）——交给 Media3 原生 DRM 处理
+            return null;
+        }
+    }
+
 
     private MediaSource createConcatenatingMediaSource(
             MediaItem mediaItem, String url, DefaultMediaSourceFactory itemFactory) {
@@ -412,17 +453,27 @@ public class MediaSourceFactory implements MediaSource.Factory {
     }
 
     private DefaultMediaSourceFactory createItemMediaSourceFactory(Map<String, String> headers) {
-        return createItemMediaSourceFactory(headers, null, null);
+        return createItemMediaSourceFactory(headers, null, null, null);
     }
 
     private DefaultMediaSourceFactory createItemMediaSourceFactory(
             Map<String, String> headers, @Nullable AssFontSet fonts, @Nullable MediaItem mediaItem) {
+        return createItemMediaSourceFactory(headers, fonts, mediaItem, null);
+    }
+
+    private DefaultMediaSourceFactory createItemMediaSourceFactory(
+            Map<String, String> headers, @Nullable AssFontSet fonts, @Nullable MediaItem mediaItem,
+            @Nullable Map<String, byte[]> clearKeys) {
         ExtractorsFactory itemExtractors = fonts != null || mediaItem != null
                 && mediaItem.localConfiguration != null
                 && mediaItem.localConfiguration.tag instanceof com.fongmi.android.tv.player.PlaybackDiagnosticCollector.Context
                 ? Media3DiagnosticBridge.extractors(buildExtractorsFactory(fonts), mediaItem)
                 : getExtractorsFactory();
-        return new DefaultMediaSourceFactory(getDataSourceFactory(headers), itemExtractors)
+        DataSource.Factory dsFactory = getDataSourceFactory(headers);
+        if (clearKeys != null && !clearKeys.isEmpty()) {
+            dsFactory = new ClearKeyMp4DataSource.Factory(dsFactory, clearKeys, null);
+        }
+        return new DefaultMediaSourceFactory(dsFactory, itemExtractors)
                 .setLoadErrorHandlingPolicy(LIVE_LOAD_ERROR_POLICY)
                 .setLoadOnlySelectedTracks(PlaybackPerformanceSetting.isLoadOnlySelectedTracksEnabled());
     }
