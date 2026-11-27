@@ -21,6 +21,7 @@ import com.fongmi.android.tv.service.ManageService;
 import com.fongmi.android.tv.utils.Notify;
 import com.fongmi.android.tv.utils.PermissionUtil;
 import com.fongmi.android.tv.utils.ResUtil;
+import com.fongmi.android.tv.utils.Util;
 import com.github.catvod.crawler.SpiderDebug;
 
 public final class ManagePageDialog {
@@ -61,6 +62,12 @@ public final class ManagePageDialog {
     }
 
     private static void open(FragmentActivity activity, String url) {
+        // 手机端用 App 内 WebView，生命周期由 App 掌控：关闭信号明确、心跳可原生兜底，
+        // 不再受外部浏览器切后台冻结 JS 导致的服务误判断联影响。
+        if (Util.isMobile()) {
+            ManageWebViewDialog.show(activity, url);
+            return;
+        }
         if (ManageService.shouldOpenBackgroundPowerSettings(activity)) {
             showBatteryDialog(activity, () -> openBrowser(activity, url));
         } else {

@@ -1910,6 +1910,10 @@
     <string name="manage_page_web">Web page</string>
     <string name="manage_page_dialog_message">Management page is running.\n\nLAN URL:\n%1$s\n\nLocal URL:\n%2$s\n\nKeep this page open while managing files or settings. The service stops automatically after the browser page is closed for a while, or you can stop it manually.</string>
     <string name="manage_page_open_browser">Open browser</string>
+    <string name="manage_page_web_view_title">Management page</string>
+    <string name="manage_page_web_view_close">Close management page</string>
+    <string name="manage_page_web_view_download_started">Downloading %1$s</string>
+    <string name="manage_page_web_view_download_failed">Download failed</string>
     <string name="manage_page_copy_url">Copy URL</string>
     <string name="manage_page_stop">Stop page</string>
     <string name="manage_page_notification_title">Management page running</string>
