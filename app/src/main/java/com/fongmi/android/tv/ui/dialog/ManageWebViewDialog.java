@@ -176,7 +176,6 @@ public final class ManageWebViewDialog extends BaseBottomSheetDialog {
                 // 服务刚启动/重启时端口可能还没就绪，首次加载失败则确保服务在跑并重试一次，
                 // 避免用户看到 ERR_CONNECTION_REFUSED 的半截页面。
                 if (request == null || !request.isForMainFrame() || retriedLoad || closed) return;
-                if (error != null && error.getErrorCode() == android.webkit.WebView.ERROR_ABORTING_LOAD) return;
                 retriedLoad = true;
                 SpiderDebug.log(TAG, "load failed, retry once url=%s code=%s", request.getUrl(), error == null ? -1 : error.getErrorCode());
                 ManageService.start(view.getContext().getApplicationContext());
