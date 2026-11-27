@@ -1815,6 +1815,8 @@
     <string name="manage_page_dialog_message">管理頁面已啟動。\n\n局域網地址：\n%1$s\n\n本機地址：\n%2$s\n\n管理檔案或設定時請保持頁面打開。瀏覽器頁面關閉一段時間後服務會自動停止，也可以手動停止。</string>
     <string name="manage_page_open_browser">打開瀏覽器</string>
     <string name="manage_page_open_mobile">打開管理頁面</string>
+    <string name="manage_page_state_open">打開</string>
+    <string name="manage_page_state_close">關閉</string>
     <string name="manage_page_dialog_message_mobile">管理頁面已啟動。\n\n局域網地址：\n%1$s\n\n本機地址：\n%2$s\n\n管理檔案或設定時請保持頁面打開。關閉 App 內頁面一段時間後服務會自動停止，也可以手動停止。</string>
     <string name="manage_page_web_view_title">管理頁面</string>
     <string name="manage_page_web_view_close">關閉管理頁面</string>

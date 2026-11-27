@@ -1911,6 +1911,8 @@
     <string name="manage_page_dialog_message">Management page is running.\n\nLAN URL:\n%1$s\n\nLocal URL:\n%2$s\n\nKeep this page open while managing files or settings. The service stops automatically after the browser page is closed for a while, or you can stop it manually.</string>
     <string name="manage_page_open_browser">Open browser</string>
     <string name="manage_page_open_mobile">Open management page</string>
+    <string name="manage_page_state_open">On</string>
+    <string name="manage_page_state_close">Off</string>
     <string name="manage_page_dialog_message_mobile">Management page is running.\n\nLAN URL:\n%1$s\n\nLocal URL:\n%2$s\n\nKeep this page open while managing files or settings. The service stops automatically after the in-app page is closed for a while, or you can stop it manually.</string>
     <string name="manage_page_web_view_title">Management page</string>
     <string name="manage_page_web_view_close">Close management page</string>

@@ -22,6 +22,7 @@ import com.fongmi.android.tv.lab.LabActivity;
 import com.fongmi.android.tv.playback.ViewingRecordSyncStore;
 import com.fongmi.android.tv.plugin.PluginSourceConfig;
 import com.fongmi.android.tv.remote.RemoteStore;
+import com.fongmi.android.tv.service.ManageService;
 import com.fongmi.android.tv.setting.Setting;
 import com.fongmi.android.tv.databinding.FragmentSettingEnhanceBinding;
 import com.fongmi.android.tv.setting.CustomCspSetting;
@@ -115,7 +116,10 @@ public class SettingEnhanceFragment extends BaseFragment {
         mBinding.cspWarmup.setOnClickListener(this::setCspWarmup);
         mBinding.playbackArtworkWall.setOnClickListener(this::setPlaybackArtworkWall);
         mBinding.playbackWebhook.setOnClickListener(view -> ViewingRecordSyncDialog.show(this, this::setText));
-        mBinding.managePage.setOnClickListener(view -> ManagePageDialog.show(this));
+        mBinding.managePage.setOnClickListener(view -> {
+            ManagePageDialog.show(this);
+            setText();
+        });
         mBinding.remoteTrust.setOnClickListener(view -> RemoteTrustDialog.show(this, this::setText));
         mBinding.gitCloud.setOnClickListener(view -> GitCloudDialog.show(this, this::setText));
         mBinding.shellProxy.setOnClickListener(view -> ShellProxyDialog.show(this, this::setText));
@@ -183,7 +187,7 @@ public class SettingEnhanceFragment extends BaseFragment {
         safeSet("cspWarmup", mBinding.cspWarmupText, this::getCspWarmupText);
         safeSet("playbackArtworkWall", mBinding.playbackArtworkWallText, () -> getSwitch(Setting.isPlaybackArtworkWall()));
         safeSet("playbackWebhook", mBinding.playbackWebhookText, () -> ViewingRecordSyncStore.summary(requireContext()));
-        safeSet("managePage", mBinding.managePageText, () -> getString(R.string.manage_page_web));
+        safeSet("managePage", mBinding.managePageText, () -> getString(ManageService.isRunning() ? R.string.manage_page_state_open : R.string.manage_page_state_close));
         safeSet("remoteTrust", mBinding.remoteTrustText, () -> RemoteStore.summary(requireContext()));
         safeSet("gitCloud", mBinding.gitCloudText, () -> getString(R.string.git_cloud_account_count, GitCloudAccountStore.list().size()));
         safeSet("pluginManager", mBinding.pluginManagerText, () -> getString(R.string.plugin_manager_entry_count, PluginSourceConfig.get().entries().size()));
