@@ -66,13 +66,13 @@ const REQUEST_TIMEOUT = 12000;
 const FILE_TIMEOUT = 15000;
 const UPLOAD_TIMEOUT = 60000;
 const SYNC_TIMEOUT = 600000;
-const REMOTE_HEALTH_INTERVAL = 6000;
+const REMOTE_HEALTH_INTERVAL = 8000;
 // 探活去抖：连续失败达到阈值才判离线，避免单次超时（电视 CPU 忙/Wi-Fi 抖动）误判
-const REMOTE_FAIL_THRESHOLD = 3;
-const REMOTE_PING_TIMEOUT = 4000;
+const REMOTE_FAIL_THRESHOLD = 4;
+const REMOTE_PING_TIMEOUT = 6000;
 const REMOTE_HEALTH_BLOCK_MS = 18000;
-// target 自愈：连续离线多少次后自动重新发现设备并按 uuid/name 匹配新 IP
-const REMOTE_SELF_HEAL_FAILS = 4;
+// target 自愈：连续失败更多次后才重新发现设备，必须大于 REMOTE_FAIL_THRESHOLD 避免误判触发
+const REMOTE_SELF_HEAL_FAILS = 8;
 const CONFIG_UPLOAD_DIR = 'WebHTV/Config';
 const LOGIN_TEXTAREA_LIMIT = 32 * 1024;
 const LOGIN_TEXTAREA_LINE_LIMIT = 1600;

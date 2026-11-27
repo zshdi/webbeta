@@ -176,7 +176,7 @@ public class Manage implements Process {
             object.addProperty("message", "Missing target");
             return json(object);
         }
-        try (okhttp3.Response response = OkHttp.client(1200).newCall(new Request.Builder().url(target.replaceAll("/+$", "") + "/device").build()).execute()) {
+        try (okhttp3.Response response = OkHttp.client(3000).newCall(new Request.Builder().url(target.replaceAll("/+$", "") + "/device").build()).execute()) {
             ResponseBody body = response.body();
             String text = body == null ? "" : body.string();
             object.addProperty("ok", response.isSuccessful() && !TextUtils.isEmpty(text));
