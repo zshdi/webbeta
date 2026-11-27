@@ -11,6 +11,8 @@ public class Server {
     private volatile PlaybackService service;
     private volatile Nano nano;
     private volatile boolean manage;
+    /** 每次 start/stop 递增，用来让已排队的异步 stop 失效，避免"重启后被旧 stop 关掉"。 */
+    private volatile int stopGeneration;
     private PlaybackRouteRegistry.Registration routeRegistration;
 
     private static class Loader {
@@ -64,6 +66,9 @@ public class Server {
     }
 
     public synchronized void start() {
+        // 让此前排队的异步 stop 失效：否则会出现"start 后 nano 仍非 null 直接返回、
+        // 随后旧的 stop 任务才执行把端口关掉"，表现为管理页 ERR_CONNECTION_REFUSED。
+        stopGeneration++;
         if (nano != null) return;
         for (int i = 9978; i < 9999; i++) {
             try {
@@ -81,9 +86,10 @@ public class Server {
 
     public void stop() {
         Nano expected = nano;
+        int generation = stopGeneration;
         Task.execute(() -> {
             synchronized (this) {
-                if (manage || service != null || nano != expected) return;
+                if (manage || service != null || nano != expected || generation != stopGeneration) return;
                 stopNow();
             }
         });
@@ -92,6 +98,7 @@ public class Server {
     public synchronized void shutdown() {
         manage = false;
         service = null;
+        stopGeneration++;
         stopNow();
     }
 
