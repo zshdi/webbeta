@@ -526,14 +526,14 @@ function loadFileTree(path = '') {
 function renderFileTree() {
     const selected = syncNormalize(currentRoot);
     const rootActive = selected ? '' : ' active';
+    const rootExpanded = fileTreeExpanded.has('');
     const visible = [];
     const rows = [`<div class="file-tree-row file-tree-root${rootActive}" style="--depth:0" data-path="">
-        <span class="tree-toggle placeholder"></span>
+        <button class="tree-toggle file-tree-toggle" type="button" onclick="toggleFileTree('')" aria-label="${rootExpanded ? '收起' : '展开'}">${rootExpanded ? '−' : '+'}</button>
         <span class="tree-check file-tree-check"></span>
         <button class="file-tree-main" type="button" onclick="listFile('')"><img class="file-icon" src="${icDir}" alt=""><span>全部文件</span></button>
         <div class="file-tree-actions"></div>
     </div>`];
-    fileTreeExpanded.add('');
     buildFileTreeRows('', 0, rows, visible);
     currentFiles = visible;
     $('#fileTree').html(rows.join('') || '<div class="empty-state compact">没有目录</div>');
@@ -542,7 +542,7 @@ function renderFileTree() {
 
 function buildFileTreeRows(path, depth, rows, visible) {
     path = syncNormalize(path);
-    if (path && !fileTreeExpanded.has(path)) return;
+    if (!fileTreeExpanded.has(path)) return;
     const tree = fileTreeCache[path];
     if (!tree) {
         rows.push(`<div class="file-tree-row muted" style="--depth:${depth + 1}"><span class="tree-toggle placeholder"></span><span class="tree-check file-tree-check"></span><div class="file-tree-main"><span>加载中...</span></div><div class="file-tree-actions"></div></div>`);
