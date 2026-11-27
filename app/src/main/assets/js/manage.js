@@ -16,6 +16,9 @@ let fileTreeExpanded = new Set(['']);
 let fileTreeCache = {};
 let fileTreeLoading = new Set();
 let pendingDelFolder = null;
+let fileActionSeq = 0;
+let fileActionStore = {};
+let fileActionMenuId = null;
 let warnToastTimer = null;
 let syncPaths = [];
 let syncLoadedKey = '';
@@ -535,6 +538,9 @@ function loadFileTree(path = '') {
 }
 
 function renderFileTree() {
+    closeFileActionMenu();
+    fileActionStore = {};
+    fileActionSeq = 0;
     const selected = syncNormalize(currentRoot);
     const rootActive = selected ? '' : ' active';
     const rootExpanded = fileTreeExpanded.has('');
@@ -587,19 +593,25 @@ function buildFileTreeNode(item, depth) {
     const toggle = isDir ? `<button class="tree-toggle file-tree-toggle" type="button" onclick="toggleFileTree('${ep}')" aria-label="${expanded ? '收起' : '展开'}">${expanded ? '−' : '+'}</button>` : '<span class="tree-toggle placeholder"></span>';
     const click = isDir ? `listFile('${ep}')` : `selectFile('${ep}')`;
     const localOnly = mode === 'local';
-    const fileActions = [];
-    if (localOnly && isZipPath(path)) fileActions.push(`<button class="file-action" type="button" onclick="showExtractDialog('${ep}')">解压</button>`);
-    if (localOnly && isEditablePath(path)) fileActions.push(`<button class="file-action" type="button" onclick="openTextEditor('${ep}')">编辑</button>`);
-    fileActions.push(`<button class="file-action" type="button" onclick="downloadPath('${ep}')">下载</button>`);
-    fileActions.push(`<button class="file-action danger" type="button" onclick="showDelFileDialog('${ep}')">删除</button>`);
-    const renameBtn = `<button class="file-action" type="button" onclick="showRenameDialog('${ep}','${escPath(item.name || path)}')">重命名</button>`;
-    const actions = isDir
-        ? `<button class="file-action" type="button" onclick="downloadArchive(['${ep}'])">打包</button>${renameBtn}<button class="file-action danger" type="button" onclick="showDelFolderDialog('${ep}','${escPath(parentPath(path))}')">删除</button>`
-        : fileActions.join('') + renameBtn;
+    const menu = [];
+    if (isDir) {
+        menu.push({ label: '打包', run: () => downloadArchive([path]) });
+        menu.push({ label: '重命名', run: () => showRenameDialog(path, item.name || path) });
+        menu.push({ label: '删除', danger: true, run: () => showDelFolderDialog(path, parentPath(path)) });
+    } else {
+        if (localOnly && isZipPath(path)) menu.push({ label: '解压', run: () => showExtractDialog(path) });
+        if (localOnly && isEditablePath(path)) menu.push({ label: '编辑', run: () => openTextEditor(path) });
+        menu.push({ label: '下载', run: () => downloadPath(path) });
+        menu.push({ label: '重命名', run: () => showRenameDialog(path, item.name || path) });
+        menu.push({ label: '删除', danger: true, run: () => showDelFileDialog(path) });
+    }
+    const menuId = 'fa' + (fileActionSeq++);
+    fileActionStore[menuId] = menu;
+    const actions = `<button class="file-more-btn" type="button" aria-label="更多操作" onclick="openFileActionMenu(event,'${menuId}')">⋮</button>`;
     return `<div class="file-tree-row${active}" style="--depth:${depth}" data-path="${escHtml(path)}">
         ${toggle}
         <label class="tree-check file-tree-check"><input type="checkbox" aria-label="选择 ${escHtml(item.name || path)}" onchange="toggleFileSelection('${ep}',this.checked)"${checked}></label>
-        <button class="file-tree-main" type="button" onclick="${click}"><img class="file-icon" src="${icon}" alt=""><span>${escHtml(item.name || path)}</span></button>
+        <button class="file-tree-main" type="button" onclick="${click}"><img class="file-icon" src="${icon}" alt=""><span class="file-tree-name">${escHtml(item.name || path)}</span></button>
         <div class="file-tree-actions">${actions}</div>
     </div>`;
 }
@@ -739,6 +751,40 @@ function confirmDelFile(yes) {
     const remote = mode === 'remote' && !!target;
     postAction(remote ? '/manage/remote/delFile' : '/delFile', { ...(remote ? { target } : {}), root: fileRoot, path: currentFile }, () => listFile(currentRoot), '删除失败');
 }
+
+function closeFileActionMenu() {
+    fileActionMenuId = null;
+    $('#fileActionMenu').removeClass('open').empty();
+}
+function openFileActionMenu(event, id) {
+    if (event) { event.preventDefault(); event.stopPropagation(); }
+    const menu = fileActionStore[id];
+    if (!menu || !menu.length) return;
+    if (fileActionMenuId === id) { closeFileActionMenu(); return; }
+    fileActionMenuId = id;
+    const $menu = $('#fileActionMenu');
+    $menu.html(menu.map((item, i) => `<button class="file-action-menu-item${item.danger ? ' danger' : ''}" type="button" data-index="${i}">${escHtml(item.label)}</button>`).join(''));
+    const btn = event && event.currentTarget;
+    const rect = btn && btn.getBoundingClientRect ? btn.getBoundingClientRect() : null;
+    $menu.addClass('open');
+    const w = $menu.outerWidth();
+    const h = $menu.outerHeight();
+    let left = rect ? rect.right - w : window.innerWidth / 2 - w / 2;
+    let top = rect ? rect.bottom + 4 : 0;
+    if (left < 8) left = 8;
+    if (left + w > window.innerWidth - 8) left = window.innerWidth - w - 8;
+    if (top + h > window.innerHeight - 8) top = Math.max(8, (rect ? rect.top - h - 4 : 8));
+    $menu.css({ left: left + 'px', top: top + 'px' });
+    $menu.off('click').on('click', '.file-action-menu-item', function (e) {
+        e.stopPropagation();
+        const picked = fileActionStore[id][Number($(this).data('index'))];
+        closeFileActionMenu();
+        if (picked && typeof picked.run === 'function') picked.run();
+    });
+}
+$(document).on('click', function (e) {
+    if (fileActionMenuId && !$(e.target).closest('#fileActionMenu,.file-more-btn').length) closeFileActionMenu();
+});
 
 let pendingRename = null;
 function showRenameDialog(path, name) {
@@ -2561,7 +2607,9 @@ startHeartbeat();
         }
     };
     window.addEventListener('beforeunload', signalClose);
-    setManageMode('local');
+    $('.manage-body').on('scroll', closeFileActionMenu);
+    $('#renameContent').on('keydown', function (e) { if (e.key === 'Enter') { this.blur(); confirmRename(1); } });
+setManageMode('local');
     updateSyncPathsVisible();
     $('#newFolderContent').on('keydown', function (e) { if (e.key === 'Enter') { this.blur(); confirmNewFolder(1); } });
     $(document).on('input', '#cspList input.csp-field', function () { syncCspFromCards(); });
