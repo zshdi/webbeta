@@ -349,8 +349,10 @@ public class MediaSourceFactory implements MediaSource.Factory {
     @Nullable
     private static Map<String, byte[]> extractClearKeys(MediaItem mediaItem) {
         MediaItem.DrmConfiguration drm = mediaItem.localConfiguration == null ? null : mediaItem.localConfiguration.drmConfiguration;
-        if (drm == null || !C.CLEARKEY_UUID.equals(drm.schemeUuid) || drm.licenseUri == null) return null;
-        String jwk = drm.licenseUri.toString();
+        if (drm == null || !C.CLEARKEY_UUID.equals(drm.getSchemeUuid())) return null;
+        Uri license = drm.getLicenseUri();
+        if (license == null) return null;
+        String jwk = license.toString();
         try {
             JsonObject root = JsonParser.parseString(jwk).getAsJsonObject();
             JsonArray keys = root.getAsJsonArray("keys");
@@ -359,7 +361,7 @@ public class MediaSourceFactory implements MediaSource.Factory {
             int flags = Base64.URL_SAFE | Base64.NO_PADDING | Base64.NO_WRAP;
             for (JsonElement e : keys) {
                 JsonObject k = e.getAsJsonObject();
-                if (!"oct".equals(k.optString("kty", "oct"))) continue;
+                if (k.has("kty") && !"oct".equals(k.get("kty").getAsString())) continue;
                 byte[] kid = Base64.decode(k.get("kid").getAsString(), flags);
                 byte[] key = Base64.decode(k.get("k").getAsString(), flags);
                 if (kid.length != 16 || key.length != 16) continue;
