@@ -153,9 +153,7 @@ public class SearchActivity extends BaseActivity implements WordAdapter.OnClickL
 
     @Override
     protected void initView(Bundle savedInstanceState) {
-        // 带 siteKey 进入是「本站搜索」入口，强制当前站且不写记忆；否则恢复上次手动选择的范围。
         mCurrentSite = !TextUtils.isEmpty(getSiteKey());
-        if (!mCurrentSite) restoreSearchScope();
         CustomKeyboard.init(this, mBinding);
         setRecyclerView();
         checkKeyword();
@@ -396,24 +394,9 @@ public class SearchActivity extends BaseActivity implements WordAdapter.OnClickL
         selectScope(true, "", popup);
     }
 
-    private void restoreSearchScope() {
-        String scope = Setting.getSearchScope();
-        if (Setting.SEARCH_SCOPE_CURRENT.equals(scope)) {
-            Site site = getHome();
-            if (!site.isEmpty() && site.isSearchable()) mCurrentSite = true;
-        } else if (scope.startsWith(Setting.SEARCH_SCOPE_GROUP_PREFIX)) {
-            String group = scope.substring(Setting.SEARCH_SCOPE_GROUP_PREFIX.length());
-            List<String> groups = SiteGroupOrderStore.sort(Site.getGroups(VodConfig.get().getSites()));
-            if (groups.contains(group)) mScopeGroup = group;
-        }
-    }
-
     private void selectScope(boolean current, String group, PopupWindow popup) {
         mCurrentSite = current;
         mScopeGroup = group;
-        if (current) Setting.putSearchScope(Setting.SEARCH_SCOPE_CURRENT);
-        else if (!TextUtils.isEmpty(group)) Setting.putSearchScope(Setting.SEARCH_SCOPE_GROUP_PREFIX + group);
-        else Setting.putSearchScope(Setting.SEARCH_SCOPE_ALL);
         setSearchScope();
         popup.dismiss();
     }

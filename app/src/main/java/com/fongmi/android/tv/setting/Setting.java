@@ -12,7 +12,6 @@ import android.os.Build;
 import android.os.Environment;
 import android.os.LocaleList;
 import android.provider.Settings;
-import android.text.TextUtils;
 import android.util.DisplayMetrics;
 
 import androidx.core.content.ContextCompat;
@@ -174,20 +173,6 @@ public class Setting {
 
     public static void putKeyword(String keyword) {
         Prefers.put("keyword", keyword);
-    }
-
-    // 搜索范围记忆：all=全部、current=当前站、group=<分组名>。两端共用同一 key。
-    public static final String SEARCH_SCOPE_ALL = "all";
-    public static final String SEARCH_SCOPE_CURRENT = "current";
-    public static final String SEARCH_SCOPE_GROUP_PREFIX = "group=";
-
-    public static String getSearchScope() {
-        String scope = Prefers.getString("search_scope");
-        return TextUtils.isEmpty(scope) ? SEARCH_SCOPE_ALL : scope;
-    }
-
-    public static void putSearchScope(String scope) {
-        Prefers.put("search_scope", TextUtils.isEmpty(scope) ? SEARCH_SCOPE_ALL : scope);
     }
 
     public static String getHot() {
