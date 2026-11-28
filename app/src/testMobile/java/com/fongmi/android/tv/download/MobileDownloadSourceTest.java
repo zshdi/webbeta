@@ -208,9 +208,9 @@ public class MobileDownloadSourceTest {
                 enqueuer.contains("result.getDrm().getKey()"));
         assertTrue("enqueue must store the drm key before its first persist",
                 method(manager, "public synchronized DownloadTask enqueue(String displayName, String vodPic, String url, Map<String, String> header, String seriesKey, String episodeName, String drmKey)")
-                        .contains("task.drmKey = drmKey == null ? "" : drmKey;"));
+                        .contains("task.drmKey = drmKey == null ? \"\" : drmKey;"));
         assertTrue("DownloadTask must carry the saved drm key",
-                read("app/src/mobile/java", PACKAGE, "DownloadTask.java").contains("public String drmKey = "";"));
+                read("app/src/mobile/java", PACKAGE, "DownloadTask.java").contains("public String drmKey = \"\";"));
         String localSeries = read("app/src/main/java", "com/fongmi/android/tv/api", "LocalSeries.java");
         assertTrue("LocalSeries must use a dedicated id scheme",
                 localSeries.contains("SCHEME = \"local-series://\""));

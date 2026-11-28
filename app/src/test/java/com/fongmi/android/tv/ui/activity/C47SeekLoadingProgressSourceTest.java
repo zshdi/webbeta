@@ -157,8 +157,7 @@ public class C47SeekLoadingProgressSourceTest {
             assertTrue(path + " gate must bypass the duration when the seek first frame is rendered",
                     gate.contains("PlaybackAnalyticsListener.isSeekFirstVideoFrameRendered()"));
             assertTrue(path + " bypass must be ANDed with the duration check (slow network keeps the spinner)",
-                    gate.contains("< SEEK_PROGRESS_MIN_VISIBLE_MS
-                && !com.fongmi.android.tv.player.exo.PlaybackAnalyticsListener.isSeekFirstVideoFrameRendered()"));
+                    gate.contains("< SEEK_PROGRESS_MIN_VISIBLE_MS\n                && !com.fongmi.android.tv.player.exo.PlaybackAnalyticsListener.isSeekFirstVideoFrameRendered()"));
             // 不再依赖一次性 onFirstFrameRendered 回调（seek 不会再触发它）。
             String firstFrame = bodyToBrace(source, "protected void onFirstFrameRendered()");
             assertTrue(path + " must not hook seek reveal into the one-shot first-frame callback",
