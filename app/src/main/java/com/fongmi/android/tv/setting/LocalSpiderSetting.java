@@ -33,7 +33,13 @@ public final class LocalSpiderSetting {
     }
 
     public static String getDirectory() {
-        return Prefers.getString(KEY_DIR, "");
+        // 仅当从未设置过目录时预填默认目录；用户显式选过（含选空）则尊重其选择。
+        return Prefers.contains(KEY_DIR) ? Prefers.getString(KEY_DIR, "") : defaultDirectory();
+    }
+
+    /** 本地脚本默认目录：与 FileChooser.saveSharedScript 的落地目录一致。 */
+    private static String defaultDirectory() {
+        return Path.root("WebHTV", "tmp").getAbsolutePath();
     }
 
     public static void setDirectory(String directory) {
