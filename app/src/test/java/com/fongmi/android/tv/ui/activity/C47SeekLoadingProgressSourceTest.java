@@ -39,14 +39,14 @@ public class C47SeekLoadingProgressSourceTest {
 
             int pending = body.indexOf("mSeekProgressPending = true;");
             int show = body.indexOf("showProgress();");
-            int arm = body.indexOf("App.post(mSeekProgressFallback, 0);");
+            int arm = body.indexOf("App.post(mSeekProgressFallback, SEEK_PROGRESS_RECHECK_DELAY_MS);");
 
             assertTrue(path + " must open the seek window", pending >= 0);
             // showProgress() 会立刻投递网速 ticker，窗口必须先于它打开，否则第一跳就把圈收掉。
             assertTrue(path + " must open the window before showProgress() posts the traffic ticker",
                     show > pending);
-            // 兜底重判要紧跟 showProgress()，负责关闭 seek 窗口。
-            assertTrue(path + " must arm an immediate re-check after showing progress", arm > show);
+            // 兜底重判要紧跟 showProgress()，但要等 seek 命令落地，避免读到旧 READY 秒关圈。
+            assertTrue(path + " must arm a delayed re-check after showing progress", arm > show);
         }
     }
 

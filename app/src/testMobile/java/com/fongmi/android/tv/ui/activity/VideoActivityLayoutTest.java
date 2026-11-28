@@ -3640,7 +3640,7 @@ public class VideoActivityLayoutTest {
         int started = source.indexOf("protected void onSeekStarted()");
         int pending = source.indexOf("mSeekProgressPending = true;", started);
         int show = source.indexOf("showProgress();", pending);
-        int arm = source.indexOf("App.post(mSeekProgressFallback, 0);", show);
+        int arm = source.indexOf("App.post(mSeekProgressFallback, SEEK_PROGRESS_RECHECK_DELAY_MS);", show);
         int helper = source.indexOf("private void hideSeekProgressIfReady()");
         int gate = source.indexOf("if (!canHideSeekProgress()) return;", helper);
         int close = source.indexOf("mSeekProgressPending = false;", gate);

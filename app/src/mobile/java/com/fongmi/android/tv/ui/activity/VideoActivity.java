@@ -279,6 +279,7 @@ public class VideoActivity extends PlaybackActivity implements Clock.Callback, C
     private static final long KARAOKE_DELAY_MIN_MS = -1000L;
     private static final long KARAOKE_DELAY_MAX_MS = 1000L;
     private static final long KARAOKE_DELAY_STEP_MS = 100L;
+    private static final long SEEK_PROGRESS_RECHECK_DELAY_MS = 150L;
     private static final int LYRICS_TAB_LYRICS = 0;
     private static final int LYRICS_TAB_KARAOKE = 1;
     private static final int LYRICS_TAB_TRACK = 2;
@@ -8585,8 +8586,10 @@ private final Task.Scope mPersonalRecommendationTasks = new Task.Scope(Task.reco
         // 那个 ticker 的兜底收口会读到尚未开始 seek 的 READY。
         mSeekProgressPending = true;
         showProgress();
-        // 立即重判一次：seek 到已缓冲位置时若已 READY，这条路径负责关掉 seek 窗口。
-        App.post(mSeekProgressFallback, 0);
+        // 等 seek 命令落地后再重判：onSeekStarted 早于 controller.seekTo，0ms 会踩进引擎切
+        // BUFFERING 前的几毫秒，读到旧 READY 把刚亮的圈秒关。这个短延迟只是避开状态翻转窗口，
+        // 不是最小可见时长——圈显示多久仍完全由真实缓冲状态决定。
+        App.post(mSeekProgressFallback, SEEK_PROGRESS_RECHECK_DELAY_MS);
     }
 
     @Override
