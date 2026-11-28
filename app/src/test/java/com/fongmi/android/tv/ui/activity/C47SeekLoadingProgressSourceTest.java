@@ -19,8 +19,10 @@ import java.nio.file.Path;
  * {@code hidePlaybackProgressIfStale()} 读到引擎尚未开始 seek 的旧 READY，就在同一帧把圈
  * 收掉——圈因此连最小可见时长都活不到，第二跳网速采样（需要 1000ms 间隔）更没机会发生。
  *
- * <p>修法：seek 期间打开一个「最小可见 + 必须确实可收」的窗口。窗口未关时任何收圈路径
- * （网速 ticker 兜底、READY 回调、控制器晚绑定补发）都不得收圈；窗口由显式收圈关闭。
+ * <p>修法：seek 期间打开一个「必须确实可收」的窗口。窗口未关时任何收圈路径
+ * （网速 ticker 兜底、READY 回调、控制器晚绑定补发）都受同一道闸门约束；窗口由显式收圈关闭。
+ * 转圈显隐只跟随真实缓冲状态（STATE_READY + 非阻塞加载），不设固定最小可见时长，
+ * 以免引入"开日志快、关日志慢"的跨线程首帧标志竞态。
  */
 public class C47SeekLoadingProgressSourceTest {
 
@@ -31,42 +33,38 @@ public class C47SeekLoadingProgressSourceTest {
     private static final String[] SOURCES = {MOBILE, LEANBACK};
 
     @Test
-    public void seekOpensTheMinimumVisibleWindowBeforeShowingProgress() throws Exception {
+    public void seekOpensTheWindowBeforeShowingProgress() throws Exception {
         for (String path : SOURCES) {
             String body = bodyToBrace(read(path), "protected void onSeekStarted()");
 
             int pending = body.indexOf("mSeekProgressPending = true;");
             int startedAt = body.indexOf("mSeekProgressStartedAtMs = SystemClock.elapsedRealtime();");
             int show = body.indexOf("showProgress();");
-            int arm = body.indexOf("App.post(mSeekProgressFallback, SEEK_PROGRESS_MIN_VISIBLE_MS);");
+            int arm = body.indexOf("App.post(mSeekProgressFallback, 0);");
 
             assertTrue(path + " must open the seek window", pending >= 0);
             assertTrue(path + " must stamp the window start", startedAt > pending);
             // showProgress() 会立刻投递网速 ticker，窗口必须先于它打开，否则第一跳就把圈收掉。
             assertTrue(path + " must open the window before showProgress() posts the traffic ticker",
                     show > startedAt);
-            assertTrue(path + " must arm the minimum-visible timer after showing progress", arm > show);
+            // 兜底重判要紧跟 showProgress()，但不能再是 1.2s 最小可见计时器。
+            assertTrue(path + " must arm an immediate re-check after showing progress", arm > show);
         }
     }
 
     @Test
-    public void theMinimumVisibleGateIsTheOnlyWayToCloseTheSeekWindow() throws Exception {
+    public void theRealBufferingGateIsTheOnlyWayToCloseTheSeekWindow() throws Exception {
         for (String path : SOURCES) {
             String source = read(path);
             String gate = bodyToBrace(source, "private boolean canHideSeekProgress()");
             String fallback = bodyToBrace(source, "private void hideSeekProgressIfReady()");
             String stale = bodyToBrace(source, "private void hidePlaybackProgressIfStale()");
 
-            // 最小可见时长：第二跳网速采样需要 1000ms 间隔，窗口不能被瞬间收掉。
-            assertTrue(path + " must enforce a minimum visible duration",
-                    gate.contains("SystemClock.elapsedRealtime() - mSeekProgressStartedAtMs < SEEK_PROGRESS_MIN_VISIBLE_MS"));
-            // 快进秒开首帧已出时跳过最小可见时长，慢网络首帧未到仍守住 1.2 秒。
-            assertTrue(path + " must bypass the minimum duration once the seek first frame is rendered",
-                    gate.contains("!com.fongmi.android.tv.player.exo.PlaybackAnalyticsListener.isSeekFirstVideoFrameRendered()"));
-            // 网速读数由相邻两次采样的字节差算出，而采样每秒一跳：窗口必须盖过一跳，
-            // 否则加载圈虽然出现了，用户仍然看不到网速（本次诉求的另一半）。
-            assertTrue(path + " must keep the overlay visible long enough to render one speed sample",
-                    seekMinVisibleMs(source) >= 1000L);
+            // 不再设最小可见时长：转圈显隐完全跟随真实缓冲状态，避免开/关日志的时序竞态。
+            assertFalse(path + " must not gate seek spinner behind a minimum visible duration",
+                    gate.contains("SEEK_PROGRESS_MIN_VISIBLE_MS"));
+            assertFalse(path + " must not read the cross-thread first-frame flag",
+                    gate.contains("isSeekFirstVideoFrameRendered"));
             assertTrue(path + " must keep the readout ticker period at one second",
                     bodyToBrace(source, "private void setTraffic()").contains("App.post(mR2, 1000);")
                             || bodyToBrace(source, "private void setTraffic()").contains("App.post(mR3, 1000);"));
@@ -139,59 +137,32 @@ public class C47SeekLoadingProgressSourceTest {
     }
 
     /**
-     * 快进秒开时首帧已出、圈却要凑满 1.2 秒才消失的回归契约。
+     * seek 加载圈显隐必须跟随真实缓冲状态的回归契约。
      *
-     * <p>首帧渲染由 PlaybackAnalyticsListener 在每次 seek 的 onVideoFrameAboutToBeRendered
-     * 中置位（onFirstFrameRendered 是一次性回调，seek 不会再触发）。canHideSeekProgress
-     * 在首帧已出时跳过最小可见时长；慢网络首帧未到仍守住 1.2 秒并由 ticker 兜底。
+     * <p>不再设最小可见时长、不再读跨线程首帧标志（开日志快、关日志慢的竞态根源）：
+     * canHideSeekProgress 只看 STATE_READY 与真实加载状态，首帧出即收圈。
      */
     @Test
-    public void seekFirstFrameBypassesTheMinimumVisibleTimer() throws Exception {
+    public void seekSpinnerFollowsRealBufferingState() throws Exception {
         for (String path : SOURCES) {
             String source = read(path);
             String gate = bodyToBrace(source, "private boolean canHideSeekProgress()");
 
-            // 门槛仍以最小可见时长为基线，但首帧已渲染时旁路。
-            assertTrue(path + " gate must still check the minimum duration",
-                    gate.contains("< SEEK_PROGRESS_MIN_VISIBLE_MS"));
-            assertTrue(path + " gate must bypass the duration when the seek first frame is rendered",
-                    gate.contains("PlaybackAnalyticsListener.isSeekFirstVideoFrameRendered()"));
-            assertTrue(path + " bypass must be ANDed with the duration check (slow network keeps the spinner)",
-                    gate.contains("< SEEK_PROGRESS_MIN_VISIBLE_MS\n                && !com.fongmi.android.tv.player.exo.PlaybackAnalyticsListener.isSeekFirstVideoFrameRendered()"));
+            // 不再设最小可见时长、不读跨线程首帧标志：转圈显隐只看真实缓冲状态。
+            assertFalse(path + " gate must not check a minimum duration",
+                    gate.contains("SEEK_PROGRESS_MIN_VISIBLE_MS"));
+            assertFalse(path + " gate must not read a cross-thread first-frame flag",
+                    gate.contains("isSeekFirstVideoFrameRendered"));
+            assertTrue(path + " gate must still require STATE_READY",
+                    gate.contains("player().getPlaybackState() == Player.STATE_READY"));
+            assertTrue(path + " gate must still require not-stalled-loading",
+                    gate.contains("!player().isLoading() || player().isPlaying()"));
+
             // 不再依赖一次性 onFirstFrameRendered 回调（seek 不会再触发它）。
             String firstFrame = bodyToBrace(source, "protected void onFirstFrameRendered()");
             assertTrue(path + " must not hook seek reveal into the one-shot first-frame callback",
                     !firstFrame.contains("hideSeekProgressOnFirstFrame"));
-
-            // 慢网络兜底不能被移除。
-            assertTrue(path + " must keep the minimum-visible fallback for slow networks",
-                    seekOpensWindowWithMinTimer(source));
         }
-    }
-
-    /** 分析层必须提供每次 seek 都可查的首帧渲染标志。 */
-    @Test
-    public void analyticsExposesSeekFirstFrameFlag() throws Exception {
-        String src = read("app/src/main/java/com/fongmi/android/tv/player/exo/PlaybackAnalyticsListener.java");
-        String m = bodyToBrace(src, "public static boolean isSeekFirstVideoFrameRendered()");
-        assertTrue(m.contains("activeSeek(now)"));
-        assertTrue(m.contains("seekFirstVideoFrameAtMs > 0"));
-    }
-
-    /** 确认 onSeekStarted 仍投递最小可见计时器（慢网络兜底）。 */
-    private static boolean seekOpensWindowWithMinTimer(String source) {
-        String seek = bodyToBrace(source, "protected void onSeekStarted()");
-        return seek.contains("App.post(mSeekProgressFallback, SEEK_PROGRESS_MIN_VISIBLE_MS);");
-    }
-
-    /** 取源文件里 seek 加载圈最小可见时长常量的数值。 */
-    private static long seekMinVisibleMs(String source) {
-        String marker = "private static final long SEEK_PROGRESS_MIN_VISIBLE_MS = ";
-        int start = source.indexOf(marker);
-        assertTrue("cannot locate SEEK_PROGRESS_MIN_VISIBLE_MS", start >= 0);
-        int end = source.indexOf(';', start + marker.length());
-        assertTrue("cannot locate the end of SEEK_PROGRESS_MIN_VISIBLE_MS", end > start);
-        return Long.parseLong(source.substring(start + marker.length(), end).trim().replace("L", "").replace("l", ""));
     }
 
     /** 取一个方法体：从签名到紧随其后的第一个方法级闭合花括号。 */

@@ -201,16 +201,6 @@ public class PlaybackAnalyticsListener implements AnalyticsListener, VideoFrameM
                 SystemClock.elapsedRealtime());
     }
 
-    /**
-     * 当前 seek 是否已有视频帧渲染。onVideoFrameAboutToBeRendered 在 seek 首帧时置位，
-     * 每次 onUserSeekRequested 清零；activeSeek 超时后自动失效。UI 层据此在首帧已出时
-     * 跳过加载圈的最小可见等待——快进秒开时画面已出就不该再挂 1.2 秒转圈。
-     */
-    public static boolean isSeekFirstVideoFrameRendered() {
-        long now = SystemClock.elapsedRealtime();
-        return activeSeek(now) && seekFirstVideoFrameAtMs > 0;
-    }
-
     public static void onUserSeekRequested(
             long originPositionMs,
             long targetPositionMs,

@@ -274,14 +274,6 @@ import java.util.concurrent.Future;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 public class VideoActivity extends PlaybackActivity implements Clock.Callback, CustomKeyDown.Listener, TrackDialog.Listener, ControlDialog.Listener, DanmakuDialog.Host, FlagAdapter.OnClickListener, EpisodeAdapter.OnClickListener, EpisodeGroupAdapter.OnClickListener, QualityAdapter.OnClickListener, QuickAdapter.OnClickListener, ParseAdapter.OnClickListener, CastDialog.Listener, InfoDialog.Listener, SubtitlePlaybackSession.Host, com.fongmi.android.tv.ui.novel.NovelReaderHost, com.fongmi.android.tv.plugin.PluginSurface.ImmersiveAware {
-    /**
-     * 用户拖拽 seek 时加载圈的最小可见时长。
-     *
-     * <p>必须盖过一个完整的网速采样间隔（{@code setTraffic} 每秒一跳），因为读数是由
-     * 相邻两次采样的字节差算出的：窗口短于一跳就永远只能拿到没有间隔的首跳（空白）。
-     * 取 1.2s 留出余量，避免收圈与首跳采样同帧竞争。
-     */
-    private static final long SEEK_PROGRESS_MIN_VISIBLE_MS = 1200L;
     private static final long LYRICS_OFFSET_MIN_MS = -5000L;
     private static final long LYRICS_OFFSET_MAX_MS = 5000L;
     private static final long LYRICS_OFFSET_STEP_MS = 500L;
@@ -8553,10 +8545,8 @@ private final Task.Scope mPersonalRecommendationTasks = new Task.Scope(Task.reco
      */
     private boolean canHideSeekProgress() {
         if (!mSeekProgressPending) return true;
-        // 快进秒开时首帧已渲染，画面已出，不必再凑满最小可见时长；慢网络首帧未到时
-        // 仍守住 1.2 秒，保证加载圈和网速读数可见。
-        if (SystemClock.elapsedRealtime() - mSeekProgressStartedAtMs < SEEK_PROGRESS_MIN_VISIBLE_MS
-                && !com.fongmi.android.tv.player.exo.PlaybackAnalyticsListener.isSeekFirstVideoFrameRendered()) return false;
+        // 不再设最小可见时长：转圈显隐完全跟随播放器真实缓冲状态，首帧出即收，
+        // 避免"开日志快、关日志慢"的时序竞态，也不再需要跨线程的首帧标志。
         return service() != null
                 && player() != null
                 && !player().isReleased()
@@ -8602,7 +8592,8 @@ private final Task.Scope mPersonalRecommendationTasks = new Task.Scope(Task.reco
         mSeekProgressPending = true;
         mSeekProgressStartedAtMs = SystemClock.elapsedRealtime();
         showProgress();
-        App.post(mSeekProgressFallback, SEEK_PROGRESS_MIN_VISIBLE_MS);
+        // 立即重判一次（非 1.2s 最小可见时长）：转圈跟随真实缓冲状态，首帧/READY 到了就收。
+        App.post(mSeekProgressFallback, 0);
     }
 
     @Override
