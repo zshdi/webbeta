@@ -7108,7 +7108,6 @@ private boolean runtimeSourceOnly;
     @Override
     protected void onFirstFrameRendered() {
         recordPlayHealth(true, "");
-        hideSeekProgressOnFirstFrame();
     }
 
     @Override
@@ -7201,7 +7200,10 @@ private boolean runtimeSourceOnly;
      */
     private boolean canHideSeekProgress() {
         if (!mSeekProgressPending) return true;
-        if (SystemClock.elapsedRealtime() - mSeekProgressStartedAtMs < SEEK_PROGRESS_MIN_VISIBLE_MS) return false;
+        // 快进秒开时首帧已渲染，画面已出，不必再凑满最小可见时长；慢网络首帧未到时
+        // 仍守住 1.2 秒，保证加载圈和网速读数可见。
+        if (SystemClock.elapsedRealtime() - mSeekProgressStartedAtMs < SEEK_PROGRESS_MIN_VISIBLE_MS
+                && !com.fongmi.android.tv.player.exo.PlaybackAnalyticsListener.isSeekFirstVideoFrameRendered()) return false;
         return service() != null
                 && player() != null
                 && !player().isReleased()
@@ -7210,24 +7212,6 @@ private boolean runtimeSourceOnly;
                 && (!player().isLoading() || player().isPlaying());
     }
 
-    /**
-     * 首帧渲染后即可收掉 seek 加载圈，不必等满最小可见时长。
-     *
-     * <p>快进秒播时画面已出而圈还挂着 1.2 秒，正是最小可见计时器拖出来的。首帧渲染是「画面
-     * 真出来了」的最强信号，优先于固定计时器：只有 seek 窗口还开着、且播放器确实在播时才
-     * 立即收口；慢网络首帧迟迟不来的场景仍由最小可见计时器与网速 ticker 兜底，加载反馈不丢。
-     */
-    private void hideSeekProgressOnFirstFrame() {
-        if (!mSeekProgressPending) return;
-        if (mPlaybackRequestActive && !mPlaybackPlayerStarted) return;
-        if (service() == null || player() == null || player().isReleased() || player().isEmpty()) return;
-        if (!isOwner()) return;
-        if (!player().isPlaying()) return;
-        mSeekProgressPending = false;
-        mSeekProgressStartedAtMs = 0;
-        if (mSeekProgressFallback != null) App.removeCallbacks(mSeekProgressFallback);
-        showPlaybackContent();
-    }
 
     private void hideSeekProgressIfReady() {
         if (!mSeekProgressPending) return;

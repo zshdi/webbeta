@@ -60,6 +60,9 @@ public class C47SeekLoadingProgressSourceTest {
             // 最小可见时长：第二跳网速采样需要 1000ms 间隔，窗口不能被瞬间收掉。
             assertTrue(path + " must enforce a minimum visible duration",
                     gate.contains("SystemClock.elapsedRealtime() - mSeekProgressStartedAtMs < SEEK_PROGRESS_MIN_VISIBLE_MS"));
+            // 快进秒开首帧已出时跳过最小可见时长，慢网络首帧未到仍守住 1.2 秒。
+            assertTrue(path + " must bypass the minimum duration once the seek first frame is rendered",
+                    gate.contains("!com.fongmi.android.tv.player.exo.PlaybackAnalyticsListener.isSeekFirstVideoFrameRendered()"));
             // 网速读数由相邻两次采样的字节差算出，而采样每秒一跳：窗口必须盖过一跳，
             // 否则加载圈虽然出现了，用户仍然看不到网速（本次诉求的另一半）。
             assertTrue(path + " must keep the overlay visible long enough to render one speed sample",
@@ -136,44 +139,44 @@ public class C47SeekLoadingProgressSourceTest {
     }
 
     /**
-     * 快进秒播时首帧已出、圈却要凑满 1.2 秒才消失的回归契约。
+     * 快进秒开时首帧已出、圈却要凑满 1.2 秒才消失的回归契约。
      *
-     * <p>首帧渲染是「画面真出来了」的最强信号，优先于固定最小可见计时器：seek 窗口开着且
-     * 播放器确实在播时，首帧回调立即收圈；慢网络首帧未到时仍由计时器与 ticker 兜底。
+     * <p>首帧渲染由 PlaybackAnalyticsListener 在每次 seek 的 onVideoFrameAboutToBeRendered
+     * 中置位（onFirstFrameRendered 是一次性回调，seek 不会再触发）。canHideSeekProgress
+     * 在首帧已出时跳过最小可见时长；慢网络首帧未到仍守住 1.2 秒并由 ticker 兜底。
      */
     @Test
-    public void firstFrameClosesSeekSpinnerWithoutWaitingForTheMinimumTimer() throws Exception {
+    public void seekFirstFrameBypassesTheMinimumVisibleTimer() throws Exception {
         for (String path : SOURCES) {
             String source = read(path);
+            String gate = bodyToBrace(source, "private boolean canHideSeekProgress()");
 
-            // 首帧回调必须接入提前收圈入口。
+            // 门槛仍以最小可见时长为基线，但首帧已渲染时旁路。
+            assertTrue(path + " gate must still check the minimum duration",
+                    gate.contains("< SEEK_PROGRESS_MIN_VISIBLE_MS"));
+            assertTrue(path + " gate must bypass the duration when the seek first frame is rendered",
+                    gate.contains("PlaybackAnalyticsListener.isSeekFirstVideoFrameRendered()"));
+            assertTrue(path + " bypass must be ANDed with the duration check (slow network keeps the spinner)",
+                    gate.contains("< SEEK_PROGRESS_MIN_VISIBLE_MS
+                && !com.fongmi.android.tv.player.exo.PlaybackAnalyticsListener.isSeekFirstVideoFrameRendered()"));
+            // 不再依赖一次性 onFirstFrameRendered 回调（seek 不会再触发它）。
             String firstFrame = bodyToBrace(source, "protected void onFirstFrameRendered()");
-            assertTrue(path + " must reveal playback content as soon as the first frame is rendered",
-                    firstFrame.contains("hideSeekProgressOnFirstFrame();"));
+            assertTrue(path + " must not hook seek reveal into the one-shot first-frame callback",
+                    !firstFrame.contains("hideSeekProgressOnFirstFrame"));
 
-            String early = bodyToBrace(source, "private void hideSeekProgressOnFirstFrame()");
-            // 只在 seek 窗口开着时生效；窗口没开不能误伤正常播放。
-            assertTrue(path + " first-frame reveal must be scoped to an open seek window",
-                    early.contains("if (!mSeekProgressPending) return;"));
-            // 播放器必须确实在播，避免把圈收在冻结画面上。
-            assertTrue(path + " first-frame reveal must require a playing player",
-                    early.contains("if (!player().isPlaying()) return;"));
-            // owner 校验，避免旧会话收掉当前条目。
-            assertTrue(path + " first-frame reveal must be owner-scoped",
-                    early.contains("if (!isOwner()) return;"));
-            // 收口必须完整关窗并撤掉最小可见计时器，防止后续再把圈推回来。
-            assertTrue(path + " first-frame reveal must close the window",
-                    early.contains("mSeekProgressPending = false;")
-                            && early.contains("mSeekProgressStartedAtMs = 0;"));
-            assertTrue(path + " first-frame reveal must drop the minimum-visible timer",
-                    early.contains("App.removeCallbacks(mSeekProgressFallback);"));
-            assertTrue(path + " first-frame reveal must actually hide the spinner",
-                    early.contains("showPlaybackContent();"));
-
-            // 慢网络兜底不能被移除：最小可见计时器与 ticker 仍按原路径工作。
+            // 慢网络兜底不能被移除。
             assertTrue(path + " must keep the minimum-visible fallback for slow networks",
                     seekOpensWindowWithMinTimer(source));
         }
+    }
+
+    /** 分析层必须提供每次 seek 都可查的首帧渲染标志。 */
+    @Test
+    public void analyticsExposesSeekFirstFrameFlag() throws Exception {
+        String src = read("app/src/main/java/com/fongmi/android/tv/player/exo/PlaybackAnalyticsListener.java");
+        String m = bodyToBrace(src, "public static boolean isSeekFirstVideoFrameRendered()");
+        assertTrue(m.contains("activeSeek(now)"));
+        assertTrue(m.contains("seekFirstVideoFrameAtMs > 0"));
     }
 
     /** 确认 onSeekStarted 仍投递最小可见计时器（慢网络兜底）。 */
