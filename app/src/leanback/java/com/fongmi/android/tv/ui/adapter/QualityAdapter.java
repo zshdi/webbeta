@@ -57,7 +57,11 @@ public class QualityAdapter extends RecyclerView.Adapter<QualityAdapter.ViewHold
     public void onBindViewHolder(@NonNull ViewHolder holder, int position) {
         holder.binding.text.setText(result.getUrl().n(position));
         holder.binding.text.setOnClickListener(v -> onItemClick(position));
-        holder.binding.text.setSelected(result.getUrl().getPosition() == position);
+        boolean current = result.getUrl().getPosition() == position;
+        // 当前画质环走 state_activated（selector_video_item 的 state_selected 只管跑马灯、无描边），
+        // 与 FlagAdapter / EpisodeAdapter 对齐；否则画质行始终看不到当前生效框。
+        holder.binding.text.setActivated(current);
+        holder.binding.text.setSelected(current);
     }
 
     private void onItemClick(int position) {
