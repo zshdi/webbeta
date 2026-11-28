@@ -17,7 +17,6 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.Parcelable;
-import android.os.SystemClock;
 import android.provider.Settings;
 import android.text.TextUtils;
 import android.text.style.ClickableSpan;
@@ -601,7 +600,6 @@ private int mAudioBackgroundRandomNonce;
     private Runnable mR4;
     private Runnable mSeekProgressFallback;
     private boolean mSeekProgressPending;
-    private long mSeekProgressStartedAtMs;
     private Runnable mTmdbDetailTimeout;
     private Clock mClock;
     private MpvPlayer mDiscMenuPlayer;
@@ -6050,8 +6048,8 @@ private final Task.Scope mPersonalRecommendationTasks = new Task.Scope(Task.reco
             return;
         }
 
-        // seek 窗口开着时不能摘掉它的最小可见计时器：那次 showProgress 属于 seek 自身
-        // （BUFFERING 分支），计时器是窗口唯一的收尾路径。
+        // seek 窗口开着时那次 showProgress 属于 seek 自身（BUFFERING 分支），
+        // 不能顺手摘掉它的即时重判回调，否则窗口没了收尾路径。
         if (!mSeekProgressPending && mSeekProgressFallback != null) App.removeCallbacks(mSeekProgressFallback);
         mBinding.progress.getRoot().setVisibility(View.VISIBLE);
         if (mVod == null && shouldLoadTmdbDetail() && !mTmdbContentLoaded && !shouldRevealShellWhileLoading()) mBinding.progressLayout.showProgress();
@@ -6063,7 +6061,6 @@ private final Task.Scope mPersonalRecommendationTasks = new Task.Scope(Task.reco
     private void hideProgress() {
         // 任何显式收圈都同时关闭 seek 窗口，避免窗口比圈活得更久。
         mSeekProgressPending = false;
-        mSeekProgressStartedAtMs = 0;
         if (mSeekProgressFallback != null) App.removeCallbacks(mSeekProgressFallback);
         mBinding.progress.getRoot().setVisibility(View.GONE);
         App.removeCallbacks(mR2);
@@ -8471,8 +8468,8 @@ private final Task.Scope mPersonalRecommendationTasks = new Task.Scope(Task.reco
                 break;
             case Player.STATE_READY:
                 // seek 窗口未关时不能因为一次 READY 读数就收圈：引擎在 seek 真正生效前
-                // 仍可能宣称 READY，那正是「拖拽后先卡画面」的那一帧。圈已由 onSeekStarted
-                // 亮起，这里不收它就仍在屏上，由最小可见计时器与网速 ticker 收尾。
+                // 仍可能宣称 READY，那正是「拖拽后先卡画面」的那一帧。这里统一走闸门，
+                // 由它按真实缓冲状态判定是否收圈。
                 if (canHideSeekProgress()) showPlaybackContent();
                 if (mPendingKaraokeResult == null) mKaraokeResultShown = false;
                 boolean pendingResumeSeekApplied = applyPendingResumeSeek();
@@ -8537,16 +8534,13 @@ private final Task.Scope mPersonalRecommendationTasks = new Task.Scope(Task.reco
     /**
      * 判断当前能否收掉 seek 期间挂起的加载圈。
      *
-     * <p>拖拽进度时 {@code onSeekStarted()} 先亮圈，随后才把 seek 交给控制器。这中间引擎仍
-     * 报告 READY，于是挂在网速 ticker 上的兜底收口会在 seek 真正生效前把圈收掉——现象就是
-     * 「拖拽后大概率看不到加载中/网速」。窗口打开期间必须先满过最小可见时长，且播放器确实已
-     * READY 且不在真实加载阻塞中，才允许收口。窗口没关时圈就一直留着，由每秒一跳的网速
-     * ticker 继续重判，不会自己冒出重试循环。
+     * <p>拖拽进度时 {@code onSeekStarted()} 先亮圈，随后才把 seek 交给控制器；这中间引擎仍
+     * 可能报告旧的 READY。窗口未关时，所有收圈路径（网速 ticker、READY 回调、控制器晚绑定）
+     * 都走这道闸门，只有播放器确实 READY 且不在真实加载阻塞中才收口——转圈显隐完全跟随真实
+     * 缓冲状态，不设固定时长，避免跨线程首帧标志带来的时序竞态。
      */
     private boolean canHideSeekProgress() {
         if (!mSeekProgressPending) return true;
-        // 不再设最小可见时长：转圈显隐完全跟随播放器真实缓冲状态，首帧出即收，
-        // 避免"开日志快、关日志慢"的时序竞态，也不再需要跨线程的首帧标志。
         return service() != null
                 && player() != null
                 && !player().isReleased()
@@ -8590,9 +8584,8 @@ private final Task.Scope mPersonalRecommendationTasks = new Task.Scope(Task.reco
         // 窗口必须在 showProgress() 之前打开：它内部会立刻投递网速 ticker，
         // 那个 ticker 的兜底收口会读到尚未开始 seek 的 READY。
         mSeekProgressPending = true;
-        mSeekProgressStartedAtMs = SystemClock.elapsedRealtime();
         showProgress();
-        // 立即重判一次（非 1.2s 最小可见时长）：转圈跟随真实缓冲状态，首帧/READY 到了就收。
+        // 立即重判一次：seek 到已缓冲位置时若已 READY，这条路径负责关掉 seek 窗口。
         App.post(mSeekProgressFallback, 0);
     }
 

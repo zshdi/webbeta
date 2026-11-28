@@ -3640,7 +3640,7 @@ public class VideoActivityLayoutTest {
         int started = source.indexOf("protected void onSeekStarted()");
         int pending = source.indexOf("mSeekProgressPending = true;", started);
         int show = source.indexOf("showProgress();", pending);
-        int arm = source.indexOf("App.post(mSeekProgressFallback, SEEK_PROGRESS_MIN_VISIBLE_MS);", show);
+        int arm = source.indexOf("App.post(mSeekProgressFallback, 0);", show);
         int helper = source.indexOf("private void hideSeekProgressIfReady()");
         int gate = source.indexOf("if (!canHideSeekProgress()) return;", helper);
         int close = source.indexOf("mSeekProgressPending = false;", gate);
@@ -3654,7 +3654,7 @@ public class VideoActivityLayoutTest {
         assertTrue("seek fallback runnable must be initialized", init > field);
         // 窗口必须先于 showProgress() 打开：它内部立刻投递的网速 ticker 是本次症状的直接执行者。
         assertTrue("seek must open the pending window before showing loading", started > 0 && pending > started && show > pending);
-        assertTrue("seek must arm the minimum-visible timer after showing loading", arm > show);
+        assertTrue("seek must arm the immediate re-check after showing loading", arm > show);
         assertTrue("seek fallback must only clear loading through the seek gate", gate > helper && close > gate && reveal > close);
         assertTrue("the traffic-ticker fallback must respect the same seek gate", staleGate > stale);
         assertTrue("seek fallback callback must be removed on destroy", destroyRemove > destroy);

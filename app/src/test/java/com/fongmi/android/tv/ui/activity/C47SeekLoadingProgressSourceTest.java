@@ -38,16 +38,14 @@ public class C47SeekLoadingProgressSourceTest {
             String body = bodyToBrace(read(path), "protected void onSeekStarted()");
 
             int pending = body.indexOf("mSeekProgressPending = true;");
-            int startedAt = body.indexOf("mSeekProgressStartedAtMs = SystemClock.elapsedRealtime();");
             int show = body.indexOf("showProgress();");
             int arm = body.indexOf("App.post(mSeekProgressFallback, 0);");
 
             assertTrue(path + " must open the seek window", pending >= 0);
-            assertTrue(path + " must stamp the window start", startedAt > pending);
             // showProgress() 会立刻投递网速 ticker，窗口必须先于它打开，否则第一跳就把圈收掉。
             assertTrue(path + " must open the window before showProgress() posts the traffic ticker",
-                    show > startedAt);
-            // 兜底重判要紧跟 showProgress()，但不能再是 1.2s 最小可见计时器。
+                    show > pending);
+            // 兜底重判要紧跟 showProgress()，负责关闭 seek 窗口。
             assertTrue(path + " must arm an immediate re-check after showing progress", arm > show);
         }
     }
@@ -91,6 +89,11 @@ public class C47SeekLoadingProgressSourceTest {
             String reconcile = bodyToBrace(source, "protected void onControllerReadyReconciled()");
             assertTrue(path + " must gate the late-controller reconciliation",
                     reconcile.contains("if (canHideSeekProgress()) showPlaybackContent();"));
+
+            // seek 不会再次触发一次性 onFirstFrameRendered，收圈不能挂在它上面。
+            String firstFrame = bodyToBrace(source, "protected void onFirstFrameRendered()");
+            assertTrue(path + " must not hook seek reveal into the one-shot first-frame callback",
+                    !firstFrame.contains("hideSeekProgressOnFirstFrame"));
         }
     }
 
@@ -117,8 +120,7 @@ public class C47SeekLoadingProgressSourceTest {
         for (String path : SOURCES) {
             String hide = bodyToBrace(read(path), "private void hideProgress()");
             assertTrue(path + " must clear the pending seek window whenever progress is hidden",
-                    hide.contains("mSeekProgressPending = false;")
-                            && hide.contains("mSeekProgressStartedAtMs = 0;"));
+                    hide.contains("mSeekProgressPending = false;"));
             // 顺序：先关窗口再摘回调，避免关窗后仍有缓存计时器把状态又推回去。
             assertTrue(path + " must close the window before dropping its callback",
                     hide.indexOf("mSeekProgressPending = false;") < hide.indexOf("App.removeCallbacks(mSeekProgressFallback);"));
@@ -130,38 +132,9 @@ public class C47SeekLoadingProgressSourceTest {
         for (String path : SOURCES) {
             String show = bodyToBrace(read(path), "private void showProgress()");
             // seek 窗口开着时那次 showProgress 属于 seek 自身（BUFFERING 分支），
-            // 不能顺手把窗口唯一的最小可见计时器摘掉。
+            // 不能顺手把关窗用的即时重判回调摘掉。
             assertTrue(path + " must not cancel an open seek window's timer while showing progress",
                     show.contains("if (!mSeekProgressPending && mSeekProgressFallback != null) App.removeCallbacks(mSeekProgressFallback);"));
-        }
-    }
-
-    /**
-     * seek 加载圈显隐必须跟随真实缓冲状态的回归契约。
-     *
-     * <p>不再设最小可见时长、不再读跨线程首帧标志（开日志快、关日志慢的竞态根源）：
-     * canHideSeekProgress 只看 STATE_READY 与真实加载状态，首帧出即收圈。
-     */
-    @Test
-    public void seekSpinnerFollowsRealBufferingState() throws Exception {
-        for (String path : SOURCES) {
-            String source = read(path);
-            String gate = bodyToBrace(source, "private boolean canHideSeekProgress()");
-
-            // 不再设最小可见时长、不读跨线程首帧标志：转圈显隐只看真实缓冲状态。
-            assertFalse(path + " gate must not check a minimum duration",
-                    gate.contains("SEEK_PROGRESS_MIN_VISIBLE_MS"));
-            assertFalse(path + " gate must not read a cross-thread first-frame flag",
-                    gate.contains("isSeekFirstVideoFrameRendered"));
-            assertTrue(path + " gate must still require STATE_READY",
-                    gate.contains("player().getPlaybackState() == Player.STATE_READY"));
-            assertTrue(path + " gate must still require not-stalled-loading",
-                    gate.contains("!player().isLoading() || player().isPlaying()"));
-
-            // 不再依赖一次性 onFirstFrameRendered 回调（seek 不会再触发它）。
-            String firstFrame = bodyToBrace(source, "protected void onFirstFrameRendered()");
-            assertTrue(path + " must not hook seek reveal into the one-shot first-frame callback",
-                    !firstFrame.contains("hideSeekProgressOnFirstFrame"));
         }
     }
 
