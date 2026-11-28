@@ -5963,7 +5963,10 @@ private boolean runtimeSourceOnly;
         // 不能顺手摘掉它的即时重判回调，否则窗口没了收尾路径。
         if (!mSeekProgressPending && mSeekProgressFallback != null) App.removeCallbacks(mSeekProgressFallback);
         mBinding.progress.getRoot().setVisibility(View.VISIBLE);
-        App.post(mR3, 0);
+        // 网速 ticker 的首跳同样会读 canHideSeekProgress()。seek 窗口开着时它必须等 seek 落地，
+        // 否则 0ms 首跳会踩进引擎切 BUFFERING 前的几毫秒，读到旧 READY 把圈秒关（loading=false 时
+        // 闸门放行）。非 seek 场景保持 0ms 立即采样，启播的转圈+网速体验不变。
+        App.post(mR3, mSeekProgressPending ? SEEK_PROGRESS_RECHECK_DELAY_MS : 0);
         hideCenter();
         hideError();
     }

@@ -23,6 +23,10 @@ import java.nio.file.Path;
  * （网速 ticker 兜底、READY 回调、控制器晚绑定补发）都受同一道闸门约束；窗口由显式收圈关闭。
  * 转圈显隐只跟随真实缓冲状态（STATE_READY + 非阻塞加载），不设固定最小可见时长，
  * 以免引入"开日志快、关日志慢"的跨线程首帧标志竞态。
+ *
+ * <p>还有两条 0ms 重判（onSeekStarted 的兜底回调、showProgress 投递的网速 ticker 首跳）都会踩进
+ * seek 命令生效前那几毫秒，读到旧 READY；窗口开着时二者都延后 SEEK_PROGRESS_RECHECK_DELAY_MS，
+ * 非 seek 场景仍保持 0ms 立即采样。
  */
 public class C47SeekLoadingProgressSourceTest {
 
@@ -135,6 +139,9 @@ public class C47SeekLoadingProgressSourceTest {
             // 不能顺手把关窗用的即时重判回调摘掉。
             assertTrue(path + " must not cancel an open seek window's timer while showing progress",
                     show.contains("if (!mSeekProgressPending && mSeekProgressFallback != null) App.removeCallbacks(mSeekProgressFallback);"));
+            // 网速 ticker 首跳同样会读闸门；seek 窗口开着时必须延后，否则 loading=false 时秒关圈。
+            assertTrue(path + " must delay the traffic ticker first post while the seek window is open",
+                    show.contains("mSeekProgressPending ? SEEK_PROGRESS_RECHECK_DELAY_MS : 0"));
         }
     }
 
