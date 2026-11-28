@@ -99,7 +99,14 @@ public final class DownloadManager {
 
     /** 批量下载剧集时带上归组信息：seriesKey 区分同一部剧，episodeName 标识本集。 */
     public synchronized DownloadTask enqueue(String displayName, String vodPic, String url,
-                                              Map<String, String> header, String seriesKey, String episodeName) {
+                                               Map<String, String> header, String seriesKey, String episodeName) {
+        return enqueue(displayName, vodPic, url, header, seriesKey, episodeName, "");
+    }
+
+    /** drmKey 为 ClearKey JWK 原文，加密 MP4 本地播放时用于解密，必须在首次 persist 前写入。 */
+    public synchronized DownloadTask enqueue(String displayName, String vodPic, String url,
+                                               Map<String, String> header, String seriesKey, String episodeName,
+                                               String drmKey) {
         if (!downloadable(url)) return null;
         tasks();
         String fileName = DownloadStore.fileName(displayName, url, seriesKey);
@@ -110,6 +117,7 @@ public final class DownloadManager {
         task.hls = DownloadStore.isHls(url);
         task.seriesKey = seriesKey == null ? "" : seriesKey;
         task.episodeName = episodeName == null ? "" : episodeName;
+        task.drmKey = drmKey == null ? "" : drmKey;
         task.state = DownloadTask.STATE_PENDING;
         tasks.add(0, task);
         persist();

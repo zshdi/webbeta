@@ -483,7 +483,7 @@ public final class DownloadActivity extends AppCompatActivity implements Downloa
             if (series.size() > 1) {
                 VideoActivity.startLocalSeries(this, series, task);
             } else {
-                VideoActivity.startLocalFile(this, current, displayName(task));
+                VideoActivity.startLocalFile(this, current, displayName(task), task.drmKey);
             }
         } catch (Throwable e) {
             Notify.show(R.string.download_play_failed);

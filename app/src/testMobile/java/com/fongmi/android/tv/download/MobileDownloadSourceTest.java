@@ -136,7 +136,7 @@ public class MobileDownloadSourceTest {
         assertTrue(activity.contains("DownloadManager.get().pause(task.id)"));
         assertTrue(activity.contains("DownloadManager.get().start(task.id)"));
         assertTrue(activity.contains("DownloadManager.get().retry(task.id)"));
-        assertTrue(activity.contains("VideoActivity.startLocalFile(this, current, displayName(task))"));
+        assertTrue(activity.contains("VideoActivity.startLocalFile(this, current, displayName(task), task.drmKey)"));
         assertTrue(activity.contains("rewriteHlsUris(text, DownloadStore.segmentPrefix(task))"));
         assertTrue("downloaded episodes of one series must be sorted together",
                 activity.contains("a.seriesGroupKey().compareTo(b.seriesGroupKey())"));
@@ -153,11 +153,17 @@ public class MobileDownloadSourceTest {
 
         String video = read("app/src/mobile/java", "com/fongmi/android/tv/ui/activity", "VideoActivity.java");
         assertTrue("offline playback must force the direct runtime detail mode",
-                method(video, "public static void startLocalFile(Activity activity, String path, String name)")
+                method(video, "public static void startLocalFile(Activity activity, String path, String name, String drmKey)")
                         .contains("EXTRA_DETAIL_RUNTIME_MODE, Setting.DETAIL_OPEN_DIRECT"));
         assertTrue("local series must use LocalSeries id to keep real episode names",
                 method(video, "public static void startLocalSeries(Activity activity, List<DownloadTask> series, DownloadTask current)")
                         .contains("LocalSeries.encode(seriesName, names, paths)"));
+        assertTrue("offline playback must forward the saved ClearKey to the player",
+                method(video, "public static void startLocalFile(Activity activity, String path, String name, String drmKey)")
+                        .contains("EXTRA_LOCAL_DRM_KEY, drmKey"));
+        assertTrue("local playback must restore the ClearKey onto the Result for decryption",
+                method(video, "private void applyLocalDrmKey(Result result)")
+                        .contains("result.setDrm(Drm.create(jwk"));
         assertTrue("local series must open the tapped episode by name and url",
                 method(video, "public static void startLocalSeries(Activity activity, List<DownloadTask> series, DownloadTask current)")
                         .contains("putIntentPlaybackSelection(intent, \"\", \"\", currentName, currentUrl)"));
@@ -192,12 +198,19 @@ public class MobileDownloadSourceTest {
         assertTrue(enqueuer.contains("SiteApi.playerContentIsolated"));
         assertTrue(enqueuer.contains("DownloadManager.get().enqueue"));
         assertTrue("batch download must carry series grouping info",
-                enqueuer.contains("DownloadManager.get().enqueue(name, pic, url, header, seriesKey, epName)"));
+                enqueuer.contains("DownloadManager.get().enqueue(name, pic, url, header, seriesKey, epName, drmKey)"));
         String manager = read("app/src/mobile/java", PACKAGE, "DownloadManager.java");
         assertTrue("enqueue must use per-series file paths",
                 manager.contains("DownloadStore.fileName(displayName, url, seriesKey);"));
         assertTrue("series key must encode site+flag+name",
                 enqueuer.contains("String seriesKey = (key == null"));
+        assertTrue("batch download must persist the ClearKey JWK for local decryption",
+                enqueuer.contains("result.getDrm().getKey()"));
+        assertTrue("enqueue must store the drm key before its first persist",
+                method(manager, "public synchronized DownloadTask enqueue(String displayName, String vodPic, String url, Map<String, String> header, String seriesKey, String episodeName, String drmKey)")
+                        .contains("task.drmKey = drmKey == null ? "" : drmKey;"));
+        assertTrue("DownloadTask must carry the saved drm key",
+                read("app/src/mobile/java", PACKAGE, "DownloadTask.java").contains("public String drmKey = "";"));
         String localSeries = read("app/src/main/java", "com/fongmi/android/tv/api", "LocalSeries.java");
         assertTrue("LocalSeries must use a dedicated id scheme",
                 localSeries.contains("SCHEME = \"local-series://\""));

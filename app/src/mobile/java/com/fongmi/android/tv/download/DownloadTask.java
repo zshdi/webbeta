@@ -53,6 +53,8 @@ public final class DownloadTask {
     public boolean hls;
     public int segments;
     public int segmentDone;
+    /** 下载时的 ClearKey JWK 原文：加密 MP4 落盘后本地播放需要它解密。老任务为空。 */
+    public String drmKey = "";
 
     public DownloadTask() {
     }

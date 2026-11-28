@@ -51,7 +51,8 @@ public final class DownloadEnqueuer {
                 }
                 String epName = TextUtils.isEmpty(episode.getName()) ? "第" + added + "集" : episode.getName();
                 String name = base + "-" + epName;
-                DownloadTask task = DownloadManager.get().enqueue(name, pic, url, header, seriesKey, epName);
+                String drmKey = result != null && result.getDrm() != null ? result.getDrm().getKey() : "";
+                DownloadTask task = DownloadManager.get().enqueue(name, pic, url, header, seriesKey, epName, drmKey);
                 if (task == null) skipped++;
                 else added++;
             }

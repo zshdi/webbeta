@@ -84,6 +84,7 @@ import com.fongmi.android.tv.ui.helper.EpisodeSeasonSnapshot;
 import com.fongmi.android.tv.bean.History;
 import com.fongmi.android.tv.bean.Keep;
 import com.fongmi.android.tv.bean.Parse;
+import com.fongmi.android.tv.bean.Drm;
 import com.fongmi.android.tv.bean.Result;
 import com.fongmi.android.tv.bean.Site;
 import com.fongmi.android.tv.bean.Sub;
@@ -407,6 +408,8 @@ private int mAudioBackgroundRandomNonce;
     private static final String EXTRA_RESUME_HISTORY_KEY = "resume_history_key";
     private static final String EXTRA_TMDB_VOD_CACHE_KEY = "tmdb_vod_cache_key";
     private static final String EXTRA_DETAIL_RUNTIME_MODE = "detail_runtime_mode";
+    /** 本地下载播放携带的 ClearKey JWK：加密 MP4 落盘后本地无 spider 解析，需由此补 Drm。 */
+    private static final String EXTRA_LOCAL_DRM_KEY = "local_drm_key";
     private static final String EXTRA_TMDB_DETAIL_THEME = "tmdb_detail_theme";
     private static final String EXTRA_IMMERSIVE_AUDIO_CACHE_KEY = "immersive_audio_cache_key";
     private static final String EXTRA_SEARCH_KEYWORD = "search_keyword";
@@ -746,7 +749,7 @@ private final Task.Scope mPersonalRecommendationTasks = new Task.Scope(Task.reco
      * 离线下载文件专用：强制 DIRECT 运行时详情模式并跳过 TMDB 独立详情页。
      * 断网时不能因为用户开着独立 TMDB 详情而先去联网匹配片名。
      */
-    public static void startLocalFile(Activity activity, String path, String name) {
+    public static void startLocalFile(Activity activity, String path, String name, String drmKey) {
         if (activity == null || TextUtils.isEmpty(path)) return;
         String title = TextUtils.isEmpty(name) ? new File(path).getName() : name.replace('|', '_');
         PushParser.Parsed push = PushParser.of("file://" + path, title);
@@ -760,6 +763,7 @@ private final Task.Scope mPersonalRecommendationTasks = new Task.Scope(Task.reco
         intent.putExtra("tmdbMode", false);
         intent.putExtra("detail_mode", Setting.DETAIL_OPEN_DIRECT);
         intent.putExtra(EXTRA_DETAIL_RUNTIME_MODE, Setting.DETAIL_OPEN_DIRECT);
+        if (!TextUtils.isEmpty(drmKey)) intent.putExtra(EXTRA_LOCAL_DRM_KEY, drmKey);
         activity.startActivity(intent);
     }
 
@@ -804,6 +808,8 @@ private final Task.Scope mPersonalRecommendationTasks = new Task.Scope(Task.reco
         intent.putExtra("tmdbMode", false);
         intent.putExtra("detail_mode", Setting.DETAIL_OPEN_DIRECT);
         intent.putExtra(EXTRA_DETAIL_RUNTIME_MODE, Setting.DETAIL_OPEN_DIRECT);
+        // 同一部剧的 ClearKey 一致，用当前集的 JWK 供本地解密；老任务为空则不挂。
+        if (!TextUtils.isEmpty(current.drmKey)) intent.putExtra(EXTRA_LOCAL_DRM_KEY, current.drmKey);
         // 用当前集的真实集名 + file:// 地址精确落到对应 episode（方案乙：集名不再被 01/02 覆盖）。
         putIntentPlaybackSelection(intent, "", "", currentName, currentUrl);
         activity.startActivity(intent);
@@ -3583,6 +3589,7 @@ private final Task.Scope mPersonalRecommendationTasks = new Task.Scope(Task.reco
     private void setPlayer(Result result) {
         invalidateAutoDanmaku();
         if (result == null || isFinishing() || isDestroyed()) return;
+        applyLocalDrmKey(result);
         if (service() == null) {
             mPendingPlayerResult = result;
             return;
@@ -3614,6 +3621,21 @@ private final Task.Scope mPersonalRecommendationTasks = new Task.Scope(Task.reco
         startPlayer(getPlaybackKey(), result, isUseParse(), getSite().getTimeout(), buildMetadata(), mInitialPlaybackPosition);
         subtitlePlaybackSession.onPlaybackStarted(this, result);
         searchAutoDanmaku(result, danmakuManager, beforeTrace);
+    }
+
+    /**
+     * 本地下载播放补 Drm：PUSH 解析 file:// 不会带 Drm，从下载时保存的 intent extra 补回
+     * ClearKey JWK，使 ExoUtil 走自定义 CENC 解密而不是无 key 的失败播放。
+     * 只作用于 file:// 且 result 尚无 Drm 的场景，不影响在线播放。
+     */
+    private void applyLocalDrmKey(Result result) {
+        if (result.getDrm() != null) return;
+        String jwk = getIntent().getStringExtra(EXTRA_LOCAL_DRM_KEY);
+        if (TextUtils.isEmpty(jwk) || !jwk.trim().startsWith("{")) return;
+        String url = result.getRealUrl();
+        if (url == null || !url.startsWith("file://")) return;
+        result.setDrm(Drm.create(jwk, "clearkey", java.util.Collections.emptyMap(), false));
+        SpiderDebug.log("download-drm", "restored clearkey jwk for local file=%s", url);
     }
 
     private boolean redirectToAudioIfNeeded(Result result) {
