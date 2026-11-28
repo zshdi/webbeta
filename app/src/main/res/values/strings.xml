@@ -3142,7 +3142,7 @@
     <string name="local_spider_current_dir">当前目录：%1$s</string>
     <string name="local_spider_no_dir">当前目录：未选择</string>
     <string name="local_spider_persistent">加入常驻列表（默认临时加载）</string>
-    <string name="local_spider_tip">点图标直接打开，长按可重命名 / 删除。目录、批量和常驻管理在右上角设置</string>
+    <string name="local_spider_tip">点图标直接打开，长按进入多选删除；目录、批量和常驻管理在右上角设置</string>
     <string name="local_spider_grid_title">本地脚本</string>
     <string name="local_spider_settings">设置</string>
     <string name="local_spider_filter_all">全部</string>
@@ -3194,4 +3194,12 @@
     <string name="local_spider_batch_title">%1$s 批量操作</string>
     <string name="local_spider_batch_load">批量加载</string>
     <string name="local_spider_batch_cancel">批量取消</string>
+    <string name="local_spider_select_mode_title">已选 %1$d 项</string>
+    <string name="local_spider_select_all_files">全选</string>
+    <string name="local_spider_deselect_all_files">取消全选</string>
+    <string name="local_spider_exit_select">退出多选</string>
+    <string name="local_spider_delete_selected">删除选中</string>
+    <string name="local_spider_delete_selected_confirm">确定删除选中的 %1$d 个脚本？</string>
+    <string name="local_spider_no_file_selected">未选择脚本</string>
+    <string name="local_spider_deleted_count">已删除 %1$d 个脚本，失败 %2$d 个</string>
 </resources>

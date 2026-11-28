@@ -38,8 +38,10 @@ import java.io.File;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 
 /** 本地 py/js 脚本库：网格展示，目录/批量/常驻管理收进右上角设置。 */
 public class LocalSpiderActivity extends AppCompatActivity {
@@ -62,6 +64,10 @@ public class LocalSpiderActivity extends AppCompatActivity {
     private File rootDir;
     private File currentDir;
     private ActivityResultLauncher<Intent> directoryLauncher;
+
+    /** 多选删除：选择态下单击切换勾选，长按保留单项菜单。只存绝对路径，避免 File 实例差异。 */
+    private boolean selectionMode = false;
+    private final Set<String> selectedPaths = new LinkedHashSet<>();
 
     private View settingsView;
     private TextView settingsDirText;
@@ -288,13 +294,54 @@ public class LocalSpiderActivity extends AppCompatActivity {
         }
     }
 
+    @Override
+    public void onBackPressed() {
+        if (selectionMode) {
+            exitSelectionMode();
+            return;
+        }
+        super.onBackPressed();
+    }
+
     private boolean onMenuItemClick(MenuItem item) {
-        if (item.getItemId() != R.id.local_spider_settings) return false;
-        settingsView = createSettingsView();
-        refreshSettings();
-        new AlertDialog.Builder(this).setTitle(R.string.local_spider_settings).setView(settingsView)
-                .setPositiveButton(android.R.string.ok, null).show();
-        return true;
+        int id = item.getItemId();
+        if (id == R.id.local_spider_settings) {
+            settingsView = createSettingsView();
+            refreshSettings();
+            new AlertDialog.Builder(this).setTitle(R.string.local_spider_settings).setView(settingsView)
+                    .setPositiveButton(android.R.string.ok, null).show();
+            return true;
+        }
+        if (id == R.id.local_spider_select_all) {
+            toggleSelectAllFiles();
+            return true;
+        }
+        if (id == R.id.local_spider_delete_selected) {
+            deleteSelectedFiles();
+            return true;
+        }
+        if (id == R.id.local_spider_exit_select) {
+            exitSelectionMode();
+            return true;
+        }
+        return false;
+    }
+
+    /** 切到 Toolbar 菜单：选择态只留全选/删除/退出，非选择态只留设置。 */
+    private void refreshToolbarMenu() {
+        if (toolbar == null) return;
+        android.view.Menu menu = toolbar.getMenu();
+        MenuItem settings = menu.findItem(R.id.local_spider_settings);
+        MenuItem selectAll = menu.findItem(R.id.local_spider_select_all);
+        MenuItem delete = menu.findItem(R.id.local_spider_delete_selected);
+        MenuItem exit = menu.findItem(R.id.local_spider_exit_select);
+        if (settings == null || selectAll == null || delete == null || exit == null) return;
+        settings.setVisible(!selectionMode);
+        selectAll.setVisible(selectionMode);
+        delete.setVisible(selectionMode);
+        exit.setVisible(selectionMode);
+        if (selectionMode) selectAll.setTitle(allFilesSelected() ? R.string.local_spider_deselect_all_files : R.string.local_spider_select_all_files);
+        toolbar.setTitle(selectionMode ? getString(R.string.local_spider_select_mode_title, selectedPaths.size()) : getString(R.string.local_spider_grid_title));
     }
 
     private View createSettingsView() {
@@ -414,6 +461,7 @@ public class LocalSpiderActivity extends AppCompatActivity {
         }
         refreshSettings();
         refreshParentBar();
+        refreshToolbarMenu();
         if (filterBar != null) refreshFilterButtons(filterBar);
     }
 
@@ -605,6 +653,76 @@ public class LocalSpiderActivity extends AppCompatActivity {
         refresh();
     }
 
+    // ===== 多选删除 =====
+
+    private void enterSelectionMode(File first) {
+        selectionMode = true;
+        selectedPaths.clear();
+        if (first != null && !first.isDirectory()) selectedPaths.add(canonical(first));
+        refresh();
+    }
+
+    private void exitSelectionMode() {
+        selectionMode = false;
+        selectedPaths.clear();
+        refresh();
+    }
+
+    private boolean allFilesSelected() {
+        if (visibleEntries.isEmpty()) return false;
+        for (File file : visibleEntries) {
+            if (file.isDirectory()) continue;
+            if (!selectedPaths.contains(canonical(file))) return false;
+        }
+        return true;
+    }
+
+    private void toggleSelectAllFiles() {
+        boolean all = allFilesSelected();
+        for (File file : visibleEntries) {
+            if (file.isDirectory()) continue;
+            String path = canonical(file);
+            if (all) selectedPaths.remove(path);
+            else selectedPaths.add(path);
+        }
+        refresh();
+    }
+
+    private void toggleSelection(File file) {
+        if (file.isDirectory()) return;
+        String path = canonical(file);
+        if (selectedPaths.contains(path)) selectedPaths.remove(path);
+        else selectedPaths.add(path);
+        refresh();
+    }
+
+    private void deleteSelectedFiles() {
+        if (selectedPaths.isEmpty()) {
+            Toast.makeText(this, R.string.local_spider_no_file_selected, Toast.LENGTH_SHORT).show();
+            return;
+        }
+        int count = selectedPaths.size();
+        new AlertDialog.Builder(this).setTitle(R.string.local_spider_delete_selected)
+                .setMessage(getString(R.string.local_spider_delete_selected_confirm, count))
+                .setPositiveButton(R.string.local_spider_delete_selected, (dialog, which) -> {
+                    int deleted = 0;
+                    int failed = 0;
+                    for (String path : selectedPaths) {
+                        File file = new File(path);
+                        if (file.isFile() && file.delete()) {
+                            LocalSpiderSetting.remove(path);
+                            VodConfig.get().removeLocalSite(path);
+                            deleted++;
+                        } else {
+                            failed++;
+                        }
+                    }
+                    exitSelectionMode();
+                    Toast.makeText(this, getString(R.string.local_spider_deleted_count, deleted, failed), Toast.LENGTH_SHORT).show();
+                })
+                .setNegativeButton(android.R.string.cancel, null).show();
+    }
+
     private void showScriptMenu(File file) {
         String path = file.getAbsolutePath();
         boolean persistent = LocalSpiderSetting.contains(path);
@@ -746,18 +864,30 @@ public class LocalSpiderActivity extends AppCompatActivity {
                 holder.icon.setText("JS");
                 holder.icon.setBackground(circle(0xFFF0A33A));
             }
+            boolean selected = !file.isDirectory() && selectedPaths.contains(canonical(file));
+            holder.itemView.setBackgroundColor(selected ? 0xFF5A3D8A : 0x00000000);
             holder.itemView.setOnClickListener(v -> {
                 if (file.isDirectory()) {
+                    // 目录不参与多选；选择态下点目录先退出选择态再进入。
+                    selectionMode = false;
+                    selectedPaths.clear();
                     currentDir = file;
                     if (filter == FILTER_DIR) filter = FILTER_ALL;
                     refresh();
+                } else if (selectionMode) {
+                    toggleSelection(file);
                 } else {
                     load(file, LocalSpiderSetting.isPersistentEnabled());
                 }
             });
             holder.itemView.setOnLongClickListener(v -> {
                 if (file.isDirectory()) return false;
-                showScriptMenu(file);
+                if (selectionMode) {
+                    // 选择态长按保留单项菜单（常驻/重命名等），勾选靠单击切换。
+                    showScriptMenu(file);
+                } else {
+                    enterSelectionMode(file);
+                }
                 return true;
             });
         }
