@@ -135,6 +135,53 @@ public class C47SeekLoadingProgressSourceTest {
         }
     }
 
+    /**
+     * 快进秒播时首帧已出、圈却要凑满 1.2 秒才消失的回归契约。
+     *
+     * <p>首帧渲染是「画面真出来了」的最强信号，优先于固定最小可见计时器：seek 窗口开着且
+     * 播放器确实在播时，首帧回调立即收圈；慢网络首帧未到时仍由计时器与 ticker 兜底。
+     */
+    @Test
+    public void firstFrameClosesSeekSpinnerWithoutWaitingForTheMinimumTimer() throws Exception {
+        for (String path : SOURCES) {
+            String source = read(path);
+
+            // 首帧回调必须接入提前收圈入口。
+            String firstFrame = bodyToBrace(source, "protected void onFirstFrameRendered()");
+            assertTrue(path + " must reveal playback content as soon as the first frame is rendered",
+                    firstFrame.contains("hideSeekProgressOnFirstFrame();"));
+
+            String early = bodyToBrace(source, "private void hideSeekProgressOnFirstFrame()");
+            // 只在 seek 窗口开着时生效；窗口没开不能误伤正常播放。
+            assertTrue(path + " first-frame reveal must be scoped to an open seek window",
+                    early.contains("if (!mSeekProgressPending) return;"));
+            // 播放器必须确实在播，避免把圈收在冻结画面上。
+            assertTrue(path + " first-frame reveal must require a playing player",
+                    early.contains("if (!player().isPlaying()) return;"));
+            // owner 校验，避免旧会话收掉当前条目。
+            assertTrue(path + " first-frame reveal must be owner-scoped",
+                    early.contains("if (!isOwner()) return;"));
+            // 收口必须完整关窗并撤掉最小可见计时器，防止后续再把圈推回来。
+            assertTrue(path + " first-frame reveal must close the window",
+                    early.contains("mSeekProgressPending = false;")
+                            && early.contains("mSeekProgressStartedAtMs = 0;"));
+            assertTrue(path + " first-frame reveal must drop the minimum-visible timer",
+                    early.contains("App.removeCallbacks(mSeekProgressFallback);"));
+            assertTrue(path + " first-frame reveal must actually hide the spinner",
+                    early.contains("showPlaybackContent();"));
+
+            // 慢网络兜底不能被移除：最小可见计时器与 ticker 仍按原路径工作。
+            assertTrue(path + " must keep the minimum-visible fallback for slow networks",
+                    seekOpensWindowWithMinTimer(source));
+        }
+    }
+
+    /** 确认 onSeekStarted 仍投递最小可见计时器（慢网络兜底）。 */
+    private static boolean seekOpensWindowWithMinTimer(String source) {
+        String seek = bodyToBrace(source, "protected void onSeekStarted()");
+        return seek.contains("App.post(mSeekProgressFallback, SEEK_PROGRESS_MIN_VISIBLE_MS);");
+    }
+
     /** 取源文件里 seek 加载圈最小可见时长常量的数值。 */
     private static long seekMinVisibleMs(String source) {
         String marker = "private static final long SEEK_PROGRESS_MIN_VISIBLE_MS = ";
