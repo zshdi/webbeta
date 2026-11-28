@@ -19,10 +19,13 @@ public class LocalSpiderMultiSelectDeleteTest {
         String source = read(SOURCE);
         assertTrue("must track selection mode", source.contains("private boolean selectionMode = false;"));
         assertTrue("must track selected paths", source.contains("private final Set<String> selectedPaths"));
-        assertTrue("long press must keep original single-item menu", source.contains("showScriptMenu(file);"));
-        assertTrue("long press must NOT jump straight into selection", !source.contains("else {\n                    enterSelectionMode(file);"));
+        assertTrue("non-selection long press must keep original single-item menu", source.contains("showScriptMenu(file);"));
+        assertTrue("selection long press must show multi-select menu", source.contains("showSelectionMenu();"));
         assertTrue("menu must offer multi-select entry", source.contains("getString(R.string.local_spider_multi_select)"));
         assertTrue("menu multi-select must enter selection", source.contains("else enterSelectionMode(file);"));
+        assertTrue("selection menu must offer select all", source.contains("R.string.local_spider_select_all_files"));
+        assertTrue("selection menu must offer delete selected", source.contains("R.string.local_spider_delete_selected"));
+        assertTrue("selection menu must offer exit", source.contains("R.string.local_spider_exit_select"));
         assertTrue("click must toggle selection", source.contains("toggleSelection(file);"));
         assertTrue("selection must highlight item", source.contains("holder.itemView.setBackgroundColor(selected ?"));
     }

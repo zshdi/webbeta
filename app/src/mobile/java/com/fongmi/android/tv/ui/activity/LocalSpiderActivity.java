@@ -696,6 +696,21 @@ public class LocalSpiderActivity extends AppCompatActivity {
         refresh();
     }
 
+    /** 选择态长按弹出的多选菜单，与右上角三点菜单功能一致。 */
+    private void showSelectionMenu() {
+        CharSequence[] items = {
+                getString(allFilesSelected() ? R.string.local_spider_deselect_all_files : R.string.local_spider_select_all_files),
+                getString(R.string.local_spider_delete_selected),
+                getString(R.string.local_spider_exit_select)
+        };
+        new AlertDialog.Builder(this).setTitle(getString(R.string.local_spider_select_mode_title, selectedPaths.size()))
+                .setItems(items, (dialog, which) -> {
+                    if (which == 0) toggleSelectAllFiles();
+                    else if (which == 1) deleteSelectedFiles();
+                    else exitSelectionMode();
+                }).show();
+    }
+
     private void deleteSelectedFiles() {
         if (selectedPaths.isEmpty()) {
             Toast.makeText(this, R.string.local_spider_no_file_selected, Toast.LENGTH_SHORT).show();
@@ -883,8 +898,12 @@ public class LocalSpiderActivity extends AppCompatActivity {
                 }
             });
             holder.itemView.setOnLongClickListener(v -> {
+                if (selectionMode) {
+                    // 选择态长按弹多选菜单，与右上角三点菜单一致。
+                    showSelectionMenu();
+                    return true;
+                }
                 if (file.isDirectory()) return false;
-                // 长按始终弹单项菜单，多选删除从菜单项进入，不改变原有长按习惯。
                 showScriptMenu(file);
                 return true;
             });
