@@ -149,8 +149,10 @@ public class SearchFragment extends BaseFragment implements MenuProvider, WordAd
 
     @Override
     protected void initView() {
+        // 带 siteKey 进入是「本站搜索」入口，强制当前站且不写记忆；否则恢复上次手动选择的范围。
         mCurrentSite = !TextUtils.isEmpty(getSiteKey());
         mGroup = "";
+        if (!mCurrentSite) restoreSearchScope();
         setRecyclerView();
         checkKeyword();
         search();
@@ -395,10 +397,23 @@ public class SearchFragment extends BaseFragment implements MenuProvider, WordAd
         return value.resourceId;
     }
 
+    private void restoreSearchScope() {
+        String scope = Setting.getSearchScope();
+        if (Setting.SEARCH_SCOPE_CURRENT.equals(scope)) {
+            Site site = getHome();
+            if (!site.isEmpty() && site.isSearchable()) mCurrentSite = true;
+        } else if (scope.startsWith(Setting.SEARCH_SCOPE_GROUP_PREFIX)) {
+            String group = scope.substring(Setting.SEARCH_SCOPE_GROUP_PREFIX.length());
+            List<String> groups = SiteGroupOrderStore.sort(Site.getGroups(VodConfig.get().getSites()));
+            if (groups.contains(group)) mGroup = group;
+        }
+    }
+
     private boolean onScopeSelected(int itemId, List<String> groups) {
         if (itemId == MENU_SCOPE_ALL) {
             mCurrentSite = false;
             mGroup = "";
+            Setting.putSearchScope(Setting.SEARCH_SCOPE_ALL);
         } else if (itemId == MENU_SCOPE_CURRENT) {
             Site site = getHome();
             if (site.isEmpty() || !site.isSearchable()) {
@@ -407,12 +422,14 @@ public class SearchFragment extends BaseFragment implements MenuProvider, WordAd
             }
             mCurrentSite = true;
             mGroup = "";
+            Setting.putSearchScope(Setting.SEARCH_SCOPE_CURRENT);
             Notify.show(getString(R.string.search_scope_current_hint, site.getDisplayName()));
         } else if (itemId >= MENU_SCOPE_GROUP_OFFSET) {
             int index = itemId - MENU_SCOPE_GROUP_OFFSET;
             if (index < 0 || index >= groups.size()) return true;
             mCurrentSite = false;
             mGroup = groups.get(index);
+            Setting.putSearchScope(Setting.SEARCH_SCOPE_GROUP_PREFIX + mGroup);
             Notify.show(getString(R.string.search_scope_group_hint, mGroup));
         }
         requireActivity().invalidateOptionsMenu();
