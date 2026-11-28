@@ -15,11 +15,14 @@ public class LocalSpiderMultiSelectDeleteTest {
             "app/src/mobile/java/com/fongmi/android/tv/ui/activity/LocalSpiderActivity.java";
 
     @Test
-    public void longPressEntersSelectionAndClickToggles() throws Exception {
+    public void longPressShowsMenuWhichOffersMultiSelect() throws Exception {
         String source = read(SOURCE);
         assertTrue("must track selection mode", source.contains("private boolean selectionMode = false;"));
         assertTrue("must track selected paths", source.contains("private final Set<String> selectedPaths"));
-        assertTrue("long press must enter selection mode", source.contains("enterSelectionMode(file);"));
+        assertTrue("long press must keep original single-item menu", source.contains("showScriptMenu(file);"));
+        assertTrue("long press must NOT jump straight into selection", !source.contains("else {\n                    enterSelectionMode(file);"));
+        assertTrue("menu must offer multi-select entry", source.contains("getString(R.string.local_spider_multi_select)"));
+        assertTrue("menu multi-select must enter selection", source.contains("else enterSelectionMode(file);"));
         assertTrue("click must toggle selection", source.contains("toggleSelection(file);"));
         assertTrue("selection must highlight item", source.contains("holder.itemView.setBackgroundColor(selected ?"));
     }

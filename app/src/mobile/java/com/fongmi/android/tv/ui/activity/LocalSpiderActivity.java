@@ -731,14 +731,16 @@ public class LocalSpiderActivity extends AppCompatActivity {
                 getString(persistent ? R.string.local_spider_action_remove : R.string.local_spider_action_add),
                 getString(R.string.local_spider_action_cancel),
                 getString(R.string.local_spider_rename),
-                getString(R.string.local_spider_delete)
+                getString(R.string.local_spider_delete),
+                getString(R.string.local_spider_multi_select)
         };
         new AlertDialog.Builder(this).setTitle(file.getName()).setItems(items, (dialog, which) -> {
             if (which == 0) load(file, persistent);
             else if (which == 1) togglePersistent(file);
             else if (which == 2) cancelScript(file);
             else if (which == 3) renameScript(file);
-            else deleteScript(file);
+            else if (which == 4) deleteScript(file);
+            else enterSelectionMode(file);
         }).show();
     }
 
@@ -882,12 +884,8 @@ public class LocalSpiderActivity extends AppCompatActivity {
             });
             holder.itemView.setOnLongClickListener(v -> {
                 if (file.isDirectory()) return false;
-                if (selectionMode) {
-                    // 选择态长按保留单项菜单（常驻/重命名等），勾选靠单击切换。
-                    showScriptMenu(file);
-                } else {
-                    enterSelectionMode(file);
-                }
+                // 长按始终弹单项菜单，多选删除从菜单项进入，不改变原有长按习惯。
+                showScriptMenu(file);
                 return true;
             });
         }
