@@ -70,11 +70,11 @@
                 android:title="@string/local_spider_title" />
             <item
                 android:id="@+id/enhance"
-                android:icon="@drawable/ic_nav_lab"
+                android:icon="@drawable/ic_popup_enhance"
                 android:title="@string/setting_lab" />
             <item
                 android:id="@+id/debug_log"
-                android:icon="@drawable/ic_action_report"
+                android:icon="@drawable/ic_popup_debug_log"
                 android:title="@string/setting_debug_log" />
         </menu>
     </item>
