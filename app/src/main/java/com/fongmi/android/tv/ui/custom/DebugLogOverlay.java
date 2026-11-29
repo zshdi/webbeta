@@ -30,6 +30,7 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 
 import com.fongmi.android.tv.R;
+import com.fongmi.android.tv.setting.Setting;
 import com.fongmi.android.tv.server.Server;
 import com.fongmi.android.tv.theme.ThemeController;
 import com.fongmi.android.tv.theme.ThemeTokens;
@@ -122,8 +123,9 @@ public final class DebugLogOverlay {
         if (this.activity == activity) unmount();
     }
 
-    /** 完全关闭：移除悬浮层并停止刷新。 */
+    /** 完全关闭：移除悬浮层、停止刷新，并关闭调试日志总开关（否则日志仍在后台记录，设置页仍显示开启）。 */
     public void hide() {
+        Setting.putDebugLog(false);
         unmount();
         active = false;
         activity = null;
