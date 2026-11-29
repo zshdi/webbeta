@@ -68,7 +68,7 @@
     <string name="menu_reset">Reset</string>
     <string name="menu_more">More</string>
     <string name="menu_push_apk">Push APK</string>
-    <string name="menu_push_play">Push playback</string>
+    <string name="menu_push_play">Manage page</string>
     <string name="apk_push_preparing">Preparing APK...</string>
     <string name="apk_push_select_device">Push APK · Select receiving device</string>
     <string name="apk_push_ready">Push APK · %1$s · %2$s</string>

@@ -55,8 +55,8 @@ import com.fongmi.android.tv.ui.dialog.FilterDialog;
 import com.fongmi.android.tv.ui.dialog.HistoryDialog;
 import com.fongmi.android.tv.ui.dialog.LinkDialog;
 import com.fongmi.android.tv.ui.dialog.OneKeySyncDialog;
-import com.fongmi.android.tv.ui.dialog.PushPlayDialog;
-import com.fongmi.android.tv.ui.dialog.PushPlayUrlDialog;
+import com.fongmi.android.tv.service.ManageService;
+import com.fongmi.android.tv.ui.dialog.ManageWebViewDialog;
 import com.fongmi.android.tv.ui.dialog.ReceiveDialog;
 import com.fongmi.android.tv.ui.dialog.SiteDialog;
 import com.fongmi.android.tv.ui.dialog.TypeDialog;
@@ -300,7 +300,7 @@ public class VodFragment extends BaseFragment implements ConfigListener, SiteLis
         else if (item.getItemId() == R.id.downloads) com.fongmi.android.tv.download.DownloadActivity.start(requireActivity());
         else if (item.getItemId() == R.id.sync) OneKeySyncDialog.create().show(requireActivity());
         else if (item.getItemId() == R.id.push_apk) ApkPushDialog.create().listener(this::onApkDeviceSelected).show(requireActivity());
-        else if (item.getItemId() == R.id.push_play) PushPlayDialog.create().listener(this::onPushPlayDeviceSelected).show(requireActivity());
+        else if (item.getItemId() == R.id.push_play) openManagePage();
         else if (item.getItemId() == R.id.local_spider) LocalSpiderActivity.start(requireActivity());
         else if (item.getItemId() == R.id.enhance && homeActivity() != null) homeActivity().openEnhanceFromVod();
         else if (item.getItemId() == R.id.web_home_fullscreen) onWebHomeFullscreen();
@@ -338,10 +338,10 @@ public class VodFragment extends BaseFragment implements ConfigListener, SiteLis
         });
     }
 
-    private void onPushPlayDeviceSelected(Device device) {
-        App.post(() -> {
-            if (isAdded()) PushPlayUrlDialog.create(device).show(requireActivity());
-        });
+    private void openManagePage() {
+        if (!isAdded() || getActivity() == null || getActivity().isFinishing()) return;
+        ManageService.start(requireActivity());
+        ManageWebViewDialog.show(requireActivity(), ManageService.getLocalUrl());
     }
 
     private void onWebHomeFullscreen() {
