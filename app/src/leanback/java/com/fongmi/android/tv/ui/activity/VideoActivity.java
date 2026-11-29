@@ -359,7 +359,6 @@ private boolean runtimeSourceOnly;
     // The safety net must not outrun a slow first frame: the frame-paced chain legitimately stays silent
     // until the first traversal, so only a chain that has not advanced for this long counts as stalled.
     private static final int INIT_VIEW_STAGE_STALL_TIMEOUT_MS = 1_000;
-    private static final int TMDB_OVERVIEW_ROW_GAP_DP = 12;
     private static final int TMDB_OVERVIEW_BOTTOM_GUARD_DP = 6;
     private static final int OMDB_FULL_RATING_TEXT_MAX_LENGTH = 20;
     // 原生增强播放页统一焦点规范，取值与 app/src/main/res/drawable/selector_video_item.xml 一致：
@@ -3326,10 +3325,13 @@ private boolean runtimeSourceOnly;
     }
 
     private int getTmdbOverviewMaxLines(TextView view, android.text.Layout layout) {
-        int rowTop = mBinding.row2.getTop();
-        int viewTop = view.getTop();
+        // view 已通过 layout_above=row2 + marginBottom 限定下边界，getHeight() 本身就是
+        // 按钮行以上的可用高度。旧算法用 row2.top - view.top 再扣 ROW_GAP，与 marginBottom
+        // 重复扣减近一整行：演员收敛到一行时明明放得下两行，却只算一行、下方留白。
+        int height = view.getHeight();
+        if (height <= 0) return Integer.MAX_VALUE; // 尚未测量，不据此锁死行数
         int verticalPadding = view.getCompoundPaddingTop() + view.getCompoundPaddingBottom();
-        int available = rowTop - viewTop - verticalPadding - ResUtil.dp2px(TMDB_OVERVIEW_ROW_GAP_DP + TMDB_OVERVIEW_BOTTOM_GUARD_DP);
+        int available = height - verticalPadding - ResUtil.dp2px(TMDB_OVERVIEW_BOTTOM_GUARD_DP);
         int maxLines = 0;
         for (int i = 0; i < layout.getLineCount(); i++) {
             if (layout.getLineBottom(i) > available) break;
