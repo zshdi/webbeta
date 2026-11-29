@@ -38,6 +38,7 @@ import com.fongmi.android.tv.impl.Callback;
 import com.fongmi.android.tv.impl.ConfigListener;
 import com.fongmi.android.tv.impl.FilterListener;
 import com.fongmi.android.tv.impl.SiteListener;
+import com.fongmi.android.tv.lab.LabActivity;
 import com.fongmi.android.tv.model.SiteViewModel;
 import com.fongmi.android.tv.setting.Setting;
 import com.fongmi.android.tv.setting.AppBranding;
@@ -48,6 +49,7 @@ import com.fongmi.android.tv.ui.activity.KeepActivity;
 import com.fongmi.android.tv.ui.activity.SearchActivity;
 import com.fongmi.android.tv.ui.adapter.TypeAdapter;
 import com.fongmi.android.tv.ui.base.BaseFragment;
+import com.fongmi.android.tv.ui.custom.DebugLogOverlay;
 import com.fongmi.android.tv.ui.dialog.ApkPushDialog;
 import com.fongmi.android.tv.ui.dialog.ApkPushMethodDialog;
 import com.fongmi.android.tv.ui.dialog.ApkPushUrlDialog;
@@ -302,7 +304,8 @@ public class VodFragment extends BaseFragment implements ConfigListener, SiteLis
         else if (item.getItemId() == R.id.push_apk) ApkPushDialog.create().listener(this::onApkDeviceSelected).show(requireActivity());
         else if (item.getItemId() == R.id.push_play) openManagePage();
         else if (item.getItemId() == R.id.local_spider) LocalSpiderActivity.start(requireActivity());
-        else if (item.getItemId() == R.id.enhance && homeActivity() != null) homeActivity().openEnhanceFromVod();
+        else if (item.getItemId() == R.id.enhance) LabActivity.start(requireContext());
+        else if (item.getItemId() == R.id.debug_log) openDebugLogPanel();
         else if (item.getItemId() == R.id.web_home_fullscreen) onWebHomeFullscreen();
         else return false;
         return true;
@@ -342,6 +345,12 @@ public class VodFragment extends BaseFragment implements ConfigListener, SiteLis
         if (!isAdded() || getActivity() == null || getActivity().isFinishing()) return;
         ManageService.start(requireActivity());
         ManageWebViewDialog.show(requireActivity(), ManageService.getLocalUrl());
+    }
+
+    private void openDebugLogPanel() {
+        if (!isAdded() || getActivity() == null || getActivity().isFinishing()) return;
+        Setting.putDebugLog(true);
+        DebugLogOverlay.get().showExpanded(requireActivity());
     }
 
     private void onWebHomeFullscreen() {

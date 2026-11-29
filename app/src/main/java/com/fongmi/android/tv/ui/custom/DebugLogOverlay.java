@@ -113,6 +113,11 @@ public final class DebugLogOverlay {
         mount(activity, false);
     }
 
+    /** 从首页快捷入口直接展开面板，省去再点一次悬浮球。 */
+    public void showExpanded(Activity activity) {
+        mount(activity, true);
+    }
+
     /** Activity 回到前台时把悬浮层迁移到当前页面，保证跨页面仍然可用。 */
     public void onResume(Activity activity) {
         if (!active || this.activity == activity) return;
