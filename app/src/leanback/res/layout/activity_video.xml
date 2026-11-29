@@ -589,22 +589,28 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_marginTop="24dp"
-        android:layout_marginEnd="24dp"
+        android:layout_marginEnd="12dp"
         android:layout_toEndOf="@+id/video"
+        android:layout_toStartOf="@+id/remark"
+        android:ellipsize="end"
         android:singleLine="true"
         android:textColor="?attr/webhtvColorOnWallpaper"
         android:textSize="24sp"
         tools:text="慶餘年第二季" />
 
+    <!-- 状态右置到标题同行：原生界面省下一整行，让简介获得更多显示空间。
+         remark 贴父右缘，name 被夹在预览框与 remark 之间（长标题自动 ellipsize）。
+         用 alignTop+marginTop 近似基线对齐，避免 alignBaseline 与 name.toStartOf 形成循环依赖。 -->
     <com.google.android.material.textview.MaterialTextView
         android:id="@+id/remark"
         style="@style/Video.ContextText"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_below="@+id/name"
-        android:layout_alignStart="@+id/name"
-        android:layout_marginTop="6dp"
+        android:layout_alignTop="@+id/name"
+        android:layout_alignParentEnd="true"
+        android:layout_marginTop="4dp"
         android:layout_marginEnd="24dp"
+        android:ellipsize="end"
         android:singleLine="true"
         android:textColor="?attr/webhtvColorOnWallpaper"
         android:textSize="16sp"
@@ -614,8 +620,8 @@
         android:id="@+id/row1"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_below="@+id/remark"
-        android:layout_alignStart="@+id/remark"
+        android:layout_below="@+id/name"
+        android:layout_alignStart="@+id/name"
         android:layout_marginTop="6dp"
         android:layout_marginEnd="24dp"
         android:orientation="horizontal">
