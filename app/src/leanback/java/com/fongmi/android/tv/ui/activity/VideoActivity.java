@@ -9123,6 +9123,9 @@ private boolean runtimeSourceOnly;
 
     private void setFullscreen(boolean fullscreen) {
         this.fullscreen = fullscreen;
+        // 详情列（含标题右侧状态）只在嵌入式详情页显示；全屏播放必须收起，否则会浮在画面上。
+        // 退出时按音频舞台状态恢复，音频态仍由 syncAudioStageSurface 统一控制。
+        setVideoDetailsVisible(!fullscreen && !mAudioStageVisible);
         PlayerButtonSetting.apply(mBinding.control.action.fullscreen, PlayerButtonSetting.FULLSCREEN, !fullscreen);
         mBinding.control.action.fullscreen.setText(R.string.play_fullscreen);
         applyActionButtonVisibility();
@@ -11641,6 +11644,7 @@ private void setVideoDetailsVisible(boolean visible) {
     }
 
 private boolean shouldShowVideoDetailRemark(boolean visible) {
+        if (isFullscreen()) return false;
         if (!visible || TextUtils.isEmpty(mBinding.remark.getText())) return false;
         if (!shouldUseTmdbLayout() || isIntentTmdbPlayback()) return true;
         if (mTmdbUIAdapter == null) return false;
