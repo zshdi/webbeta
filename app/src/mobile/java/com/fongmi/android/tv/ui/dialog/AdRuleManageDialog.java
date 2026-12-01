@@ -275,7 +275,9 @@ public class AdRuleManageDialog extends BaseAlertDialog implements AdRuleAdapter
                     + "\n\n分片 URL 正则\n" + listText(item.getHlsSegmentRegex())
                     + "\n\n块段数\n" + valueOrAny(item.getBlockMinSegments()) + " ～ " + valueOrAny(item.getBlockMaxSegments())
                     + "\n\n块秒数\n" + valueOrAny(item.getBlockMinDuration()) + " ～ " + valueOrAny(item.getBlockMaxDuration())
-                    + "\n\n要求不连续标记\n" + (item.isBlockRequireDiscontinuity() ? "是" : "否");
+                    + "\n\n块判定\n不连续标记：" + (item.isBlockRequireDiscontinuity() ? "是" : "否")
+                    + "\u3000保护首块：" + (item.isBlockSkipFirst() ? "是" : "否")
+                    + "\u3000保护尾块：" + (item.isBlockSkipLast() ? "是" : "否");
             new WebHtvAlertDialogBuilder(requireActivity(), R.style.Theme_WebHTV_Dialog)
                     .setTitle(item.getName())
                     .setMessage(detail)
