@@ -2554,6 +2554,8 @@
     <string name="ad_rule_hls_name">Rule name (optional)</string>
     <string name="ad_rule_hls_playlist_hosts">Playlist hosts (one suffix per line)</string>
     <string name="ad_rule_hls_playlist_hosts_hint">Matches the m3u8 URL host, e.g. xgplay20.dibgrt.com</string>
+    <string name="ad_rule_hls_playlist_host_regex">Playlist host regex (one per line, optional)</string>
+    <string name="ad_rule_hls_playlist_host_regex_hint">Alternative to host suffixes; either suffixes or regex may match. Leave empty to use suffixes only.</string>
     <string name="ad_rule_hls_segment_regex">Segment URL regex (one per line, optional)</string>
     <string name="ad_rule_hls_optional_hint">Leave empty to match any segment URL</string>
     <string name="ad_rule_hls_min_segments">Min segments</string>

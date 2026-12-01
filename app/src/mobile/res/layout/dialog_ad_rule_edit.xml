@@ -182,6 +182,26 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="12dp"
+                android:hint="@string/ad_rule_hls_playlist_host_regex"
+                app:boxBackgroundMode="outline"
+                app:helperText="@string/ad_rule_hls_playlist_host_regex_hint"
+                app:helperTextEnabled="true">
+
+                <com.google.android.material.textfield.TextInputEditText
+                    android:id="@+id/playlistHostRegex"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="top"
+                    android:inputType="textMultiLine"
+                    android:minLines="2"
+                    tools:text=".*\\.dibgrt\\.com&#10;^xgplay[0-9]+\\.example\\.com$" />
+
+            </com.google.android.material.textfield.TextInputLayout>
+
+            <com.google.android.material.textfield.TextInputLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
                 android:hint="@string/ad_rule_hls_segment_regex"
                 app:boxBackgroundMode="outline"
                 app:helperText="@string/ad_rule_hls_optional_hint"

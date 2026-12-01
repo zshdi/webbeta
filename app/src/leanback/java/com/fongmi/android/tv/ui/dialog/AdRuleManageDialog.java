@@ -361,6 +361,7 @@ public class AdRuleManageDialog extends BaseAlertDialog implements AdRuleAdapter
         if (item.isHlsRule()) {
             String detail = item.getSummary()
                     + "\n\n" + getString(R.string.ad_rule_hls_playlist_hosts) + "\n" + listText(item.getPlaylistHosts())
+                    + (item.getPlaylistHostRegex().isEmpty() ? "" : "\n\n" + getString(R.string.ad_rule_hls_playlist_host_regex) + "\n" + listText(item.getPlaylistHostRegex()))
                     + "\n\n" + getString(R.string.ad_rule_hls_segment_regex) + "\n" + listText(item.getHlsSegmentRegex())
                     + "\n\n" + getString(R.string.ad_rule_hls_min_segments) + " / " + getString(R.string.ad_rule_hls_max_segments)
                     + "\n" + valueOrAny(item.getBlockMinSegments()) + " ～ " + valueOrAny(item.getBlockMaxSegments())

@@ -227,6 +227,33 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="14dp"
+                android:hint="@string/ad_rule_hls_playlist_host_regex"
+                android:textColorHint="?attr/colorOnSurfaceVariant"
+                app:boxBackgroundMode="outline"
+                app:boxStrokeColor="?attr/colorOutline"
+                app:helperText="@string/ad_rule_hls_playlist_host_regex_hint"
+                app:helperTextEnabled="true"
+                app:helperTextTextColor="?attr/colorOnSurfaceVariant"
+                app:hintTextColor="?attr/colorOnSurfaceVariant">
+
+                <com.google.android.material.textfield.TextInputEditText
+                    android:id="@+id/playlistHostRegex"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="top"
+                    android:inputType="textMultiLine"
+                    android:minLines="2"
+                    android:textColor="?attr/colorOnSurface"
+                    android:textColorHint="?attr/colorOnSurfaceVariant"
+                    android:textSize="13sp"
+                    tools:text=".*\\.dibgrt\\.com&#10;^xgplay[0-9]+\\.example\\.com$" />
+
+            </com.google.android.material.textfield.TextInputLayout>
+
+            <com.google.android.material.textfield.TextInputLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="14dp"
                 android:hint="@string/ad_rule_hls_segment_regex"
                 android:textColorHint="?attr/colorOnSurfaceVariant"
                 app:boxBackgroundMode="outline"

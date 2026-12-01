@@ -103,6 +103,8 @@ public class HlsAdRule {
 
     public void setPlaylistHostSuffixes(List<String> value) { this.playlistHostSuffixes = value; }
 
+    public void setPlaylistHostRegex(List<String> value) { this.playlistHostRegex = value; }
+
     public void setSegmentUrlRegex(List<String> value) { this.segmentUrlRegex = value; }
 
     public void setBlockUrlRegex(List<String> value) { this.blockUrlRegex = value; }

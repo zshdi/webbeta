@@ -175,6 +175,22 @@ public class HlsBlockRuleTest {
         assertFalse(result.manifest().contains("ad-1.ts"));
     }
 
+    @Test
+    public void manualRulePlaylistHostRegexAloneMatchesScope() {
+        UserAdRule manual = UserAdRule.createManual("manual-host-regex");
+        manual.setRuleKind(UserAdRule.RULE_KIND_HLS);
+        // 不填后缀，只用正则匹配播放列表域名
+        manual.setPlaylistHostRegex(List.of(".*\\.example\\.com"));
+        manual.setBlockMinSegments("2");
+        manual.setBlockMaxSegments("12");
+
+        HlsManifestCleaner.Result result = HlsManifestCleaner.clean(
+                BASE_URL, MANIFEST, List.of(manual.toHlsAdRule().compile()));
+
+        assertTrue(result.changed());
+        assertFalse(result.manifest().contains("ad-1.ts"));
+    }
+
     @Test(expected = IllegalArgumentException.class)
     public void blockSegmentRangeBeyondSafetyCapIsRejected() {
         String json = "{"

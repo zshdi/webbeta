@@ -76,6 +76,7 @@ public class AdRuleEditDialog extends BaseAlertDialog {
             binding.exclude.setText(String.join("\n", rule.getExclude()));
             binding.hlsName.setText(rule.getName());
             binding.playlistHosts.setText(String.join("\n", rule.getPlaylistHosts()));
+            binding.playlistHostRegex.setText(String.join("\n", rule.getPlaylistHostRegex()));
             binding.hlsSegmentRegex.setText(String.join("\n", rule.getHlsSegmentRegex()));
             binding.blockMinSegments.setText(rule.getBlockMinSegments());
             binding.blockMaxSegments.setText(rule.getBlockMaxSegments());
@@ -128,6 +129,7 @@ public class AdRuleEditDialog extends BaseAlertDialog {
             target.setRegex(regex);
             target.setExclude(exclude);
             target.setPlaylistHosts(List.of());
+            target.setPlaylistHostRegex(List.of());
             target.setHlsSegmentRegex(List.of());
             target.setBlockMinSegments("");
             target.setBlockMaxSegments("");
@@ -142,9 +144,15 @@ public class AdRuleEditDialog extends BaseAlertDialog {
             target.setBlockSkipLast(false);
         } else {
             List<String> playlistHosts = lines(binding.playlistHosts);
+            List<String> playlistHostRegex = lines(binding.playlistHostRegex);
             List<String> hlsRegex = lines(binding.hlsSegmentRegex);
-            if (playlistHosts.isEmpty()) {
+            if (playlistHosts.isEmpty() && playlistHostRegex.isEmpty()) {
                 Notify.show(R.string.ad_rule_hls_host_required);
+                return;
+            }
+            String badHostRegex = firstInvalidRegex(playlistHostRegex);
+            if (badHostRegex != null) {
+                Notify.show(getString(R.string.ad_rule_invalid_regex, badHostRegex));
                 return;
             }
             String badRegex = firstInvalidRegex(hlsRegex);
@@ -153,6 +161,7 @@ public class AdRuleEditDialog extends BaseAlertDialog {
                 return;
             }
             target.setPlaylistHosts(playlistHosts);
+            target.setPlaylistHostRegex(playlistHostRegex);
             target.setHlsSegmentRegex(hlsRegex);
             target.setHosts(List.of());
             target.setRegex(List.of());

@@ -272,6 +272,7 @@ public class AdRuleManageDialog extends BaseAlertDialog implements AdRuleAdapter
         if (item.isHlsRule()) {
             String detail = item.getSummary()
                     + "\n\n播放列表域名\n" + listText(item.getPlaylistHosts())
+                    + (item.getPlaylistHostRegex().isEmpty() ? "" : "\n\n播放列表域名正则\n" + listText(item.getPlaylistHostRegex()))
                     + "\n\n分片 URL 正则\n" + listText(item.getHlsSegmentRegex())
                     + "\n\n块判定\n块段数：" + valueOrAny(item.getBlockMinSegments()) + " ～ " + valueOrAny(item.getBlockMaxSegments())
                     + "\u3000块秒数：" + valueOrAny(item.getBlockMinDuration()) + " ～ " + valueOrAny(item.getBlockMaxDuration())

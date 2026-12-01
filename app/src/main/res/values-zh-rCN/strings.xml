@@ -2884,6 +2884,8 @@
     <string name="ad_rule_hls_name">规则名称（可选）</string>
     <string name="ad_rule_hls_playlist_hosts">播放列表域名（每行一个后缀）</string>
     <string name="ad_rule_hls_playlist_hosts_hint">匹配 m3u8 地址域名，例如 xgplay20.dibgrt.com</string>
+    <string name="ad_rule_hls_playlist_host_regex">播放列表域名正则（每行一个，可选）</string>
+    <string name="ad_rule_hls_playlist_host_regex_hint">可替代域名后缀；后缀或正则命中任一即可。留空则只用后缀匹配。</string>
     <string name="ad_rule_hls_segment_regex">分片 URL 正则（每行一个，可选）</string>
     <string name="ad_rule_hls_optional_hint">留空表示不限分片地址</string>
     <string name="ad_rule_hls_min_segments">最少段数</string>

@@ -68,6 +68,9 @@ public class UserAdRule {
     @SerializedName("playlistHosts")
     private List<String> playlistHosts;
 
+    @SerializedName("playlistHostRegex")
+    private List<String> playlistHostRegex;
+
     @SerializedName("hlsSegmentRegex")
     private List<String> hlsSegmentRegex;
 
@@ -175,6 +178,7 @@ public class UserAdRule {
         rule.setEnabled(true);
         List<String> scope = getPlaylistHosts().isEmpty() ? getHosts() : getPlaylistHosts();
         rule.setPlaylistHostSuffixes(new ArrayList<>(scope));
+        rule.setPlaylistHostRegex(new ArrayList<>(getPlaylistHostRegex()));
         rule.setBlockUrlRegex(new ArrayList<>(getHlsSegmentRegex()));
         rule.setBlockMode(true);
         rule.setBlockRequireDiscontinuity(isBlockRequireDiscontinuity());
@@ -315,6 +319,9 @@ public class UserAdRule {
 
     public List<String> getPlaylistHosts() { return playlistHosts == null ? Collections.emptyList() : playlistHosts; }
     public void setPlaylistHosts(List<String> playlistHosts) { this.playlistHosts = playlistHosts; }
+
+    public List<String> getPlaylistHostRegex() { return playlistHostRegex == null ? Collections.emptyList() : playlistHostRegex; }
+    public void setPlaylistHostRegex(List<String> playlistHostRegex) { this.playlistHostRegex = playlistHostRegex; }
 
     public List<String> getHlsSegmentRegex() { return hlsSegmentRegex == null ? Collections.emptyList() : hlsSegmentRegex; }
     public void setHlsSegmentRegex(List<String> hlsSegmentRegex) { this.hlsSegmentRegex = hlsSegmentRegex; }
