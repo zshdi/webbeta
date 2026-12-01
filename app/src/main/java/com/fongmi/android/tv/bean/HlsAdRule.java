@@ -115,6 +115,10 @@ public class HlsAdRule {
 
     public void setBlockMaxDuration(Double value) { this.blockMaxDuration = value; }
 
+    public void setBlockSkipFirst(boolean value) { this.blockSkipFirst = value; }
+
+    public void setBlockSkipLast(boolean value) { this.blockSkipLast = value; }
+
     public void setRemovalRatio(Double value) { this.removalRatio = value; }
 
     public void setRemovalSeconds(Double value) { this.removalSeconds = value; }

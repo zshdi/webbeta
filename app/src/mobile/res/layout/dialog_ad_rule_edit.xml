@@ -335,6 +335,21 @@
             </androidx.appcompat.widget.LinearLayoutCompat>
 
             <com.google.android.material.checkbox.MaterialCheckBox
+                android:id="@+id/blockSkipFirst"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:checked="true"
+                android:text="@string/ad_rule_hls_skip_first" />
+
+            <com.google.android.material.checkbox.MaterialCheckBox
+                android:id="@+id/blockSkipLast"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:text="@string/ad_rule_hls_skip_last" />
+
+            <com.google.android.material.checkbox.MaterialCheckBox
                 android:id="@+id/blockRequireDiscontinuity"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"

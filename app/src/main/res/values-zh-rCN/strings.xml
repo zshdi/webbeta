@@ -2890,7 +2890,9 @@
     <string name="ad_rule_hls_min_duration">最短秒数</string>
     <string name="ad_rule_hls_max_duration">最长秒数</string>
     <string name="ad_rule_hls_require_discontinuity">要求 #EXT-X-DISCONTINUITY</string>
-    <string name="ad_rule_hls_warning">仅对完整点播清单生效。域名范围尽量收窄；多条块级规则重叠会导致全部删除作废。</string>
+    <string name="ad_rule_hls_skip_first">保护首块（防误删视频开头）</string>
+    <string name="ad_rule_hls_skip_last">保护尾块（片尾广告要删就不勾）</string>
+    <string name="ad_rule_hls_warning">仅对完整点播清单生效。域名范围尽量收窄；某条规则删除超限只会回退它自己，不影响其他规则。</string>
     <string name="ad_rule_hls_invalid_number">请输入有效数字</string>
     <string name="ad_rule_hls_invalid_range">最大值不能小于最小值</string>
     <string name="ad_rule_hls_host_required">请至少填写一个播放列表域名</string>

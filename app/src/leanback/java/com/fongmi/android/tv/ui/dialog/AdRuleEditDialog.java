@@ -87,6 +87,8 @@ public class AdRuleEditDialog extends BaseAlertDialog {
             binding.removalRatio.setText(rule.getRemovalRatio());
             binding.removalSeconds.setText(rule.getRemovalSeconds());
             binding.blockRequireDiscontinuity.setChecked(rule.isBlockRequireDiscontinuity());
+            binding.blockSkipFirst.setChecked(rule.isBlockSkipFirst());
+            binding.blockSkipLast.setChecked(rule.isBlockSkipLast());
         }
     }
 
@@ -111,8 +113,10 @@ public class AdRuleEditDialog extends BaseAlertDialog {
         wireTextDpadFocus(binding.blockMinDuration, binding.blockMaxSegments, binding.blockMaxDuration);
         wireTextDpadFocus(binding.blockMaxDuration, binding.blockMinDuration, binding.removalRatio);
         wireTextDpadFocus(binding.removalRatio, binding.blockMaxDuration, binding.removalSeconds);
-        wireTextDpadFocus(binding.removalSeconds, binding.removalRatio, binding.blockRequireDiscontinuity);
-        wireDpadFocus(binding.blockRequireDiscontinuity, binding.removalSeconds, binding.confirm, null, null);
+        wireTextDpadFocus(binding.removalSeconds, binding.removalRatio, binding.blockSkipFirst);
+        wireDpadFocus(binding.blockSkipFirst, binding.removalSeconds, binding.blockSkipLast, null, null);
+        wireDpadFocus(binding.blockSkipLast, binding.blockSkipFirst, binding.blockRequireDiscontinuity, null, null);
+        wireDpadFocus(binding.blockRequireDiscontinuity, binding.blockSkipLast, binding.confirm, null, null);
         wireDpadFocus(binding.cancel, binding.exclude, null, null, binding.confirm);
         wireDpadFocus(binding.confirm, binding.exclude, null, binding.cancel, null);
     }
@@ -180,6 +184,8 @@ public class AdRuleEditDialog extends BaseAlertDialog {
             target.setRemovalRatio("");
             target.setRemovalSeconds("");
             target.setBlockRequireDiscontinuity(true);
+            target.setBlockSkipFirst(true);
+            target.setBlockSkipLast(false);
         } else {
             List<String> playlistHosts = lines(binding.playlistHosts);
             List<String> hlsRegex = lines(binding.hlsSegmentRegex);
@@ -204,6 +210,8 @@ public class AdRuleEditDialog extends BaseAlertDialog {
             target.setRemovalRatio(text(binding.removalRatio));
             target.setRemovalSeconds(text(binding.removalSeconds));
             target.setBlockRequireDiscontinuity(binding.blockRequireDiscontinuity.isChecked());
+            target.setBlockSkipFirst(binding.blockSkipFirst.isChecked());
+            target.setBlockSkipLast(binding.blockSkipLast.isChecked());
             String error = validateHlsNumbers(target);
             if (error != null) {
                 Notify.show(error);

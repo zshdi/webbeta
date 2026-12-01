@@ -2835,7 +2835,9 @@
     <string name="ad_rule_hls_min_duration">最短秒數</string>
     <string name="ad_rule_hls_max_duration">最長秒數</string>
     <string name="ad_rule_hls_require_discontinuity">要求 #EXT-X-DISCONTINUITY</string>
-    <string name="ad_rule_hls_warning">僅對完整點播清單生效。網域範圍盡量收窄；多條區塊規則重疊會導致全部刪除作廢。</string>
+    <string name="ad_rule_hls_skip_first">保護首塊（防誤刪影片開頭）</string>
+    <string name="ad_rule_hls_skip_last">保護尾塊（片尾廣告要刪就不勾）</string>
+    <string name="ad_rule_hls_warning">僅對完整點播清單生效。網域範圍盡量收窄；某條規則刪除超限只會回退它自己，不影響其他規則。</string>
     <string name="ad_rule_hls_invalid_number">請輸入有效數字</string>
     <string name="ad_rule_hls_invalid_range">最大值不能小於最小值</string>
     <string name="ad_rule_hls_host_required">請至少填寫一個播放清單網域</string>

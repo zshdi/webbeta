@@ -2560,7 +2560,9 @@
     <string name="ad_rule_hls_min_duration">Min seconds</string>
     <string name="ad_rule_hls_max_duration">Max seconds</string>
     <string name="ad_rule_hls_require_discontinuity">Require #EXT-X-DISCONTINUITY</string>
-    <string name="ad_rule_hls_warning">Only applies to complete VOD playlists. Narrow the host range; overlapping block rules can disable all removals.</string>
+    <string name="ad_rule_hls_skip_first">Protect the first block (avoid deleting the opening)</string>
+    <string name="ad_rule_hls_skip_last">Protect the last block (uncheck to delete end-credits ads)</string>
+    <string name="ad_rule_hls_warning">Only applies to complete VOD playlists. Keep the host range narrow; a rule that removes too much is rolled back on its own without affecting other rules.</string>
     <string name="ad_rule_hls_invalid_number">Enter a valid number</string>
     <string name="ad_rule_hls_invalid_range">Maximum must be greater than or equal to minimum</string>
     <string name="ad_rule_hls_host_required">Enter at least one playlist host suffix</string>

@@ -86,6 +86,12 @@ public class UserAdRule {
     @SerializedName("blockRequireDiscontinuity")
     private boolean blockRequireDiscontinuity = true;
 
+    @SerializedName("blockSkipFirst")
+    private boolean blockSkipFirst = true;
+
+    @SerializedName("blockSkipLast")
+    private boolean blockSkipLast;
+
     @SerializedName("removalRatio")
     private String removalRatio;
 
@@ -166,6 +172,8 @@ public class UserAdRule {
         rule.setBlockUrlRegex(new ArrayList<>(getHlsSegmentRegex()));
         rule.setBlockMode(true);
         rule.setBlockRequireDiscontinuity(isBlockRequireDiscontinuity());
+        rule.setBlockSkipFirst(isBlockSkipFirst());
+        rule.setBlockSkipLast(isBlockSkipLast());
         rule.setBlockMinSegments(parseIntOrNull(getBlockMinSegments()));
         rule.setBlockMaxSegments(parseIntOrNull(getBlockMaxSegments()));
         rule.setBlockMinDuration(parseDoubleOrNull(getBlockMinDuration()));
@@ -305,6 +313,12 @@ public class UserAdRule {
 
     public boolean isBlockRequireDiscontinuity() { return blockRequireDiscontinuity; }
     public void setBlockRequireDiscontinuity(boolean value) { this.blockRequireDiscontinuity = value; }
+
+    public boolean isBlockSkipFirst() { return blockSkipFirst; }
+    public void setBlockSkipFirst(boolean value) { this.blockSkipFirst = value; }
+
+    public boolean isBlockSkipLast() { return blockSkipLast; }
+    public void setBlockSkipLast(boolean value) { this.blockSkipLast = value; }
 
     public String getRemovalRatio() { return removalRatio == null ? "" : removalRatio; }
     public void setRemovalRatio(String value) { this.removalRatio = value; }
