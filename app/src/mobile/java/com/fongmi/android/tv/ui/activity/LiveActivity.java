@@ -351,6 +351,7 @@ public class LiveActivity extends PlaybackActivity implements CustomKeyDown.List
         mBinding.control.action.video.setOnClickListener(this::onTrack);
         mBinding.control.action.source.setOnClickListener(view -> onFullscreenLiveSource());
         mBinding.control.action.line.setOnClickListener(view -> onLine());
+        mBinding.control.action.line.setOnLongClickListener(view -> onLineLong());
         mBinding.control.action.scale.setOnClickListener(view -> onScale());
         mBinding.control.action.speed.setOnClickListener(view -> onSpeed());
         mBinding.control.action.config.setOnClickListener(view -> onConfig());
@@ -897,6 +898,12 @@ public class LiveActivity extends PlaybackActivity implements CustomKeyDown.List
 
     private void onLine() {
         nextLine(false);
+    }
+
+    private boolean onLineLong() {
+        if (mChannel == null || mChannel.isOnly()) return true;
+        showLineDialog(mChannel);
+        return true;
     }
 
     private void onScale() {

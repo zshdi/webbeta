@@ -65,6 +65,7 @@ import com.fongmi.android.tv.ui.custom.CustomLiveListView;
 import com.fongmi.android.tv.ui.custom.CustomSeekView;
 import com.fongmi.android.tv.ui.custom.PlayerOsdController;
 import com.fongmi.android.tv.ui.dialog.HistoryDialog;
+import com.fongmi.android.tv.ui.dialog.ChoiceDialog;
 import com.fongmi.android.tv.ui.dialog.PlaybackSpeedDialog;
 import com.fongmi.android.tv.ui.dialog.LiveDialog;
 import com.fongmi.android.tv.ui.dialog.PassDialog;
@@ -245,6 +246,7 @@ public class LiveActivity extends PlaybackActivity implements GroupAdapter.OnCli
         mBinding.control.action.text.setDownListener(this::onSubtitleClick);
         mBinding.control.action.source.setOnClickListener(view -> onLiveSource());
         mBinding.control.action.line.setOnClickListener(view -> onLine());
+        mBinding.control.action.line.setOnLongClickListener(view -> onLineLong());
         mBinding.control.action.scale.setOnClickListener(view -> onScale());
         mBinding.control.action.speed.setOnClickListener(view -> onSpeed());
         mBinding.control.action.config.setOnClickListener(view -> onConfig());
@@ -523,6 +525,17 @@ public class LiveActivity extends PlaybackActivity implements GroupAdapter.OnCli
 
     private void onLine() {
         nextLine(false);
+    }
+
+    private boolean onLineLong() {
+        if (mChannel == null || mChannel.isOnly()) return true;
+        CharSequence[] lines = new CharSequence[mChannel.getUrls().size()];
+        for (int i = 0; i < lines.length; i++) {
+            String[] split = mChannel.getUrls().get(i).split("\\$");
+            lines[i] = split.length > 1 && !split[1].isEmpty() ? split[1] : ResUtil.getString(R.string.live_line, i + 1);
+        }
+        ChoiceDialog.showSingle(this, R.string.live_line_select, lines, mChannel.getIndex(), this::setLine);
+        return true;
     }
 
     private void onScale() {
@@ -1328,6 +1341,15 @@ public class LiveActivity extends PlaybackActivity implements GroupAdapter.OnCli
         mChannel.switchLine(true);
         if (show) showInfo();
         else setInfo();
+        fetch();
+    }
+
+    private void setLine(int position) {
+        if (mChannel == null || position < 0 || position >= mChannel.getUrls().size()) return;
+        if (mChannel.getIndex() == position) return;
+        resetLineFallback();
+        mChannel.setIndex(position);
+        setInfo();
         fetch();
     }
 

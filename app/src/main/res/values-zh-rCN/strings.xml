@@ -12,6 +12,7 @@
     <string name="live_pass">密码</string>
     <string name="live_refresh">刷新</string>
     <string name="live_line">线路 <xliff:g name="name">%s</xliff:g></string>
+    <string name="live_line_select">选择线路</string>
     <string name="live_control_source">直播源</string>
     <string name="live_control_source_named">直播源：<xliff:g name="name">%s</xliff:g></string>
 
