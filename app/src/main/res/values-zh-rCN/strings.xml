@@ -2890,6 +2890,10 @@
     <string name="ad_rule_hls_max_segments">最多段数</string>
     <string name="ad_rule_hls_min_duration">最短秒数</string>
     <string name="ad_rule_hls_max_duration">最长秒数</string>
+    <string name="ad_rule_hls_duration_fingerprints">精确时长指纹（逗号分隔，命中任一即删）</string>
+    <string name="ad_rule_hls_duration_fingerprints_hint">仅在广告块时长很固定时填写（如 16.0356 秒）。填了后块总时长必须接近这些值之一；多放几个值或留空用窗口更稳。</string>
+    <string name="ad_rule_hls_fingerprint_tolerance">指纹容差（秒）</string>
+    <string name="ad_rule_hls_invalid_fingerprint">时长指纹请用逗号分隔的数字，例如 16.0356, 22.5</string>
     <string name="ad_rule_hls_require_discontinuity">要求 #EXT-X-DISCONTINUITY</string>
     <string name="ad_rule_hls_skip_first">保护首块（防误删视频开头）</string>
     <string name="ad_rule_hls_skip_last">保护尾块（片尾广告要删就不勾）</string>

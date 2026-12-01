@@ -21,6 +21,10 @@ public class AdRuleEditDialogHlsTest {
         assertTrue(layout.contains("android:id=\"@+id/playlistHosts\""));
         assertTrue(layout.contains("android:id=\"@+id/blockMinSegments\""));
         assertTrue(layout.contains("android:id=\"@+id/blockMaxSegments\""));
+        assertTrue(layout.contains("android:id=\"@+id/blockDurationFingerprints\""));
+        assertTrue(layout.contains("android:id=\"@+id/blockFingerprintTolerance\""));
+        assertTrue(dialog.contains("setBlockDurationFingerprints(text(binding.blockDurationFingerprints))"));
+        assertTrue(dialog.contains("validFingerprints(rule.getBlockDurationFingerprints())"));
         assertTrue(dialog.contains("setRuleKind(hls ? UserAdRule.RULE_KIND_HLS : UserAdRule.RULE_KIND_WEB)"));
         assertTrue(dialog.contains("validateHlsNumbers(target)"));
     }
@@ -34,6 +38,9 @@ public class AdRuleEditDialogHlsTest {
         assertTrue(layout.contains("android:id=\"@+id/ruleKindHls\""));
         assertTrue(layout.contains("android:id=\"@+id/playlistHosts\""));
         assertTrue(layout.contains("android:id=\"@+id/blockRequireDiscontinuity\""));
+        assertTrue(layout.contains("android:id=\"@+id/blockDurationFingerprints\""));
+        assertTrue(layout.contains("android:id=\"@+id/blockFingerprintTolerance\""));
+        assertTrue(dialog.contains("wireTextDpadFocus(binding.blockDurationFingerprints"));
         assertTrue(dialog.contains("wireTextDpadFocus(binding.hlsName"));
         assertTrue(dialog.contains("setRuleKind(hls ? UserAdRule.RULE_KIND_HLS : UserAdRule.RULE_KIND_WEB)"));
     }

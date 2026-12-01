@@ -139,6 +139,42 @@ public class HlsBlockRuleTest {
         assertTrue(result.manifest().contains("ad-1.ts"));
     }
 
+    @Test
+    public void manualRuleBridgesDurationFingerprints() {
+        UserAdRule manual = UserAdRule.createManual("manual-fp");
+        manual.setRuleKind(UserAdRule.RULE_KIND_HLS);
+        manual.setPlaylistHosts(List.of("video.example.com"));
+        manual.setBlockMinSegments("2");
+        manual.setBlockMaxSegments("12");
+        manual.setBlockDurationFingerprints("16.0356, 22.5");
+        manual.setBlockFingerprintTolerance("0.5");
+
+        HlsAdRule compiled = manual.toHlsAdRule();
+        HlsManifestCleaner.Result result = HlsManifestCleaner.clean(
+                BASE_URL, MANIFEST, List.of(compiled.compile()));
+
+        assertTrue(result.changed());
+        assertFalse(result.manifest().contains("ad-1.ts"));
+        assertFalse(result.manifest().contains("ad-2.ts"));
+    }
+
+    @Test
+    public void manualRuleFingerprintsAcceptMixedSeparators() {
+        UserAdRule manual = UserAdRule.createManual("manual-fp-sep");
+        manual.setRuleKind(UserAdRule.RULE_KIND_HLS);
+        manual.setPlaylistHosts(List.of("video.example.com"));
+        manual.setBlockMinSegments("2");
+        manual.setBlockMaxSegments("12");
+        // 中文逗号 + 空格混合分隔，16.0356 命中 16 秒广告块
+        manual.setBlockDurationFingerprints("99.0，16.0356 22.5");
+
+        HlsManifestCleaner.Result result = HlsManifestCleaner.clean(
+                BASE_URL, MANIFEST, List.of(manual.toHlsAdRule().compile()));
+
+        assertTrue(result.changed());
+        assertFalse(result.manifest().contains("ad-1.ts"));
+    }
+
     @Test(expected = IllegalArgumentException.class)
     public void blockSegmentRangeBeyondSafetyCapIsRejected() {
         String json = "{"

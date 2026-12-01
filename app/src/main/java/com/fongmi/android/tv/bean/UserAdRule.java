@@ -83,6 +83,12 @@ public class UserAdRule {
     @SerializedName("blockMaxDuration")
     private String blockMaxDuration;
 
+    @SerializedName("blockDurationFingerprints")
+    private String blockDurationFingerprints;
+
+    @SerializedName("blockFingerprintTolerance")
+    private String blockFingerprintTolerance;
+
     @SerializedName("blockRequireDiscontinuity")
     private boolean blockRequireDiscontinuity = true;
 
@@ -178,6 +184,8 @@ public class UserAdRule {
         rule.setBlockMaxSegments(parseIntOrNull(getBlockMaxSegments()));
         rule.setBlockMinDuration(parseDoubleOrNull(getBlockMinDuration()));
         rule.setBlockMaxDuration(parseDoubleOrNull(getBlockMaxDuration()));
+        rule.setBlockDurationFingerprints(parseDoubles(getBlockDurationFingerprints()));
+        rule.setBlockFingerprintTolerance(parseDoubleOrNull(getBlockFingerprintTolerance()));
         rule.setRemovalRatio(parseDoubleOrNull(getRemovalRatio()));
         rule.setRemovalSeconds(parseDoubleOrNull(getRemovalSeconds()));
         return rule;
@@ -191,6 +199,18 @@ public class UserAdRule {
     private static Double parseDoubleOrNull(String value) {
         if (value == null || value.trim().isEmpty()) return null;
         try { return Double.valueOf(value.trim()); } catch (NumberFormatException e) { return null; }
+    }
+
+    /** 逗号分隔的精确时长指纹，容错解析：跳过非法项，全部非法按空处理。 */
+    private static List<Double> parseDoubles(String value) {
+        List<Double> result = new ArrayList<>();
+        if (value == null || value.trim().isEmpty()) return result;
+        for (String part : value.split("[,，\\s]+")) {
+            if (part.isEmpty()) continue;
+            Double parsed = parseDoubleOrNull(part);
+            if (parsed != null) result.add(parsed);
+        }
+        return result;
     }
 
     public String getId() {
@@ -310,6 +330,12 @@ public class UserAdRule {
 
     public String getBlockMaxDuration() { return blockMaxDuration == null ? "" : blockMaxDuration; }
     public void setBlockMaxDuration(String value) { this.blockMaxDuration = value; }
+
+    public String getBlockDurationFingerprints() { return blockDurationFingerprints == null ? "" : blockDurationFingerprints; }
+    public void setBlockDurationFingerprints(String value) { this.blockDurationFingerprints = value; }
+
+    public String getBlockFingerprintTolerance() { return blockFingerprintTolerance == null ? "" : blockFingerprintTolerance; }
+    public void setBlockFingerprintTolerance(String value) { this.blockFingerprintTolerance = value; }
 
     public boolean isBlockRequireDiscontinuity() { return blockRequireDiscontinuity; }
     public void setBlockRequireDiscontinuity(boolean value) { this.blockRequireDiscontinuity = value; }

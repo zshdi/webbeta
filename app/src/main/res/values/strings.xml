@@ -2560,6 +2560,10 @@
     <string name="ad_rule_hls_max_segments">Max segments</string>
     <string name="ad_rule_hls_min_duration">Min seconds</string>
     <string name="ad_rule_hls_max_duration">Max seconds</string>
+    <string name="ad_rule_hls_duration_fingerprints">Exact duration fingerprints (comma separated, any match deletes)</string>
+    <string name="ad_rule_hls_duration_fingerprints_hint">Only fill when an ad block has a stable duration (e.g. 16.0356). Leave empty to use the min/max window; multiple values are safer than one.</string>
+    <string name="ad_rule_hls_fingerprint_tolerance">Fingerprint tolerance (seconds)</string>
+    <string name="ad_rule_hls_invalid_fingerprint">Enter duration fingerprints as comma-separated numbers, e.g. 16.0356, 22.5</string>
     <string name="ad_rule_hls_require_discontinuity">Require #EXT-X-DISCONTINUITY</string>
     <string name="ad_rule_hls_skip_first">Protect the first block (avoid deleting the opening)</string>
     <string name="ad_rule_hls_skip_last">Protect the last block (uncheck to delete end-credits ads)</string>

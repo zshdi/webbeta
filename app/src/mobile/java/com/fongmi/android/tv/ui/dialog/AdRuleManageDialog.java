@@ -277,7 +277,8 @@ public class AdRuleManageDialog extends BaseAlertDialog implements AdRuleAdapter
                     + "\u3000块秒数：" + valueOrAny(item.getBlockMinDuration()) + " ～ " + valueOrAny(item.getBlockMaxDuration())
                     + "\n不连续标记：" + (item.isBlockRequireDiscontinuity() ? "是" : "否")
                     + "\u3000保护首块：" + (item.isBlockSkipFirst() ? "是" : "否")
-                    + "\u3000保护尾块：" + (item.isBlockSkipLast() ? "是" : "否");
+                    + "\u3000保护尾块：" + (item.isBlockSkipLast() ? "是" : "否")
+                    + fingerprintDetail(item);
             new WebHtvAlertDialogBuilder(requireActivity(), R.style.Theme_WebHTV_Dialog)
                     .setTitle(item.getName())
                     .setMessage(detail)
@@ -299,6 +300,13 @@ public class AdRuleManageDialog extends BaseAlertDialog implements AdRuleAdapter
 
     private static String valueOrAny(String value) {
         return value == null || value.isEmpty() ? "不限" : value;
+    }
+
+    private static String fingerprintDetail(UserAdRule item) {
+        String fp = item.getBlockDurationFingerprints().trim();
+        if (fp.isEmpty()) return "";
+        String tolerance = item.getBlockFingerprintTolerance().trim();
+        return "\n时长指纹：" + fp + (tolerance.isEmpty() ? "" : "　容差：" + tolerance + " 秒");
     }
 
     @Override

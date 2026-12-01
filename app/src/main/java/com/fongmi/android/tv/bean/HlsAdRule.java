@@ -111,6 +111,10 @@ public class HlsAdRule {
 
     public void setBlockRequireDiscontinuity(boolean value) { this.blockRequireDiscontinuity = value; }
 
+    public void setBlockDurationFingerprints(List<Double> value) { this.blockDurationFingerprints = value; }
+
+    public void setBlockFingerprintTolerance(Double value) { this.blockFingerprintTolerance = value; }
+
     public void setBlockMinSegments(Integer value) { this.blockMinSegments = value; }
 
     public void setBlockMaxSegments(Integer value) { this.blockMaxSegments = value; }
@@ -172,7 +176,10 @@ public class HlsAdRule {
     private static void putList(JsonObject json, String key, Collection<?> values) {
         if (values == null || values.isEmpty()) return;
         JsonArray array = new JsonArray();
-        for (Object value : values) array.add(String.valueOf(value));
+        for (Object value : values) {
+            if (value instanceof Number number) array.add(number);
+            else array.add(String.valueOf(value));
+        }
         json.add(key, array);
     }
 

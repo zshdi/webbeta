@@ -367,6 +367,12 @@ public class AdRuleManageDialog extends BaseAlertDialog implements AdRuleAdapter
                     + "\n\n" + getString(R.string.ad_rule_hls_min_duration) + " / " + getString(R.string.ad_rule_hls_max_duration)
                     + "\n" + valueOrAny(item.getBlockMinDuration()) + " ～ " + valueOrAny(item.getBlockMaxDuration())
                     + "\n\n" + getString(R.string.ad_rule_hls_require_discontinuity) + "\n" + (item.isBlockRequireDiscontinuity() ? "是" : "否");
+            String fp = item.getBlockDurationFingerprints().trim();
+            if (!fp.isEmpty()) {
+                String tolerance = item.getBlockFingerprintTolerance().trim();
+                detail += "\n\n" + getString(R.string.ad_rule_hls_duration_fingerprints) + "\n" + fp
+                        + (tolerance.isEmpty() ? "" : "\n" + getString(R.string.ad_rule_hls_fingerprint_tolerance) + "：" + tolerance);
+            }
             showTextDetail(item.getName(), detail, edit);
             return;
         }

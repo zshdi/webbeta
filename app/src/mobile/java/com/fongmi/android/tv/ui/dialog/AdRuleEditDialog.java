@@ -81,6 +81,8 @@ public class AdRuleEditDialog extends BaseAlertDialog {
             binding.blockMaxSegments.setText(rule.getBlockMaxSegments());
             binding.blockMinDuration.setText(rule.getBlockMinDuration());
             binding.blockMaxDuration.setText(rule.getBlockMaxDuration());
+            binding.blockDurationFingerprints.setText(rule.getBlockDurationFingerprints());
+            binding.blockFingerprintTolerance.setText(rule.getBlockFingerprintTolerance());
             binding.removalRatio.setText(rule.getRemovalRatio());
             binding.removalSeconds.setText(rule.getRemovalSeconds());
             binding.blockRequireDiscontinuity.setChecked(rule.isBlockRequireDiscontinuity());
@@ -131,6 +133,8 @@ public class AdRuleEditDialog extends BaseAlertDialog {
             target.setBlockMaxSegments("");
             target.setBlockMinDuration("");
             target.setBlockMaxDuration("");
+            target.setBlockDurationFingerprints("");
+            target.setBlockFingerprintTolerance("");
             target.setRemovalRatio("");
             target.setRemovalSeconds("");
             target.setBlockRequireDiscontinuity(true);
@@ -157,6 +161,8 @@ public class AdRuleEditDialog extends BaseAlertDialog {
             target.setBlockMaxSegments(text(binding.blockMaxSegments));
             target.setBlockMinDuration(text(binding.blockMinDuration));
             target.setBlockMaxDuration(text(binding.blockMaxDuration));
+            target.setBlockDurationFingerprints(text(binding.blockDurationFingerprints));
+            target.setBlockFingerprintTolerance(text(binding.blockFingerprintTolerance));
             target.setRemovalRatio(text(binding.removalRatio));
             target.setRemovalSeconds(text(binding.removalSeconds));
             target.setBlockRequireDiscontinuity(binding.blockRequireDiscontinuity.isChecked());
@@ -186,6 +192,9 @@ public class AdRuleEditDialog extends BaseAlertDialog {
         if (!rule.getBlockMinDuration().isEmpty() && minDur == null) return getString(R.string.ad_rule_hls_invalid_number);
         if (!rule.getBlockMaxDuration().isEmpty() && maxDur == null) return getString(R.string.ad_rule_hls_invalid_number);
         if (minDur != null && maxDur != null && maxDur < minDur) return getString(R.string.ad_rule_hls_invalid_range);
+        if (!validFingerprints(rule.getBlockDurationFingerprints())) return getString(R.string.ad_rule_hls_invalid_fingerprint);
+        Double tol = parseNonNegativeDouble(rule.getBlockFingerprintTolerance());
+        if (!rule.getBlockFingerprintTolerance().isEmpty() && tol == null) return getString(R.string.ad_rule_hls_invalid_number);
         Double ratio = parseNonNegativeDouble(rule.getRemovalRatio());
         if (!rule.getRemovalRatio().isEmpty() && (ratio == null || ratio <= 0 || ratio > 1)) {
             return getString(R.string.ad_rule_hls_invalid_ratio);
@@ -215,6 +224,15 @@ public class AdRuleEditDialog extends BaseAlertDialog {
         } catch (NumberFormatException e) {
             return null;
         }
+    }
+
+    private static boolean validFingerprints(String value) {
+        if (value == null || value.trim().isEmpty()) return true;
+        for (String part : value.split("[,，\\s]+")) {
+            if (part.isEmpty()) continue;
+            if (parseNonNegativeDouble(part) == null) return false;
+        }
+        return true;
     }
 
     private String text(android.widget.EditText view) {
