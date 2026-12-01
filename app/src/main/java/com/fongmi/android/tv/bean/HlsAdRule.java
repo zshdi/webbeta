@@ -62,6 +62,10 @@ public class HlsAdRule {
     private Boolean blockSkipLast;
     @SerializedName("blockUrlRegex")
     private List<String> blockUrlRegex;
+    @SerializedName("removalRatio")
+    private Double removalRatio;
+    @SerializedName("removalSeconds")
+    private Double removalSeconds;
 
     public static List<HlsAdRule> arrayFrom(JsonElement element) {
         Type type = TypeToken.getParameterized(List.class, HlsAdRule.class).getType();
@@ -111,6 +115,10 @@ public class HlsAdRule {
 
     public void setBlockMaxDuration(Double value) { this.blockMaxDuration = value; }
 
+    public void setRemovalRatio(Double value) { this.removalRatio = value; }
+
+    public void setRemovalSeconds(Double value) { this.removalSeconds = value; }
+
     public HlsManifestCleaner.Rule compile() {
         if (getId().isEmpty()) throw new IllegalArgumentException("Missing HLS rule id");
         if (!validStrings(playlistHostSuffixes) && !validStrings(playlistHostRegex)) {
@@ -123,6 +131,12 @@ public class HlsAdRule {
         if ((minDuration == null) != (maxDuration == null)) throw new IllegalArgumentException("Incomplete duration range");
         if (minDuration != null && (!Double.isFinite(minDuration) || !Double.isFinite(maxDuration)
                 || minDuration < 0 || maxDuration < minDuration)) throw new IllegalArgumentException("Invalid duration range");
+        if (removalRatio != null && (!Double.isFinite(removalRatio) || removalRatio <= 0 || removalRatio > 1)) {
+            throw new IllegalArgumentException("Invalid removal ratio");
+        }
+        if (removalSeconds != null && (!Double.isFinite(removalSeconds) || removalSeconds <= 0)) {
+            throw new IllegalArgumentException("Invalid removal seconds");
+        }
         int signals = signalCount();
         if (!blockMode && signals == 0) throw new IllegalArgumentException("Invalid minimum signals");
         if (!blockMode && (minimumSignals <= 0 || minimumSignals > signals)) throw new IllegalArgumentException("Invalid minimum signals");
@@ -136,6 +150,8 @@ public class HlsAdRule {
                 .requireCrossDomain(requireCrossDomain)
                 .minimumSignals(minimumSignals);
         if (minDuration != null && maxDuration != null) builder.durationRange(minDuration, maxDuration);
+        if (removalRatio != null) builder.removalRatio(removalRatio);
+        if (removalSeconds != null) builder.removalSeconds(removalSeconds);
         if (blockMode) configureBlock(builder);
         return builder.build();
     }

@@ -91,6 +91,7 @@ public class AdRuleManageDialog extends BaseAlertDialog implements AdRuleAdapter
     protected void initEvent() {
         binding.add.setOnClickListener(v -> onAddManual());
         binding.stats.setOnClickListener(v -> onStats());
+        binding.guardSettings.setOnClickListener(v -> HlsGuardDialog.create().show(requireActivity()));
         binding.importCandidates.setOnClickListener(v -> onImportCandidates());
         binding.enableImported.setOnClickListener(v -> onEnableImported());
         binding.disableImported.setOnClickListener(v -> onDisableImported());

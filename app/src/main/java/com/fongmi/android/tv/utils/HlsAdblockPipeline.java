@@ -88,8 +88,8 @@ public final class HlsAdblockPipeline {
      */
     static boolean isOverRemovalLimit(int removedCount, int totalSegments, double removedDurationSec) {
         boolean overRatio = totalSegments > 0
-                && (double) removedCount / totalSegments > HlsManifestCleaner.MAX_REMOVAL_RATIO;
-        boolean overDuration = removedDurationSec > HlsManifestCleaner.MAX_REMOVED_DURATION_SEC;
+                && (double) removedCount / totalSegments > com.fongmi.android.tv.api.config.HlsGuardConfig.getRemovalRatio();
+        boolean overDuration = removedDurationSec > com.fongmi.android.tv.api.config.HlsGuardConfig.getRemovalSeconds();
         return overRatio || overDuration;
     }
 

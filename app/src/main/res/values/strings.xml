@@ -2564,6 +2564,13 @@
     <string name="ad_rule_hls_invalid_number">Enter a valid number</string>
     <string name="ad_rule_hls_invalid_range">Maximum must be greater than or equal to minimum</string>
     <string name="ad_rule_hls_host_required">Enter at least one playlist host suffix</string>
+    <string name="ad_rule_hls_removal_ratio">Max removal ratio (0-1)</string>
+    <string name="ad_rule_hls_removal_seconds">Max removal seconds</string>
+    <string name="ad_rule_hls_guard_hint">Empty = use global default</string>
+    <string name="ad_rule_hls_invalid_ratio">Ratio must be between 0 and 1</string>
+    <string name="ad_rule_hls_guard_title">HLS anti-false-positive settings</string>
+    <string name="ad_rule_hls_guard_reset">Reset to default</string>
+    <string name="ad_rule_hls_guard_saved">HLS guard settings saved</string>
     <string name="ad_rule_empty_input">Fill in at least one field</string>
     <string name="ad_rule_invalid_regex">Invalid regular expression: %s</string>
     <string name="ad_rule_count">%d rules</string>

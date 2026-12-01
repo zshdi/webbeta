@@ -81,6 +81,8 @@ public class AdRuleEditDialog extends BaseAlertDialog {
             binding.blockMaxSegments.setText(rule.getBlockMaxSegments());
             binding.blockMinDuration.setText(rule.getBlockMinDuration());
             binding.blockMaxDuration.setText(rule.getBlockMaxDuration());
+            binding.removalRatio.setText(rule.getRemovalRatio());
+            binding.removalSeconds.setText(rule.getRemovalSeconds());
             binding.blockRequireDiscontinuity.setChecked(rule.isBlockRequireDiscontinuity());
         }
     }
@@ -127,6 +129,8 @@ public class AdRuleEditDialog extends BaseAlertDialog {
             target.setBlockMaxSegments("");
             target.setBlockMinDuration("");
             target.setBlockMaxDuration("");
+            target.setRemovalRatio("");
+            target.setRemovalSeconds("");
             target.setBlockRequireDiscontinuity(true);
         } else {
             List<String> playlistHosts = lines(binding.playlistHosts);
@@ -149,6 +153,8 @@ public class AdRuleEditDialog extends BaseAlertDialog {
             target.setBlockMaxSegments(text(binding.blockMaxSegments));
             target.setBlockMinDuration(text(binding.blockMinDuration));
             target.setBlockMaxDuration(text(binding.blockMaxDuration));
+            target.setRemovalRatio(text(binding.removalRatio));
+            target.setRemovalSeconds(text(binding.removalSeconds));
             target.setBlockRequireDiscontinuity(binding.blockRequireDiscontinuity.isChecked());
             String error = validateHlsNumbers(target);
             if (error != null) {
@@ -174,6 +180,14 @@ public class AdRuleEditDialog extends BaseAlertDialog {
         if (!rule.getBlockMinDuration().isEmpty() && minDur == null) return getString(R.string.ad_rule_hls_invalid_number);
         if (!rule.getBlockMaxDuration().isEmpty() && maxDur == null) return getString(R.string.ad_rule_hls_invalid_number);
         if (minDur != null && maxDur != null && maxDur < minDur) return getString(R.string.ad_rule_hls_invalid_range);
+        Double ratio = parseNonNegativeDouble(rule.getRemovalRatio());
+        if (!rule.getRemovalRatio().isEmpty() && (ratio == null || ratio <= 0 || ratio > 1)) {
+            return getString(R.string.ad_rule_hls_invalid_ratio);
+        }
+        Double guardSeconds = parseNonNegativeDouble(rule.getRemovalSeconds());
+        if (!rule.getRemovalSeconds().isEmpty() && (guardSeconds == null || guardSeconds <= 0)) {
+            return getString(R.string.ad_rule_hls_invalid_number);
+        }
         return null;
     }
 

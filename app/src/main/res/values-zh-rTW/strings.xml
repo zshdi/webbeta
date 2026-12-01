@@ -2839,6 +2839,13 @@
     <string name="ad_rule_hls_invalid_number">請輸入有效數字</string>
     <string name="ad_rule_hls_invalid_range">最大值不能小於最小值</string>
     <string name="ad_rule_hls_host_required">請至少填寫一個播放清單網域</string>
+    <string name="ad_rule_hls_removal_ratio">本規則最大刪除比例（0~1）</string>
+    <string name="ad_rule_hls_removal_seconds">本規則最大刪除秒數</string>
+    <string name="ad_rule_hls_guard_hint">留空 = 使用全域預設值</string>
+    <string name="ad_rule_hls_invalid_ratio">比例必須在 0~1 之間</string>
+    <string name="ad_rule_hls_guard_title">HLS 防誤殺設定</string>
+    <string name="ad_rule_hls_guard_reset">恢復預設</string>
+    <string name="ad_rule_hls_guard_saved">防誤殺設定已儲存</string>
     <string name="ad_rule_empty_input">至少填寫一項</string>
     <string name="ad_rule_invalid_regex">正則表達式無效：%s</string>
     <string name="ad_rule_count">%d 條規則</string>

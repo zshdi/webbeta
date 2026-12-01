@@ -1,5 +1,7 @@
 package com.fongmi.android.tv.utils;
 
+import com.fongmi.android.tv.api.config.HlsGuardConfig;
+
 import java.net.URI;
 import java.math.BigInteger;
 import java.util.ArrayList;
@@ -48,32 +50,71 @@ public final class HlsManifestCleaner {
         try {
             List<Node> nodes = parse(manifest);
             int segmentCount = 0;
-            int removedCount = 0;
-            double mediaOffsetSec = 0;
-            double removedDurationSec = 0;
-            Map<String, Long> ruleCounts = new LinkedHashMap<>();
-            List<RemovedSegment> removedSegments = new ArrayList<>();
+            for (Node node : nodes) if (node instanceof Segment) segmentCount++;
+            if (segmentCount == 0) return Result.fallback(manifest);
+
+            // 每条规则独立统计删除量：某条规则自己越界只回退它自己的删除，其他规则照常生效。
+            // 旧实现把所有规则的删除量加总后做全局判定，一条规则误删正片会让所有规则的删除作废
+            // （xgplay 的通用 blockMode 规则与专用规则 host 重叠即触发此问题）。
+            Map<Rule, Integer> perRuleCount = new HashMap<>();
+            Map<Rule, Double> perRuleDuration = new HashMap<>();
+            Map<Rule, List<Segment>> perRuleSegments = new HashMap<>();
             Map<Segment, Rule> blockMatched = matchBlocks(baseUrl, nodes, rules);
+            double mediaOffsetSec = 0;
+            Map<Segment, Double> segmentOffsets = new HashMap<>();
             for (Node node : nodes) {
                 if (!(node instanceof Segment segment)) continue;
-                segmentCount++;
+                segmentOffsets.put(segment, mediaOffsetSec);
+                mediaOffsetSec += segment.durationSec;
                 Rule matchedRule = blockMatched.get(segment);
                 if (matchedRule == null) matchedRule = matchRule(baseUrl, segment, rules);
                 if (matchedRule != null) {
+                    perRuleCount.merge(matchedRule, 1, Integer::sum);
+                    perRuleDuration.merge(matchedRule, segment.durationSec, Double::sum);
+                    perRuleSegments.computeIfAbsent(matchedRule, key -> new ArrayList<>()).add(segment);
+                }
+            }
+            if (perRuleCount.isEmpty()) return Result.unchanged(manifest);
+
+            Map<String, Long> ruleCounts = new LinkedHashMap<>();
+            List<RemovedSegment> removedSegments = new ArrayList<>();
+            int removedCount = 0;
+            double removedDurationSec = 0;
+            double globalRatioLimit = HlsGuardConfig.getRemovalRatio();
+            double globalDurationLimit = HlsGuardConfig.getRemovalSeconds();
+            for (Map.Entry<Rule, List<Segment>> entry : perRuleSegments.entrySet()) {
+                Rule rule = entry.getKey();
+                int count = perRuleCount.get(rule);
+                double duration = perRuleDuration.get(rule);
+                double ratioLimit = rule.removalRatio >= 0 ? rule.removalRatio : globalRatioLimit;
+                double durationLimit = rule.removalSeconds >= 0 ? rule.removalSeconds : globalDurationLimit;
+                // removedCount==segmentCount（整份清单被删）永远视为误杀，不受配置放宽。
+                boolean over = count == segmentCount || (ratioLimit >= 0 && (double) count / segmentCount > ratioLimit)
+                        || (durationLimit >= 0 && duration > durationLimit);
+                if (over) continue;
+                for (Segment segment : entry.getValue()) {
                     segment.removed = true;
                     removedCount++;
                     removedDurationSec += segment.durationSec;
-                    ruleCounts.merge(matchedRule.id, 1L, Long::sum);
                     URI resolved = URI.create(baseUrl).resolve(segment.uri);
                     String host = resolved.getHost() == null ? "" : resolved.getHost();
-                    removedSegments.add(new RemovedSegment(host, matchedRule.id, mediaOffsetSec, segment.durationSec));
+                    Double offset = segmentOffsets.get(segment);
+                    removedSegments.add(new RemovedSegment(host, rule.id, offset == null ? 0 : offset, segment.durationSec));
                 }
-                mediaOffsetSec += segment.durationSec;
+                ruleCounts.merge(rule.id, (long) count, Long::sum);
             }
-            if (removedCount == 0) return Result.unchanged(manifest);
-            if (segmentCount == 0 || removedCount == segmentCount || (double) removedCount / segmentCount > MAX_REMOVAL_RATIO
-                    || removedDurationSec > MAX_REMOVED_DURATION_SEC) {
-                return Result.fallback(manifest);
+            if (removedCount == 0) return Result.fallback(manifest);
+            // 顺序不变量：非直播清单若删除出现在保留分片之后，调整序号也无法保证连续播放，回退。
+            if (!manifest.contains("#EXT-X-ENDLIST")) {
+                boolean retainedSeen = false;
+                for (Node node : nodes) {
+                    if (!(node instanceof Segment segment)) continue;
+                    if (segment.removed) {
+                        if (retainedSeen) return Result.fallback(manifest);
+                    } else {
+                        retainedSeen = true;
+                    }
+                }
             }
             int mediaSequenceIncrement = 0;
             int discontinuitySequenceIncrement = 0;
@@ -394,6 +435,10 @@ public final class HlsManifestCleaner {
         private final boolean blockSkipFirst;
         private final boolean blockSkipLast;
         private final List<Pattern> blockUrlPatterns;
+        /** 本规则允许删除的分片比例上限；-1 表示使用全局默认值。 */
+        private final double removalRatio;
+        /** 本规则允许删除的总秒数上限；-1 表示使用全局默认值。 */
+        private final double removalSeconds;
 
         private Rule(Builder builder) {
             this.id = builder.id;
@@ -417,6 +462,8 @@ public final class HlsManifestCleaner {
             this.blockSkipFirst = builder.blockSkipFirst;
             this.blockSkipLast = builder.blockSkipLast;
             this.blockUrlPatterns = compilePatterns(builder.blockUrlPatterns);
+            this.removalRatio = builder.removalRatio;
+            this.removalSeconds = builder.removalSeconds;
         }
 
         private boolean hasDurationRange() { return !Double.isNaN(minDuration) && !Double.isNaN(maxDuration); }
@@ -463,6 +510,8 @@ public final class HlsManifestCleaner {
             private boolean blockSkipFirst = true;
             private boolean blockSkipLast;
             private List<String> blockUrlPatterns = List.of();
+            private double removalRatio = -1;
+            private double removalSeconds = -1;
 
             public Builder id(String value) { id = value == null || value.isBlank() ? "unnamed" : value; return this; }
             public Builder hostSuffixes(List<String> values) { hostSuffixes = values == null ? List.of() : values; return this; }
@@ -482,6 +531,10 @@ public final class HlsManifestCleaner {
             public Builder blockSkipFirst(boolean value) { blockSkipFirst = value; return this; }
             public Builder blockSkipLast(boolean value) { blockSkipLast = value; return this; }
             public Builder blockUrlPatterns(List<String> values) { blockUrlPatterns = values == null ? List.of() : values; return this; }
+            /** 本规则删除比例上限（0~1）；-1 或不调用表示使用全局默认值。 */
+            public Builder removalRatio(double value) { removalRatio = value; return this; }
+            /** 本规则删除总秒数上限；-1 或不调用表示使用全局默认值。 */
+            public Builder removalSeconds(double value) { removalSeconds = value; return this; }
             public Rule build() { return new Rule(this); }
         }
     }

@@ -86,6 +86,12 @@ public class UserAdRule {
     @SerializedName("blockRequireDiscontinuity")
     private boolean blockRequireDiscontinuity = true;
 
+    @SerializedName("removalRatio")
+    private String removalRatio;
+
+    @SerializedName("removalSeconds")
+    private String removalSeconds;
+
     public UserAdRule() {
         this.id = UUID.randomUUID().toString();
         this.createdAt = System.currentTimeMillis();
@@ -164,6 +170,8 @@ public class UserAdRule {
         rule.setBlockMaxSegments(parseIntOrNull(getBlockMaxSegments()));
         rule.setBlockMinDuration(parseDoubleOrNull(getBlockMinDuration()));
         rule.setBlockMaxDuration(parseDoubleOrNull(getBlockMaxDuration()));
+        rule.setRemovalRatio(parseDoubleOrNull(getRemovalRatio()));
+        rule.setRemovalSeconds(parseDoubleOrNull(getRemovalSeconds()));
         return rule;
     }
 
@@ -297,6 +305,12 @@ public class UserAdRule {
 
     public boolean isBlockRequireDiscontinuity() { return blockRequireDiscontinuity; }
     public void setBlockRequireDiscontinuity(boolean value) { this.blockRequireDiscontinuity = value; }
+
+    public String getRemovalRatio() { return removalRatio == null ? "" : removalRatio; }
+    public void setRemovalRatio(String value) { this.removalRatio = value; }
+
+    public String getRemovalSeconds() { return removalSeconds == null ? "" : removalSeconds; }
+    public void setRemovalSeconds(String value) { this.removalSeconds = value; }
 
     /**
      * 列表摘要：来源 · 域名 N · 广告规则 N · 白名单 N
