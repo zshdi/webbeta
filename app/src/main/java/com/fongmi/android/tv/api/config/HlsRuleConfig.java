@@ -4,6 +4,7 @@ import com.fongmi.android.tv.bean.HlsAdRule;
 import com.fongmi.android.tv.bean.HlsRulePackage;
 import com.fongmi.android.tv.bean.HlsRuleState;
 import com.fongmi.android.tv.bean.Rule;
+import com.fongmi.android.tv.bean.UserAdRule;
 import com.fongmi.android.tv.utils.RuleIdUtil;
 import com.fongmi.android.tv.utils.HlsManifestCleaner;
 import com.github.catvod.crawler.SpiderDebug;

@@ -5,6 +5,7 @@ import android.widget.LinearLayout;
 
 import androidx.annotation.NonNull;
 import androidx.fragment.app.FragmentActivity;
+import androidx.viewbinding.ViewBinding;
 
 import com.fongmi.android.tv.R;
 import com.fongmi.android.tv.api.config.HlsGuardConfig;
@@ -30,6 +31,11 @@ public class HlsGuardDialog extends BaseAlertDialog {
     @Override
     protected ViewBinding getBinding() {
         return null;
+    }
+
+    @Override
+    protected MaterialAlertDialogBuilder getBuilder() {
+        return new WebHtvAlertDialogBuilder(requireActivity(), R.style.Theme_WebHTV_Dialog);
     }
 
     @NonNull
