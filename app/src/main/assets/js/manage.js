@@ -14,7 +14,8 @@ let currentParent = '';
 let currentFile = '';
 let fileTreeExpanded = new Set(['']);
 let fileTreeCache = {};
-let fileTreeLoading = new Set();
+let fileTreeLoading = new Map();
+let fileTreeVersion = 0;
 let pendingDelFolder = null;
 let fileActionSeq = 0;
 let fileActionStore = {};
@@ -381,7 +382,8 @@ function resetViewState() {
     currentParent = '';
     fileTreeExpanded = new Set(['']);
     fileTreeCache = {};
-    fileTreeLoading = new Set();
+    fileTreeLoading = new Map();
+    fileTreeVersion++;
     syncLoadedKey = '';
     loginStateLoadedKey = '';
     loginStateExpanded = new Set(['app', 'sdcard']);
@@ -514,10 +516,42 @@ function renderFileBreadcrumb(path) {
     $('#fileUpBtn').prop('disabled', currentParent === '.');
 }
 
+function invalidateFileTree(path, removeTree) {
+    const key = syncNormalize(path);
+    const version = ++fileTreeVersion;
+    fileTreeLoading.clear();
+    if (!key) {
+        fileTreeCache = {};
+        fileTreeExpanded = new Set(['']);
+        fileSelection.clear();
+        return version;
+    }
+    if (!removeTree) {
+        delete fileTreeCache[parentPath(key)];
+        fileSelection.delete(key);
+        return version;
+    }
+    delete fileTreeCache[parentPath(key)];
+    Object.keys(fileTreeCache).forEach(cached => {
+        if (cached === key || cached.startsWith(key + '/')) delete fileTreeCache[cached];
+    });
+    Array.from(fileTreeExpanded).forEach(expanded => {
+        if (expanded === key || expanded.startsWith(key + '/')) fileTreeExpanded.delete(expanded);
+        else if (key === '' || key.startsWith(expanded + '/')) fileTreeExpanded.delete(expanded);
+    });
+    fileSelection.forEach(selected => {
+        const selectedKey = syncNormalize(selected);
+        if (selectedKey === key || selectedKey.startsWith(key + '/')) fileSelection.delete(selectedKey);
+    });
+    return version;
+}
 function loadFileTree(path = '') {
     path = syncNormalize(path);
-    if (fileTreeCache[path] || fileTreeLoading.has(path)) return;
-    fileTreeLoading.add(path);
+    const version = fileTreeVersion;
+    if (fileTreeCache[path]) return;
+    const pending = fileTreeLoading.get(path);
+    if (pending && pending.version === version) return;
+    fileTreeLoading.set(path, { version });
     const requestPath = path ? '/' + path : '';
     if (blockOfflineRemote(fileApi(requestPath), null)) {
         fileTreeLoading.delete(path);
@@ -525,15 +559,20 @@ function loadFileTree(path = '') {
     }
     $.ajax({ url: fileApi(requestPath), timeout: FILE_TIMEOUT, cache: false })
         .done(res => {
+            if (version !== fileTreeVersion) return;
             let data;
             try { data = parseJson(res); }
             catch (e) { warnToast('响应格式错误'); return; }
             fileTreeCache[path] = { path, parent: data.parent || '', items: data.files || [] };
             renderFileTree();
         })
-        .fail((xhr, status) => warnToast(requestError(xhr, status, '目录树加载失败')))
+        .fail((xhr, status) => {
+            if (version !== fileTreeVersion) return;
+            warnToast(requestError(xhr, status, '目录树加载失败'));
+        })
         .always(() => {
-        fileTreeLoading.delete(path);
+            const currentLoading = fileTreeLoading.get(path);
+            if (currentLoading && currentLoading.version === version) fileTreeLoading.delete(path);
         });
 }
 
@@ -667,7 +706,8 @@ function setFileRoot(root) {
     currentParent = '';
     fileTreeExpanded = new Set(['']);
     fileTreeCache = {};
-    fileTreeLoading = new Set();
+    fileTreeLoading = new Map();
+    fileTreeVersion++;
     clearFileSelection();
     listFile('');
 }
@@ -740,6 +780,7 @@ function confirmDelFolder(yes) {
     if (yes !== 1 || !pendingDelFolder) { pendingDelFolder = null; return; }
     const { path, refreshPath } = pendingDelFolder;
     pendingDelFolder = null;
+    invalidateFileTree(path, true);
     const remote = mode === 'remote' && !!target;
     postAction(remote ? '/manage/remote/delFolder' : '/delFolder', { ...(remote ? { target } : {}), root: fileRoot, path }, () => listFile(refreshPath), '删除失败');
 }
@@ -748,8 +789,10 @@ function showDelFileDialog(path) { currentFile = path; $('#delFileContent').text
 function confirmDelFile(yes) {
     closeDialog('delFile');
     if (yes !== 1) return;
+    const path = currentFile;
+    invalidateFileTree(path, false);
     const remote = mode === 'remote' && !!target;
-    postAction(remote ? '/manage/remote/delFile' : '/delFile', { ...(remote ? { target } : {}), root: fileRoot, path: currentFile }, () => listFile(currentRoot), '删除失败');
+    postAction(remote ? '/manage/remote/delFile' : '/delFile', { ...(remote ? { target } : {}), root: fileRoot, path }, () => listFile(currentRoot), '删除失败');
 }
 
 function closeFileActionMenu() {
