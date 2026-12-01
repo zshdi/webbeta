@@ -280,7 +280,7 @@ public class AdRuleManageDialog extends BaseAlertDialog implements AdRuleAdapter
                     .setTitle(item.getName())
                     .setMessage(detail)
                     .setPositiveButton(android.R.string.ok, null)
-                    .setNeutralButton(R.string.ad_rule_copy_rule, (dialog, which) -> copyHlsRuleJson(item.toHlsAdRule()))
+                    .setNeutralButton(R.string.ad_rule_copy_rule, (dialog, which) -> copyHlsRuleJson(item.toHlsAdRule(), false))
                     .setNegativeButton(R.string.ad_rule_edit_title, (dialog, which) -> {
                         if (editAction != null) editAction.run();
                     })
@@ -290,9 +290,9 @@ public class AdRuleManageDialog extends BaseAlertDialog implements AdRuleAdapter
         showRuleDetail(item.getName(), item.getSummary(), item.getHosts(), item.getRegex(), item.getExclude(), editAction);
     }
 
-    private void copyHlsRuleJson(HlsAdRule rule) {
+    private void copyHlsRuleJson(HlsAdRule rule, boolean builtin) {
         if (rule == null) return;
-        Util.copy(rule.exportJson());
+        Util.copy(rule.exportJson(builtin));
     }
 
     private static String valueOrAny(String value) {
@@ -315,7 +315,7 @@ public class AdRuleManageDialog extends BaseAlertDialog implements AdRuleAdapter
                 .setTitle(current.name().isBlank() ? current.id() : current.name())
                 .setMessage(getHlsRuleDetail(current))
                 .setPositiveButton(android.R.string.ok, null);
-        if (builtin != null) builder.setNeutralButton(R.string.ad_rule_copy_rule, (dialog, which) -> copyHlsRuleJson(builtin));
+        if (builtin != null) builder.setNeutralButton(R.string.ad_rule_copy_rule, (dialog, which) -> copyHlsRuleJson(builtin, true));
         builder.show();
     }
 

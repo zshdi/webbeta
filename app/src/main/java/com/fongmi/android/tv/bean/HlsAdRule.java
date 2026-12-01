@@ -130,14 +130,17 @@ public class HlsAdRule {
     /**
      * 导出为 hlsRules 可用的单条规则 JSON：只写有值的字段，数字/布尔保留原生类型。
      * 供规则详情「复制规则」使用，避免外部配置带上无意义字段。
+     *
+     * @param includeEnabledByDefault 仅内置规则包需要此字段（决定默认启用状态）；
+     *                                手动/外部配置规则靠 {@code enabled} 即可，不带该字段。
      */
-    public String exportJson() {
+    public String exportJson(boolean includeEnabledByDefault) {
         JsonObject json = new JsonObject();
         put(json, "id", id);
         put(json, "name", name);
         json.addProperty("version", version);
         json.addProperty("enabled", isEnabled());
-        json.addProperty("enabledByDefault", enabledByDefault);
+        if (includeEnabledByDefault) json.addProperty("enabledByDefault", enabledByDefault);
         putList(json, "playlistHostSuffixes", playlistHostSuffixes);
         putList(json, "playlistHostRegex", playlistHostRegex);
         putList(json, "hostSuffixes", hostSuffixes);
