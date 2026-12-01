@@ -24,109 +24,359 @@
             android:textSize="20sp"
             android:textStyle="bold" />
 
-        <com.google.android.material.textfield.TextInputLayout
+        <com.google.android.material.button.MaterialButtonToggleGroup
+            android:id="@+id/ruleKindGroup"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="20dp"
-            android:hint="@string/ad_rule_field_name"
-            android:textColorHint="?attr/colorOnSurfaceVariant"
-            app:boxBackgroundMode="outline"
-            app:boxStrokeColor="?attr/colorOutline"
-            app:hintTextColor="?attr/colorOnSurfaceVariant">
+            app:checkedButton="@id/ruleKindWeb"
+            app:singleSelection="true">
 
-            <com.google.android.material.textfield.TextInputEditText
-                android:id="@+id/name"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:inputType="text"
-                android:maxLines="1"
-                android:textColor="?attr/colorOnSurface"
-                android:textColorHint="?attr/colorOnSurfaceVariant"
-                android:textSize="14sp"
-                tools:text="我的规则" />
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/ruleKindWeb"
+                style="@style/Widget.WebHTV.Button.Outlined"
+                android:layout_width="0dp"
+                android:layout_height="44dp"
+                android:layout_weight="1"
+                android:text="@string/ad_rule_kind_web"
+                android:textAllCaps="false"
+                android:textSize="14sp" />
 
-        </com.google.android.material.textfield.TextInputLayout>
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/ruleKindHls"
+                style="@style/Widget.WebHTV.Button.Outlined"
+                android:layout_width="0dp"
+                android:layout_height="44dp"
+                android:layout_weight="1"
+                android:text="@string/ad_rule_kind_hls"
+                android:textAllCaps="false"
+                android:textSize="14sp" />
 
-        <com.google.android.material.textfield.TextInputLayout
+        </com.google.android.material.button.MaterialButtonToggleGroup>
+
+        <androidx.appcompat.widget.LinearLayoutCompat
+            android:id="@+id/webFields"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="14dp"
-            android:hint="@string/ad_rule_field_hosts"
-            android:textColorHint="?attr/colorOnSurfaceVariant"
-            app:boxBackgroundMode="outline"
-            app:boxStrokeColor="?attr/colorOutline"
-            app:helperText="@string/ad_rule_field_hosts_hint"
-            app:helperTextEnabled="true"
-            app:helperTextTextColor="?attr/colorOnSurfaceVariant"
-            app:hintTextColor="?attr/colorOnSurfaceVariant">
+            android:orientation="vertical">
 
-            <com.google.android.material.textfield.TextInputEditText
-                android:id="@+id/hosts"
+            <com.google.android.material.textfield.TextInputLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:gravity="top"
-                android:inputType="textMultiLine"
-                android:minLines="2"
-                android:textColor="?attr/colorOnSurface"
+                android:layout_marginTop="20dp"
+                android:hint="@string/ad_rule_field_name"
                 android:textColorHint="?attr/colorOnSurfaceVariant"
-                android:textSize="13sp"
-                tools:text="example.com&#10;ad.provider.net" />
+                app:boxBackgroundMode="outline"
+                app:boxStrokeColor="?attr/colorOutline"
+                app:hintTextColor="?attr/colorOnSurfaceVariant">
 
-        </com.google.android.material.textfield.TextInputLayout>
+                <com.google.android.material.textfield.TextInputEditText
+                    android:id="@+id/name"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:inputType="text"
+                    android:maxLines="1"
+                    android:textColor="?attr/colorOnSurface"
+                    android:textColorHint="?attr/colorOnSurfaceVariant"
+                    android:textSize="14sp"
+                    tools:text="我的规则" />
 
-        <com.google.android.material.textfield.TextInputLayout
+            </com.google.android.material.textfield.TextInputLayout>
+
+            <com.google.android.material.textfield.TextInputLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="14dp"
+                android:hint="@string/ad_rule_field_hosts"
+                android:textColorHint="?attr/colorOnSurfaceVariant"
+                app:boxBackgroundMode="outline"
+                app:boxStrokeColor="?attr/colorOutline"
+                app:helperText="@string/ad_rule_field_hosts_hint"
+                app:helperTextEnabled="true"
+                app:helperTextTextColor="?attr/colorOnSurfaceVariant"
+                app:hintTextColor="?attr/colorOnSurfaceVariant">
+
+                <com.google.android.material.textfield.TextInputEditText
+                    android:id="@+id/hosts"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="top"
+                    android:inputType="textMultiLine"
+                    android:minLines="2"
+                    android:textColor="?attr/colorOnSurface"
+                    android:textColorHint="?attr/colorOnSurfaceVariant"
+                    android:textSize="13sp"
+                    tools:text="example.com&#10;ad.provider.net" />
+
+            </com.google.android.material.textfield.TextInputLayout>
+
+            <com.google.android.material.textfield.TextInputLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="14dp"
+                android:hint="@string/ad_rule_field_regex"
+                android:textColorHint="?attr/colorOnSurfaceVariant"
+                app:boxBackgroundMode="outline"
+                app:boxStrokeColor="?attr/colorOutline"
+                app:helperText="@string/ad_rule_field_regex_hint"
+                app:helperTextEnabled="true"
+                app:helperTextTextColor="?attr/colorOnSurfaceVariant"
+                app:hintTextColor="?attr/colorOnSurfaceVariant">
+
+                <com.google.android.material.textfield.TextInputEditText
+                    android:id="@+id/regex"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="top"
+                    android:inputType="textMultiLine"
+                    android:minLines="2"
+                    android:textColor="?attr/colorOnSurface"
+                    android:textColorHint="?attr/colorOnSurfaceVariant"
+                    android:textSize="13sp"
+                    tools:text=".*\\.mp4\\?ad=.*&#10;.*\/preroll\/.*" />
+
+            </com.google.android.material.textfield.TextInputLayout>
+
+            <com.google.android.material.textfield.TextInputLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="14dp"
+                android:hint="@string/ad_rule_field_exclude"
+                android:textColorHint="?attr/colorOnSurfaceVariant"
+                app:boxBackgroundMode="outline"
+                app:boxStrokeColor="?attr/colorOutline"
+                app:helperText="@string/ad_rule_field_exclude_hint"
+                app:helperTextEnabled="true"
+                app:helperTextTextColor="?attr/colorOnSurfaceVariant"
+                app:hintTextColor="?attr/colorOnSurfaceVariant">
+
+                <com.google.android.material.textfield.TextInputEditText
+                    android:id="@+id/exclude"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="top"
+                    android:inputType="textMultiLine"
+                    android:minLines="2"
+                    android:textColor="?attr/colorOnSurface"
+                    android:textColorHint="?attr/colorOnSurfaceVariant"
+                    android:textSize="13sp"
+                    tools:text=".*trailer.*&#10;.*preview.*" />
+
+            </com.google.android.material.textfield.TextInputLayout>
+
+        </androidx.appcompat.widget.LinearLayoutCompat>
+
+        <androidx.appcompat.widget.LinearLayoutCompat
+            android:id="@+id/hlsFields"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="14dp"
-            android:hint="@string/ad_rule_field_regex"
-            android:textColorHint="?attr/colorOnSurfaceVariant"
-            app:boxBackgroundMode="outline"
-            app:boxStrokeColor="?attr/colorOutline"
-            app:helperText="@string/ad_rule_field_regex_hint"
-            app:helperTextEnabled="true"
-            app:helperTextTextColor="?attr/colorOnSurfaceVariant"
-            app:hintTextColor="?attr/colorOnSurfaceVariant">
+            android:orientation="vertical"
+            android:visibility="gone">
 
-            <com.google.android.material.textfield.TextInputEditText
-                android:id="@+id/regex"
+            <com.google.android.material.textfield.TextInputLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:gravity="top"
-                android:inputType="textMultiLine"
-                android:minLines="2"
-                android:textColor="?attr/colorOnSurface"
+                android:layout_marginTop="20dp"
+                android:hint="@string/ad_rule_hls_name"
                 android:textColorHint="?attr/colorOnSurfaceVariant"
-                android:textSize="13sp"
-                tools:text=".*\\.mp4\\?ad=.*&#10;.*\/preroll\/.*" />
+                app:boxBackgroundMode="outline"
+                app:boxStrokeColor="?attr/colorOutline"
+                app:hintTextColor="?attr/colorOnSurfaceVariant">
 
-        </com.google.android.material.textfield.TextInputLayout>
+                <com.google.android.material.textfield.TextInputEditText
+                    android:id="@+id/hlsName"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:inputType="text"
+                    android:maxLines="1"
+                    android:textColor="?attr/colorOnSurface"
+                    android:textColorHint="?attr/colorOnSurfaceVariant"
+                    android:textSize="14sp"
+                    tools:text="我的 HLS 规则" />
 
-        <com.google.android.material.textfield.TextInputLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="14dp"
-            android:hint="@string/ad_rule_field_exclude"
-            android:textColorHint="?attr/colorOnSurfaceVariant"
-            app:boxBackgroundMode="outline"
-            app:boxStrokeColor="?attr/colorOutline"
-            app:helperText="@string/ad_rule_field_exclude_hint"
-            app:helperTextEnabled="true"
-            app:helperTextTextColor="?attr/colorOnSurfaceVariant"
-            app:hintTextColor="?attr/colorOnSurfaceVariant">
+            </com.google.android.material.textfield.TextInputLayout>
 
-            <com.google.android.material.textfield.TextInputEditText
-                android:id="@+id/exclude"
+            <com.google.android.material.textfield.TextInputLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:gravity="top"
-                android:inputType="textMultiLine"
-                android:minLines="2"
-                android:textColor="?attr/colorOnSurface"
+                android:layout_marginTop="14dp"
+                android:hint="@string/ad_rule_hls_playlist_hosts"
                 android:textColorHint="?attr/colorOnSurfaceVariant"
-                android:textSize="13sp"
-                tools:text=".*trailer.*&#10;.*preview.*" />
+                app:boxBackgroundMode="outline"
+                app:boxStrokeColor="?attr/colorOutline"
+                app:helperText="@string/ad_rule_hls_playlist_hosts_hint"
+                app:helperTextEnabled="true"
+                app:helperTextTextColor="?attr/colorOnSurfaceVariant"
+                app:hintTextColor="?attr/colorOnSurfaceVariant">
 
-        </com.google.android.material.textfield.TextInputLayout>
+                <com.google.android.material.textfield.TextInputEditText
+                    android:id="@+id/playlistHosts"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="top"
+                    android:inputType="textMultiLine"
+                    android:minLines="2"
+                    android:textColor="?attr/colorOnSurface"
+                    android:textColorHint="?attr/colorOnSurfaceVariant"
+                    android:textSize="13sp"
+                    tools:text="xgplay20.dibgrt.com&#10;dibgrt.com" />
+
+            </com.google.android.material.textfield.TextInputLayout>
+
+            <com.google.android.material.textfield.TextInputLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="14dp"
+                android:hint="@string/ad_rule_hls_segment_regex"
+                android:textColorHint="?attr/colorOnSurfaceVariant"
+                app:boxBackgroundMode="outline"
+                app:boxStrokeColor="?attr/colorOutline"
+                app:helperText="@string/ad_rule_hls_optional_hint"
+                app:helperTextEnabled="true"
+                app:helperTextTextColor="?attr/colorOnSurfaceVariant"
+                app:hintTextColor="?attr/colorOnSurfaceVariant">
+
+                <com.google.android.material.textfield.TextInputEditText
+                    android:id="@+id/hlsSegmentRegex"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="top"
+                    android:inputType="textMultiLine"
+                    android:minLines="2"
+                    android:textColor="?attr/colorOnSurface"
+                    android:textColorHint="?attr/colorOnSurfaceVariant"
+                    android:textSize="13sp"
+                    tools:text="/adjump/&#10;.*\/ad\/.*" />
+
+            </com.google.android.material.textfield.TextInputLayout>
+
+            <androidx.appcompat.widget.LinearLayoutCompat
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="14dp"
+                android:orientation="horizontal">
+
+                <com.google.android.material.textfield.TextInputLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:layout_marginEnd="6dp"
+                    android:hint="@string/ad_rule_hls_min_segments"
+                    android:textColorHint="?attr/colorOnSurfaceVariant"
+                    app:boxBackgroundMode="outline"
+                    app:boxStrokeColor="?attr/colorOutline"
+                    app:hintTextColor="?attr/colorOnSurfaceVariant">
+
+                    <com.google.android.material.textfield.TextInputEditText
+                        android:id="@+id/blockMinSegments"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:inputType="number"
+                        android:maxLines="1"
+                        android:textColor="?attr/colorOnSurface"
+                        android:textSize="13sp"
+                        tools:text="2" />
+
+                </com.google.android.material.textfield.TextInputLayout>
+
+                <com.google.android.material.textfield.TextInputLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:layout_marginStart="6dp"
+                    android:hint="@string/ad_rule_hls_max_segments"
+                    android:textColorHint="?attr/colorOnSurfaceVariant"
+                    app:boxBackgroundMode="outline"
+                    app:boxStrokeColor="?attr/colorOutline"
+                    app:hintTextColor="?attr/colorOnSurfaceVariant">
+
+                    <com.google.android.material.textfield.TextInputEditText
+                        android:id="@+id/blockMaxSegments"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:inputType="number"
+                        android:maxLines="1"
+                        android:textColor="?attr/colorOnSurface"
+                        android:textSize="13sp"
+                        tools:text="4" />
+
+                </com.google.android.material.textfield.TextInputLayout>
+
+            </androidx.appcompat.widget.LinearLayoutCompat>
+
+            <androidx.appcompat.widget.LinearLayoutCompat
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="14dp"
+                android:orientation="horizontal">
+
+                <com.google.android.material.textfield.TextInputLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:layout_marginEnd="6dp"
+                    android:hint="@string/ad_rule_hls_min_duration"
+                    android:textColorHint="?attr/colorOnSurfaceVariant"
+                    app:boxBackgroundMode="outline"
+                    app:boxStrokeColor="?attr/colorOutline"
+                    app:hintTextColor="?attr/colorOnSurfaceVariant">
+
+                    <com.google.android.material.textfield.TextInputEditText
+                        android:id="@+id/blockMinDuration"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:inputType="numberDecimal"
+                        android:maxLines="1"
+                        android:textColor="?attr/colorOnSurface"
+                        android:textSize="13sp"
+                        tools:text="1" />
+
+                </com.google.android.material.textfield.TextInputLayout>
+
+                <com.google.android.material.textfield.TextInputLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:layout_marginStart="6dp"
+                    android:hint="@string/ad_rule_hls_max_duration"
+                    android:textColorHint="?attr/colorOnSurfaceVariant"
+                    app:boxBackgroundMode="outline"
+                    app:boxStrokeColor="?attr/colorOutline"
+                    app:hintTextColor="?attr/colorOnSurfaceVariant">
+
+                    <com.google.android.material.textfield.TextInputEditText
+                        android:id="@+id/blockMaxDuration"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:inputType="numberDecimal"
+                        android:maxLines="1"
+                        android:textColor="?attr/colorOnSurface"
+                        android:textSize="13sp"
+                        tools:text="30" />
+
+                </com.google.android.material.textfield.TextInputLayout>
+
+            </androidx.appcompat.widget.LinearLayoutCompat>
+
+            <com.google.android.material.checkbox.MaterialCheckBox
+                android:id="@+id/blockRequireDiscontinuity"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="14dp"
+                android:checked="true"
+                android:text="@string/ad_rule_hls_require_discontinuity"
+                android:textColor="?attr/colorOnSurface"
+                android:textSize="14sp" />
+
+            <com.google.android.material.textview.MaterialTextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:text="@string/ad_rule_hls_warning"
+                android:textColor="?attr/colorOnSurfaceVariant"
+                android:textSize="12sp" />
+
+        </androidx.appcompat.widget.LinearLayoutCompat>
 
         <androidx.appcompat.widget.LinearLayoutCompat
             android:layout_width="match_parent"

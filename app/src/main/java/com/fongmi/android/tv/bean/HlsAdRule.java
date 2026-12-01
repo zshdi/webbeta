@@ -73,15 +73,43 @@ public class HlsAdRule {
         return id == null ? "" : id;
     }
 
+    public void setId(String value) { this.id = value; }
+
     public String getName() { return name == null ? "" : name; }
+
+    public void setName(String value) { this.name = value; }
 
     public int getVersion() { return version; }
 
+    public void setVersion(int value) { this.version = value; }
+
     public boolean isEnabledByDefault() { return enabledByDefault; }
+
+    public void setEnabledByDefault(boolean value) { this.enabledByDefault = value; }
 
     public boolean isEnabled() {
         return Boolean.TRUE.equals(enabled);
     }
+
+    public void setEnabled(boolean value) { this.enabled = value; }
+
+    public void setPlaylistHostSuffixes(List<String> value) { this.playlistHostSuffixes = value; }
+
+    public void setSegmentUrlRegex(List<String> value) { this.segmentUrlRegex = value; }
+
+    public void setBlockUrlRegex(List<String> value) { this.blockUrlRegex = value; }
+
+    public void setBlockMode(boolean value) { this.blockMode = value; }
+
+    public void setBlockRequireDiscontinuity(boolean value) { this.blockRequireDiscontinuity = value; }
+
+    public void setBlockMinSegments(Integer value) { this.blockMinSegments = value; }
+
+    public void setBlockMaxSegments(Integer value) { this.blockMaxSegments = value; }
+
+    public void setBlockMinDuration(Double value) { this.blockMinDuration = value; }
+
+    public void setBlockMaxDuration(Double value) { this.blockMaxDuration = value; }
 
     public HlsManifestCleaner.Rule compile() {
         if (getId().isEmpty()) throw new IllegalArgumentException("Missing HLS rule id");

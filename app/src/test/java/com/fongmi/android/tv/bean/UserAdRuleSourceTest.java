@@ -14,7 +14,7 @@ public class UserAdRuleSourceTest {
     public void oldRuleWithoutSourceRemainsManual() {
         UserAdRule rule = new Gson().fromJson("{\"name\":\"旧规则\"}", UserAdRule.class);
 
-        assertEquals("手动添加 · 域名 0 · 广告规则 0 · 白名单 0", rule.getSummary());
+        assertEquals("手动添加 · 网页 · 域名 0 · 广告规则 0 · 白名单 0", rule.getSummary());
     }
 
     @Test
@@ -26,7 +26,7 @@ public class UserAdRuleSourceTest {
 
         UserAdRule rule = UserAdRule.fromImportedCandidate(candidate);
 
-        assertEquals("接口导入 · 我的接口 · 域名 0 · 广告规则 0 · 白名单 0", rule.getSummary());
+        assertEquals("接口导入 · 我的接口 · 网页 · 域名 0 · 广告规则 0 · 白名单 0", rule.getSummary());
     }
 
     @Test

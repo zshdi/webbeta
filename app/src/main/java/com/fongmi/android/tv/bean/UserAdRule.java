@@ -18,6 +18,9 @@ public class UserAdRule {
     public static final String SOURCE_INTERFACE_ADS = "interface_ads";
     public static final String SOURCE_INTERFACE_RULE = "interface_rule";
 
+    public static final String RULE_KIND_WEB = "web";
+    public static final String RULE_KIND_HLS = "hls";
+
     public static boolean isInterfaceSource(String source) {
         return SOURCE_INTERFACE_ADS.equals(source) || SOURCE_INTERFACE_RULE.equals(source);
     }
@@ -54,6 +57,34 @@ public class UserAdRule {
 
     @SerializedName("enabled")
     private boolean enabled = true; // 默认 true
+
+    /**
+     * 规则用途：web = 本地 HTML / WebView URL 规则；hls = HLS 清单规则。
+     * 老规则没有该字段，默认按 web 处理，保持历史行为。
+     */
+    @SerializedName("ruleKind")
+    private String ruleKind = RULE_KIND_WEB;
+
+    @SerializedName("playlistHosts")
+    private List<String> playlistHosts;
+
+    @SerializedName("hlsSegmentRegex")
+    private List<String> hlsSegmentRegex;
+
+    @SerializedName("blockMinSegments")
+    private String blockMinSegments;
+
+    @SerializedName("blockMaxSegments")
+    private String blockMaxSegments;
+
+    @SerializedName("blockMinDuration")
+    private String blockMinDuration;
+
+    @SerializedName("blockMaxDuration")
+    private String blockMaxDuration;
+
+    @SerializedName("blockRequireDiscontinuity")
+    private boolean blockRequireDiscontinuity = true;
 
     public UserAdRule() {
         this.id = UUID.randomUUID().toString();
@@ -111,6 +142,39 @@ public class UserAdRule {
                 new ArrayList<>(getExclude()),    // exclude(正片) → Rule.regex
                 new ArrayList<>(getRegex())       // regex(广告) → Rule.exclude
         );
+    }
+
+    /**
+     * 手动 HLS 规则转成配置规则结构，复用 HlsAdRule 的校验与 builder 装配。
+     * 播放列表域名优先用 HLS 专用字段，未填时兼容使用普通 hosts。
+     */
+    public HlsAdRule toHlsAdRule() {
+        HlsAdRule rule = new HlsAdRule();
+        rule.setId("manual:" + getId());
+        rule.setName(getName());
+        rule.setVersion(1);
+        rule.setEnabledByDefault(true);
+        rule.setEnabled(true);
+        List<String> scope = getPlaylistHosts().isEmpty() ? getHosts() : getPlaylistHosts();
+        rule.setPlaylistHostSuffixes(new ArrayList<>(scope));
+        rule.setBlockUrlRegex(new ArrayList<>(getHlsSegmentRegex()));
+        rule.setBlockMode(true);
+        rule.setBlockRequireDiscontinuity(isBlockRequireDiscontinuity());
+        rule.setBlockMinSegments(parseIntOrNull(getBlockMinSegments()));
+        rule.setBlockMaxSegments(parseIntOrNull(getBlockMaxSegments()));
+        rule.setBlockMinDuration(parseDoubleOrNull(getBlockMinDuration()));
+        rule.setBlockMaxDuration(parseDoubleOrNull(getBlockMaxDuration()));
+        return rule;
+    }
+
+    private static Integer parseIntOrNull(String value) {
+        if (value == null || value.trim().isEmpty()) return null;
+        try { return Integer.valueOf(value.trim()); } catch (NumberFormatException e) { return null; }
+    }
+
+    private static Double parseDoubleOrNull(String value) {
+        if (value == null || value.trim().isEmpty()) return null;
+        try { return Double.valueOf(value.trim()); } catch (NumberFormatException e) { return null; }
     }
 
     public String getId() {
@@ -201,12 +265,46 @@ public class UserAdRule {
         this.enabled = enabled;
     }
 
+    public String getRuleKind() {
+        return RULE_KIND_HLS.equals(ruleKind) ? RULE_KIND_HLS : RULE_KIND_WEB;
+    }
+
+    public void setRuleKind(String ruleKind) {
+        this.ruleKind = ruleKind;
+    }
+
+    public boolean isHlsRule() {
+        return RULE_KIND_HLS.equals(getRuleKind());
+    }
+
+    public List<String> getPlaylistHosts() { return playlistHosts == null ? Collections.emptyList() : playlistHosts; }
+    public void setPlaylistHosts(List<String> playlistHosts) { this.playlistHosts = playlistHosts; }
+
+    public List<String> getHlsSegmentRegex() { return hlsSegmentRegex == null ? Collections.emptyList() : hlsSegmentRegex; }
+    public void setHlsSegmentRegex(List<String> hlsSegmentRegex) { this.hlsSegmentRegex = hlsSegmentRegex; }
+
+    public String getBlockMinSegments() { return blockMinSegments == null ? "" : blockMinSegments; }
+    public void setBlockMinSegments(String value) { this.blockMinSegments = value; }
+
+    public String getBlockMaxSegments() { return blockMaxSegments == null ? "" : blockMaxSegments; }
+    public void setBlockMaxSegments(String value) { this.blockMaxSegments = value; }
+
+    public String getBlockMinDuration() { return blockMinDuration == null ? "" : blockMinDuration; }
+    public void setBlockMinDuration(String value) { this.blockMinDuration = value; }
+
+    public String getBlockMaxDuration() { return blockMaxDuration == null ? "" : blockMaxDuration; }
+    public void setBlockMaxDuration(String value) { this.blockMaxDuration = value; }
+
+    public boolean isBlockRequireDiscontinuity() { return blockRequireDiscontinuity; }
+    public void setBlockRequireDiscontinuity(boolean value) { this.blockRequireDiscontinuity = value; }
+
     /**
      * 列表摘要：来源 · 域名 N · 广告规则 N · 白名单 N
      */
     public String getSummary() {
         String label = SOURCE_AI.equals(source) ? "AI 识别" : isInterfaceSource(source) ? "接口导入" : "手动添加";
         if (!getSourceName().isEmpty()) label += " · " + getSourceName();
+        label += isHlsRule() ? " · HLS" : " · 网页";
         return label + " · 域名 " + getHosts().size() + " · 广告规则 " + getRegex().size() + " · 白名单 " + getExclude().size();
     }
 }

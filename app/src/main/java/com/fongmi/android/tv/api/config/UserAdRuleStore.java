@@ -99,8 +99,19 @@ public class UserAdRuleStore {
     public static List<Rule> toRules() {
         return load().stream()
                 .filter(UserAdRule::isEnabled)
+                .filter(r -> !r.isHlsRule())
                 .filter(r -> !r.getHosts().isEmpty() || !r.getRegex().isEmpty() || !r.getExclude().isEmpty())
                 .map(UserAdRule::toRule)
+                .collect(Collectors.toList());
+    }
+
+    /**
+     * 手动 HLS 规则：仅交给 HLS 清洗器，不参与 WebView / Sniffer 规则合并。
+     */
+    public static List<UserAdRule> hlsRules() {
+        return load().stream()
+                .filter(UserAdRule::isEnabled)
+                .filter(UserAdRule::isHlsRule)
                 .collect(Collectors.toList());
     }
 
@@ -110,6 +121,7 @@ public class UserAdRuleStore {
     public static List<String> toAds() {
         return load().stream()
                 .filter(UserAdRule::isEnabled)
+                .filter(r -> !r.isHlsRule())
                 .filter(r -> !UserAdRule.SOURCE_INTERFACE_RULE.equals(r.getSource()))
                 .flatMap(r -> r.getHosts().stream())
                 .filter(h -> h != null && !h.trim().isEmpty())

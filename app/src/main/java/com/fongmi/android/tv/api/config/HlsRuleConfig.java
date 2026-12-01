@@ -59,6 +59,7 @@ public final class HlsRuleConfig {
         compileBuiltin(builtin, overrides, compiled, summaries);
         compileExternal("vod", VodConfig.get().getConfig().getUrl(), VodConfig.get().getHlsRules(), overrides, compiled, summaries);
         compileExternal("live", LiveConfig.get().getConfig().getUrl(), LiveConfig.get().getHlsRules(), overrides, compiled, summaries);
+        compileManualHlsRules(UserAdRuleStore.hlsRules(), overrides, compiled, summaries);
         compileLegacyRules(RuleConfig.get().getRules(), compiled);
         boolean fallbackEnabled = !Boolean.FALSE.equals(overrides.get(LEGACY_FALLBACK_KEY));
         summaries.add(new Entry(LEGACY_FALLBACK_KEY, LEGACY_FALLBACK_KEY,
@@ -88,6 +89,17 @@ public final class HlsRuleConfig {
 
     static String legacyRuleId(Rule rule) {
         return LEGACY_RULE_PREFIX + RuleIdUtil.computeRuleId(rule);
+    }
+
+    private static void compileManualHlsRules(List<UserAdRule> manualRules, Map<String, Boolean> overrides,
+                                          List<HlsManifestCleaner.Rule> output, List<Entry> summaries) {
+        for (UserAdRule manual : manualRules) {
+            if (manual == null) continue;
+            HlsAdRule hls = manual.toHlsAdRule();
+            String key = HlsRuleState.key("manual", "user_ad_rules", hls.getId());
+            Boolean override = overrides.get(key);
+            compileOne(key, "manual", hls, override == null ? hls.isEnabled() : override, output, summaries);
+        }
     }
 
     private static void compileBuiltin(HlsRulePackage rulePackage, Map<String, Boolean> overrides,

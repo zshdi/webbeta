@@ -4,6 +4,7 @@ import android.content.Context;
 import android.graphics.Color;
 import android.graphics.drawable.ColorDrawable;
 import android.view.Gravity;
+import android.view.View;
 import android.view.Window;
 import android.view.WindowManager;
 
@@ -61,12 +62,32 @@ public class AdRuleEditDialog extends BaseAlertDialog {
 
     @Override
     protected void initView() {
+        boolean hls = rule != null && rule.isHlsRule();
+        binding.ruleKindGroup.check(hls ? R.id.ruleKindHls : R.id.ruleKindWeb);
+        applyKindVisibility(hls);
+        binding.ruleKindGroup.addOnButtonCheckedListener((group, checkedId, isChecked) -> {
+            if (!isChecked) return;
+            applyKindVisibility(checkedId == R.id.ruleKindHls);
+        });
         if (rule != null) {
             binding.name.setText(rule.getName());
             binding.hosts.setText(String.join("\n", rule.getHosts()));
             binding.regex.setText(String.join("\n", rule.getRegex()));
             binding.exclude.setText(String.join("\n", rule.getExclude()));
+            binding.hlsName.setText(rule.getName());
+            binding.playlistHosts.setText(String.join("\n", rule.getPlaylistHosts()));
+            binding.hlsSegmentRegex.setText(String.join("\n", rule.getHlsSegmentRegex()));
+            binding.blockMinSegments.setText(rule.getBlockMinSegments());
+            binding.blockMaxSegments.setText(rule.getBlockMaxSegments());
+            binding.blockMinDuration.setText(rule.getBlockMinDuration());
+            binding.blockMaxDuration.setText(rule.getBlockMaxDuration());
+            binding.blockRequireDiscontinuity.setChecked(rule.isBlockRequireDiscontinuity());
         }
+    }
+
+    private void applyKindVisibility(boolean hls) {
+        binding.webFields.setVisibility(hls ? View.GONE : View.VISIBLE);
+        binding.hlsFields.setVisibility(hls ? View.VISIBLE : View.GONE);
     }
 
     @Override
@@ -76,29 +97,104 @@ public class AdRuleEditDialog extends BaseAlertDialog {
     }
 
     private void onConfirm() {
-        String name = text(binding.name);
+        boolean hls = binding.ruleKindGroup.getCheckedButtonId() == R.id.ruleKindHls;
+        String name = text(hls ? binding.hlsName : binding.name);
         if (name.isEmpty()) name = "手动规则_" + System.currentTimeMillis();
-        List<String> hosts = lines(binding.hosts);
-        List<String> regex = lines(binding.regex);
-        List<String> exclude = lines(binding.exclude);
-        if (hosts.isEmpty() && regex.isEmpty() && exclude.isEmpty()) {
-            Notify.show(R.string.ad_rule_empty_input);
-            return;
-        }
-        String badRegex = firstInvalidRegex(regex, exclude);
-        if (badRegex != null) {
-            Notify.show(getString(R.string.ad_rule_invalid_regex, badRegex));
-            return;
-        }
+
         UserAdRule target = rule != null ? rule : UserAdRule.createManual(name);
         target.setName(name);
-        target.setHosts(hosts);
-        target.setRegex(regex);
-        target.setExclude(exclude);
+        target.setRuleKind(hls ? UserAdRule.RULE_KIND_HLS : UserAdRule.RULE_KIND_WEB);
+
+        if (!hls) {
+            List<String> hosts = lines(binding.hosts);
+            List<String> regex = lines(binding.regex);
+            List<String> exclude = lines(binding.exclude);
+            if (hosts.isEmpty() && regex.isEmpty() && exclude.isEmpty()) {
+                Notify.show(R.string.ad_rule_empty_input);
+                return;
+            }
+            String badRegex = firstInvalidRegex(regex, exclude);
+            if (badRegex != null) {
+                Notify.show(getString(R.string.ad_rule_invalid_regex, badRegex));
+                return;
+            }
+            target.setHosts(hosts);
+            target.setRegex(regex);
+            target.setExclude(exclude);
+            target.setPlaylistHosts(List.of());
+            target.setHlsSegmentRegex(List.of());
+            target.setBlockMinSegments("");
+            target.setBlockMaxSegments("");
+            target.setBlockMinDuration("");
+            target.setBlockMaxDuration("");
+            target.setBlockRequireDiscontinuity(true);
+        } else {
+            List<String> playlistHosts = lines(binding.playlistHosts);
+            List<String> hlsRegex = lines(binding.hlsSegmentRegex);
+            if (playlistHosts.isEmpty()) {
+                Notify.show(R.string.ad_rule_hls_host_required);
+                return;
+            }
+            String badRegex = firstInvalidRegex(hlsRegex);
+            if (badRegex != null) {
+                Notify.show(getString(R.string.ad_rule_invalid_regex, badRegex));
+                return;
+            }
+            target.setPlaylistHosts(playlistHosts);
+            target.setHlsSegmentRegex(hlsRegex);
+            target.setHosts(List.of());
+            target.setRegex(List.of());
+            target.setExclude(List.of());
+            target.setBlockMinSegments(text(binding.blockMinSegments));
+            target.setBlockMaxSegments(text(binding.blockMaxSegments));
+            target.setBlockMinDuration(text(binding.blockMinDuration));
+            target.setBlockMaxDuration(text(binding.blockMaxDuration));
+            target.setBlockRequireDiscontinuity(binding.blockRequireDiscontinuity.isChecked());
+            String error = validateHlsNumbers(target);
+            if (error != null) {
+                Notify.show(error);
+                return;
+            }
+        }
+
         if (rule != null) UserAdRuleStore.update(target);
         else UserAdRuleStore.add(target);
         dismiss();
         if (callback != null) callback.onRuleSaved();
+    }
+
+    private String validateHlsNumbers(UserAdRule rule) {
+        Integer minSeg = parsePositiveInt(rule.getBlockMinSegments());
+        Integer maxSeg = parsePositiveInt(rule.getBlockMaxSegments());
+        if (!rule.getBlockMinSegments().isEmpty() && minSeg == null) return getString(R.string.ad_rule_hls_invalid_number);
+        if (!rule.getBlockMaxSegments().isEmpty() && maxSeg == null) return getString(R.string.ad_rule_hls_invalid_number);
+        if (minSeg != null && maxSeg != null && maxSeg < minSeg) return getString(R.string.ad_rule_hls_invalid_range);
+        Double minDur = parseNonNegativeDouble(rule.getBlockMinDuration());
+        Double maxDur = parseNonNegativeDouble(rule.getBlockMaxDuration());
+        if (!rule.getBlockMinDuration().isEmpty() && minDur == null) return getString(R.string.ad_rule_hls_invalid_number);
+        if (!rule.getBlockMaxDuration().isEmpty() && maxDur == null) return getString(R.string.ad_rule_hls_invalid_number);
+        if (minDur != null && maxDur != null && maxDur < minDur) return getString(R.string.ad_rule_hls_invalid_range);
+        return null;
+    }
+
+    private static Integer parsePositiveInt(String value) {
+        if (value == null || value.trim().isEmpty()) return null;
+        try {
+            int parsed = Integer.parseInt(value.trim());
+            return parsed > 0 ? parsed : null;
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
+    private static Double parseNonNegativeDouble(String value) {
+        if (value == null || value.trim().isEmpty()) return null;
+        try {
+            double parsed = Double.parseDouble(value.trim());
+            return parsed >= 0 && Double.isFinite(parsed) ? parsed : null;
+        } catch (NumberFormatException e) {
+            return null;
+        }
     }
 
     private String text(android.widget.EditText view) {

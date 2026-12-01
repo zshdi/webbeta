@@ -267,7 +267,28 @@ public class AdRuleManageDialog extends BaseAlertDialog implements AdRuleAdapter
     public void onUserRuleClick(UserAdRule item) {
         Runnable editAction = UserAdRule.SOURCE_MANUAL.equals(item.getSource())
                 ? () -> AdRuleEditDialog.create(item).show(requireActivity(), this::onRuleEdited) : null;
+        if (item.isHlsRule()) {
+            String detail = item.getSummary()
+                    + "\n\n播放列表域名\n" + listText(item.getPlaylistHosts())
+                    + "\n\n分片 URL 正则\n" + listText(item.getHlsSegmentRegex())
+                    + "\n\n块段数\n" + valueOrAny(item.getBlockMinSegments()) + " ～ " + valueOrAny(item.getBlockMaxSegments())
+                    + "\n\n块秒数\n" + valueOrAny(item.getBlockMinDuration()) + " ～ " + valueOrAny(item.getBlockMaxDuration())
+                    + "\n\n要求不连续标记\n" + (item.isBlockRequireDiscontinuity() ? "是" : "否");
+            new WebHtvAlertDialogBuilder(requireActivity(), R.style.Theme_WebHTV_Dialog)
+                    .setTitle(item.getName())
+                    .setMessage(detail)
+                    .setPositiveButton(android.R.string.ok, null)
+                    .setNeutralButton(R.string.ad_rule_edit_title, (dialog, which) -> {
+                        if (editAction != null) editAction.run();
+                    })
+                    .show();
+            return;
+        }
         showRuleDetail(item.getName(), item.getSummary(), item.getHosts(), item.getRegex(), item.getExclude(), editAction);
+    }
+
+    private static String valueOrAny(String value) {
+        return value == null || value.isEmpty() ? "不限" : value;
     }
 
     @Override

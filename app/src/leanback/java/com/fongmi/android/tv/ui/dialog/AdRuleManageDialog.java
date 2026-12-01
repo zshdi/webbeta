@@ -357,7 +357,23 @@ public class AdRuleManageDialog extends BaseAlertDialog implements AdRuleAdapter
         Runnable edit = UserAdRule.SOURCE_MANUAL.equals(item.getSource())
                 ? () -> AdRuleEditDialog.create(item).show(requireActivity(), this::onRuleEdited)
                 : null;
+        if (item.isHlsRule()) {
+            String detail = item.getSummary()
+                    + "\n\n" + getString(R.string.ad_rule_hls_playlist_hosts) + "\n" + listText(item.getPlaylistHosts())
+                    + "\n\n" + getString(R.string.ad_rule_hls_segment_regex) + "\n" + listText(item.getHlsSegmentRegex())
+                    + "\n\n" + getString(R.string.ad_rule_hls_min_segments) + " / " + getString(R.string.ad_rule_hls_max_segments)
+                    + "\n" + valueOrAny(item.getBlockMinSegments()) + " ～ " + valueOrAny(item.getBlockMaxSegments())
+                    + "\n\n" + getString(R.string.ad_rule_hls_min_duration) + " / " + getString(R.string.ad_rule_hls_max_duration)
+                    + "\n" + valueOrAny(item.getBlockMinDuration()) + " ～ " + valueOrAny(item.getBlockMaxDuration())
+                    + "\n\n" + getString(R.string.ad_rule_hls_require_discontinuity) + "\n" + (item.isBlockRequireDiscontinuity() ? "是" : "否");
+            showTextDetail(item.getName(), detail, edit);
+            return;
+        }
         showRuleDetail(item.getName(), item.getSummary(), item.getHosts(), item.getRegex(), List.of(), item.getExclude(), edit);
+    }
+
+    private static String valueOrAny(String value) {
+        return value == null || value.isEmpty() ? "不限" : value;
     }
 
     private void showDefaultRuleDetail(Rule rule) {
