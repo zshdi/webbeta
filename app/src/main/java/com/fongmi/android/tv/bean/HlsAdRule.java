@@ -148,6 +148,8 @@ public class HlsAdRule {
         putList(json, "blockUrlRegex", blockUrlRegex);
         json.addProperty("blockMode", blockMode);
         json.addProperty("blockRequireDiscontinuity", blockRequireDiscontinuity);
+        if (blockSkipFirst != null) json.addProperty("blockSkipFirst", blockSkipFirst);
+        if (blockSkipLast != null) json.addProperty("blockSkipLast", blockSkipLast);
         putNum(json, "blockMinSegments", blockMinSegments);
         putNum(json, "blockMaxSegments", blockMaxSegments);
         putNum(json, "blockMinDuration", blockMinDuration);
