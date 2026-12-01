@@ -4,6 +4,7 @@ import java.net.URI;
 import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -52,10 +53,12 @@ public final class HlsManifestCleaner {
             double removedDurationSec = 0;
             Map<String, Long> ruleCounts = new LinkedHashMap<>();
             List<RemovedSegment> removedSegments = new ArrayList<>();
+            Map<Segment, Rule> blockMatched = matchBlocks(baseUrl, nodes, rules);
             for (Node node : nodes) {
                 if (!(node instanceof Segment segment)) continue;
                 segmentCount++;
-                Rule matchedRule = matchRule(baseUrl, segment, rules);
+                Rule matchedRule = blockMatched.get(segment);
+                if (matchedRule == null) matchedRule = matchRule(baseUrl, segment, rules);
                 if (matchedRule != null) {
                     segment.removed = true;
                     removedCount++;
@@ -156,6 +159,90 @@ public final class HlsManifestCleaner {
         pending.clear();
     }
 
+    /**
+     * 按 #EXT-X-DISCONTINUITY 边界把分片分块，用配置化的块级规则整块删除。
+     * 只有显式开启 blockMode 的规则参与；segment 级规则行为不变。
+     */
+    private static Map<Segment, Rule> matchBlocks(String baseUrl, List<Node> nodes, List<Rule> rules) {
+        Map<Segment, Rule> matched = new HashMap<>();
+        boolean anyBlockRule = false;
+        for (Rule rule : rules) if (rule.blockMode) { anyBlockRule = true; break; }
+        if (!anyBlockRule) return matched;
+        URI base = URI.create(baseUrl);
+        String baseHost = base.getHost() == null ? "" : base.getHost().toLowerCase(Locale.US);
+        List<Block> blocks = splitBlocks(nodes);
+        for (int i = 0; i < blocks.size(); i++) {
+            Block block = blocks.get(i);
+            for (Rule rule : rules) {
+                if (!rule.blockMode || !inScope(rule, baseHost)) continue;
+                if (rule.blockSkipFirst && i == 0) continue;
+                if (rule.blockSkipLast && i == blocks.size() - 1) continue;
+                if (!blockMatches(base, rule, block)) continue;
+                for (Segment segment : block.segments) matched.put(segment, rule);
+                break;
+            }
+        }
+        return matched;
+    }
+
+    private static List<Block> splitBlocks(List<Node> nodes) {
+        List<Block> blocks = new ArrayList<>();
+        List<Segment> current = new ArrayList<>();
+        double duration = 0;
+        for (Node node : nodes) {
+            if (!(node instanceof Segment segment)) continue;
+            if (segment.discontinuityBefore && !current.isEmpty()) {
+                blocks.add(new Block(current, duration));
+                current = new ArrayList<>();
+                duration = 0;
+            }
+            current.add(segment);
+            duration += segment.durationSec;
+        }
+        if (!current.isEmpty()) blocks.add(new Block(current, duration));
+        return blocks;
+    }
+
+    private static boolean blockMatches(URI base, Rule rule, Block block) {
+        int size = block.segments.size();
+        if (rule.hasBlockSegmentRange() && (size < rule.blockMinSegments || size > rule.blockMaxSegments)) return false;
+        if (rule.hasBlockDurationRange() && (block.durationSec < rule.blockMinDuration || block.durationSec > rule.blockMaxDuration)) return false;
+        if (!rule.blockFingerprints.isEmpty()) {
+            boolean hit = false;
+            for (double fingerprint : rule.blockFingerprints) {
+                if (Math.abs(block.durationSec - fingerprint) <= rule.blockFingerprintTolerance) { hit = true; break; }
+            }
+            if (!hit) return false;
+        }
+        if (rule.blockRequireDiscontinuity && !block.startsWithDiscontinuity) return false;
+        if (!rule.blockUrlPatterns.isEmpty()) {
+            boolean hit = false;
+            for (Segment segment : block.segments) {
+                if (matchesPattern(base.resolve(segment.uri).toString(), rule.blockUrlPatterns)) { hit = true; break; }
+            }
+            if (!hit) return false;
+        }
+        return true;
+    }
+
+    private static boolean inScope(Rule rule, String baseHost) {
+        boolean scopedBySuffix = !rule.playlistHostSuffixes.isEmpty() && matchesHost(baseHost, rule.playlistHostSuffixes);
+        boolean scopedByPattern = !rule.playlistHostPatterns.isEmpty() && matchesPattern(baseHost, rule.playlistHostPatterns);
+        if ((!rule.playlistHostSuffixes.isEmpty() || !rule.playlistHostPatterns.isEmpty()) && !scopedBySuffix && !scopedByPattern) return false;
+        return true;
+    }
+
+    private static final class Block {
+        final List<Segment> segments;
+        final double durationSec;
+        final boolean startsWithDiscontinuity;
+        Block(List<Segment> segments, double durationSec) {
+            this.segments = segments;
+            this.durationSec = durationSec;
+            this.startsWithDiscontinuity = !segments.isEmpty() && segments.get(0).discontinuityBefore;
+        }
+    }
+
     private static Rule matchRule(String baseUrl, Segment segment, List<Rule> rules) {
         URI base = URI.create(baseUrl);
         URI resolved = base.resolve(segment.uri);
@@ -163,9 +250,7 @@ public final class HlsManifestCleaner {
         String host = resolved.getHost() == null ? "" : resolved.getHost().toLowerCase(Locale.US);
         String baseHost = base.getHost() == null ? "" : base.getHost().toLowerCase(Locale.US);
         for (Rule rule : rules) {
-            boolean scopedBySuffix = !rule.playlistHostSuffixes.isEmpty() && matchesHost(baseHost, rule.playlistHostSuffixes);
-            boolean scopedByPattern = !rule.playlistHostPatterns.isEmpty() && matchesPattern(baseHost, rule.playlistHostPatterns);
-            if ((!rule.playlistHostSuffixes.isEmpty() || !rule.playlistHostPatterns.isEmpty()) && !scopedBySuffix && !scopedByPattern) continue;
+            if (rule.blockMode || !inScope(rule, baseHost)) continue;
             int signals = 0;
             if (matchesHost(host, rule.hostSuffixes)) signals++;
             if (matchesPattern(url, rule.segmentUrlPatterns)) signals++;
@@ -180,6 +265,8 @@ public final class HlsManifestCleaner {
     private static boolean matchesHost(String host, List<String> suffixes) {
         for (String suffix : suffixes) {
             String value = suffix.toLowerCase(Locale.US);
+            if (value.startsWith(".")) value = value.substring(1);
+            if (value.isEmpty()) continue;
             if (host.equals(value) || host.endsWith("." + value)) return true;
         }
         return false;
@@ -296,6 +383,17 @@ public final class HlsManifestCleaner {
         private final double maxDuration;
         private final boolean requireDiscontinuity;
         private final boolean requireCrossDomain;
+        private final boolean blockMode;
+        private final boolean blockRequireDiscontinuity;
+        private final int blockMinSegments;
+        private final int blockMaxSegments;
+        private final double blockMinDuration;
+        private final double blockMaxDuration;
+        private final List<Double> blockFingerprints;
+        private final double blockFingerprintTolerance;
+        private final boolean blockSkipFirst;
+        private final boolean blockSkipLast;
+        private final List<Pattern> blockUrlPatterns;
 
         private Rule(Builder builder) {
             this.id = builder.id;
@@ -308,9 +406,22 @@ public final class HlsManifestCleaner {
             this.maxDuration = builder.maxDuration;
             this.requireDiscontinuity = builder.requireDiscontinuity;
             this.requireCrossDomain = builder.requireCrossDomain;
+            this.blockMode = builder.blockMode;
+            this.blockRequireDiscontinuity = builder.blockRequireDiscontinuity;
+            this.blockMinSegments = builder.blockMinSegments;
+            this.blockMaxSegments = builder.blockMaxSegments;
+            this.blockMinDuration = builder.blockMinDuration;
+            this.blockMaxDuration = builder.blockMaxDuration;
+            this.blockFingerprints = List.copyOf(builder.blockFingerprints);
+            this.blockFingerprintTolerance = builder.blockFingerprintTolerance;
+            this.blockSkipFirst = builder.blockSkipFirst;
+            this.blockSkipLast = builder.blockSkipLast;
+            this.blockUrlPatterns = compilePatterns(builder.blockUrlPatterns);
         }
 
         private boolean hasDurationRange() { return !Double.isNaN(minDuration) && !Double.isNaN(maxDuration); }
+        private boolean hasBlockSegmentRange() { return blockMinSegments > 0 && blockMaxSegments > 0; }
+        private boolean hasBlockDurationRange() { return !Double.isNaN(blockMinDuration) && !Double.isNaN(blockMaxDuration); }
 
         private static boolean looksDangerous(String value) {
             return value.contains(".*.*") || value.contains(".+.+") || value.matches(".*\\([^)]*[+*][^)]*\\)[+*].*");
@@ -341,6 +452,17 @@ public final class HlsManifestCleaner {
             private double maxDuration = Double.NaN;
             private boolean requireDiscontinuity;
             private boolean requireCrossDomain;
+            private boolean blockMode;
+            private boolean blockRequireDiscontinuity;
+            private int blockMinSegments = -1;
+            private int blockMaxSegments = -1;
+            private double blockMinDuration = Double.NaN;
+            private double blockMaxDuration = Double.NaN;
+            private List<Double> blockFingerprints = List.of();
+            private double blockFingerprintTolerance = 0.5;
+            private boolean blockSkipFirst = true;
+            private boolean blockSkipLast;
+            private List<String> blockUrlPatterns = List.of();
 
             public Builder id(String value) { id = value == null || value.isBlank() ? "unnamed" : value; return this; }
             public Builder hostSuffixes(List<String> values) { hostSuffixes = values == null ? List.of() : values; return this; }
@@ -351,6 +473,15 @@ public final class HlsManifestCleaner {
             public Builder requireDiscontinuity(boolean value) { requireDiscontinuity = value; return this; }
             public Builder requireCrossDomain(boolean value) { requireCrossDomain = value; return this; }
             public Builder minimumSignals(int value) { minimumSignals = value; return this; }
+            public Builder blockMode(boolean value) { blockMode = value; return this; }
+            public Builder blockRequireDiscontinuity(boolean value) { blockRequireDiscontinuity = value; return this; }
+            public Builder blockSegmentRange(int min, int max) { blockMinSegments = min; blockMaxSegments = max; return this; }
+            public Builder blockDurationRange(double min, double max) { blockMinDuration = min; blockMaxDuration = max; return this; }
+            public Builder blockFingerprints(List<Double> values) { blockFingerprints = values == null ? List.of() : values; return this; }
+            public Builder blockFingerprintTolerance(double value) { blockFingerprintTolerance = value; return this; }
+            public Builder blockSkipFirst(boolean value) { blockSkipFirst = value; return this; }
+            public Builder blockSkipLast(boolean value) { blockSkipLast = value; return this; }
+            public Builder blockUrlPatterns(List<String> values) { blockUrlPatterns = values == null ? List.of() : values; return this; }
             public Rule build() { return new Rule(this); }
         }
     }

@@ -40,6 +40,28 @@ public class HlsAdRule {
     private int minimumSignals;
     @SerializedName("enabled")
     private Boolean enabled;
+    @SerializedName("blockMode")
+    private boolean blockMode;
+    @SerializedName("blockRequireDiscontinuity")
+    private boolean blockRequireDiscontinuity;
+    @SerializedName("blockMinSegments")
+    private Integer blockMinSegments;
+    @SerializedName("blockMaxSegments")
+    private Integer blockMaxSegments;
+    @SerializedName("blockMinDuration")
+    private Double blockMinDuration;
+    @SerializedName("blockMaxDuration")
+    private Double blockMaxDuration;
+    @SerializedName("blockDurationFingerprints")
+    private List<Double> blockDurationFingerprints;
+    @SerializedName("blockFingerprintTolerance")
+    private Double blockFingerprintTolerance;
+    @SerializedName("blockSkipFirst")
+    private Boolean blockSkipFirst;
+    @SerializedName("blockSkipLast")
+    private Boolean blockSkipLast;
+    @SerializedName("blockUrlRegex")
+    private List<String> blockUrlRegex;
 
     public static List<HlsAdRule> arrayFrom(JsonElement element) {
         Type type = TypeToken.getParameterized(List.class, HlsAdRule.class).getType();
@@ -74,7 +96,8 @@ public class HlsAdRule {
         if (minDuration != null && (!Double.isFinite(minDuration) || !Double.isFinite(maxDuration)
                 || minDuration < 0 || maxDuration < minDuration)) throw new IllegalArgumentException("Invalid duration range");
         int signals = signalCount();
-        if (signals == 0 || minimumSignals <= 0 || minimumSignals > signals) throw new IllegalArgumentException("Invalid minimum signals");
+        if (!blockMode && signals == 0) throw new IllegalArgumentException("Invalid minimum signals");
+        if (!blockMode && (minimumSignals <= 0 || minimumSignals > signals)) throw new IllegalArgumentException("Invalid minimum signals");
         HlsManifestCleaner.Rule.Builder builder = HlsManifestCleaner.Rule.builder()
                 .id(getId())
                 .playlistHostSuffixes(playlistHostSuffixes)
@@ -85,7 +108,44 @@ public class HlsAdRule {
                 .requireCrossDomain(requireCrossDomain)
                 .minimumSignals(minimumSignals);
         if (minDuration != null && maxDuration != null) builder.durationRange(minDuration, maxDuration);
+        if (blockMode) configureBlock(builder);
         return builder.build();
+    }
+
+    private static final int MAX_BLOCK_SEGMENTS = 64;
+    private static final double MAX_BLOCK_DURATION_SEC = 180;
+
+    private void configureBlock(HlsManifestCleaner.Rule.Builder builder) {
+        int minSegments = blockMinSegments == null ? 2 : blockMinSegments;
+        int maxSegments = blockMaxSegments == null ? 12 : blockMaxSegments;
+        if (minSegments < 1 || maxSegments < minSegments || maxSegments > MAX_BLOCK_SEGMENTS) {
+            throw new IllegalArgumentException("Invalid block segment range");
+        }
+        double minSeconds = blockMinDuration == null ? 0 : blockMinDuration;
+        double maxSeconds = blockMaxDuration == null ? MAX_BLOCK_DURATION_SEC : blockMaxDuration;
+        if (!Double.isFinite(minSeconds) || !Double.isFinite(maxSeconds) || minSeconds < 0 || maxSeconds < minSeconds
+                || maxSeconds > MAX_BLOCK_DURATION_SEC) {
+            throw new IllegalArgumentException("Invalid block duration range");
+        }
+        double tolerance = blockFingerprintTolerance == null ? 0.5 : blockFingerprintTolerance;
+        if (!Double.isFinite(tolerance) || tolerance < 0 || tolerance > MAX_BLOCK_DURATION_SEC) {
+            throw new IllegalArgumentException("Invalid block fingerprint tolerance");
+        }
+        List<Double> fingerprints = blockDurationFingerprints == null ? List.of() : blockDurationFingerprints;
+        for (double value : fingerprints) {
+            if (!Double.isFinite(value) || value < 0 || value > MAX_BLOCK_DURATION_SEC) {
+                throw new IllegalArgumentException("Invalid block fingerprint");
+            }
+        }
+        builder.blockMode(true)
+                .blockRequireDiscontinuity(blockRequireDiscontinuity)
+                .blockSegmentRange(minSegments, maxSegments)
+                .blockDurationRange(minSeconds, maxSeconds)
+                .blockFingerprints(fingerprints)
+                .blockFingerprintTolerance(tolerance)
+                .blockSkipFirst(!Boolean.FALSE.equals(blockSkipFirst))
+                .blockSkipLast(Boolean.TRUE.equals(blockSkipLast))
+                .blockUrlPatterns(blockUrlRegex);
     }
 
     private int signalCount() {
