@@ -2816,6 +2816,7 @@
     <string name="ad_rule_server_empty">來自配置 · 暫無</string>
     <string name="ad_rule_server_summary">來自配置 · 共 %d 條（只讀）</string>
     <string name="ad_rule_edit_title">編輯規則</string>
+    <string name="ad_rule_copy_rule">複製規則</string>
     <string name="ad_rule_field_name">規則名稱（可選）</string>
     <string name="ad_rule_field_hosts">域名列表（每行一個）</string>
     <string name="ad_rule_field_hosts_hint">僅對這些域名生效，留空表示全局</string>

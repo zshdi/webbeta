@@ -33,6 +33,7 @@ import com.fongmi.android.tv.databinding.DialogAdRuleManageBinding;
 import com.fongmi.android.tv.theme.WebHtvAlertDialogBuilder;
 import com.fongmi.android.tv.ui.adapter.AdRuleAdapter;
 import com.fongmi.android.tv.ui.custom.SpaceItemDecoration;
+import com.fongmi.android.tv.utils.Util;
 import com.fongmi.android.tv.utils.ResUtil;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.button.MaterialButton;
@@ -279,13 +280,19 @@ public class AdRuleManageDialog extends BaseAlertDialog implements AdRuleAdapter
                     .setTitle(item.getName())
                     .setMessage(detail)
                     .setPositiveButton(android.R.string.ok, null)
-                    .setNeutralButton(R.string.ad_rule_edit_title, (dialog, which) -> {
+                    .setNeutralButton(R.string.ad_rule_copy_rule, (dialog, which) -> copyHlsRuleJson(item.toHlsAdRule()))
+                    .setNegativeButton(R.string.ad_rule_edit_title, (dialog, which) -> {
                         if (editAction != null) editAction.run();
                     })
                     .show();
             return;
         }
         showRuleDetail(item.getName(), item.getSummary(), item.getHosts(), item.getRegex(), item.getExclude(), editAction);
+    }
+
+    private void copyHlsRuleJson(HlsAdRule rule) {
+        if (rule == null) return;
+        Util.copy(rule.exportJson());
     }
 
     private static String valueOrAny(String value) {
@@ -302,11 +309,14 @@ public class AdRuleManageDialog extends BaseAlertDialog implements AdRuleAdapter
         HlsRuleConfig.Entry current = HlsRuleConfig.getEntries().stream()
                 .filter(entry -> item.key().equals(entry.key()))
                 .findFirst().orElse(item);
-        new WebHtvAlertDialogBuilder(requireActivity(), R.style.Theme_WebHTV_Dialog)
+        HlsAdRule builtin = BuiltinHlsRuleLoader.getRules().stream()
+                .filter(value -> current.id().equals(value.getId())).findFirst().orElse(null);
+        MaterialAlertDialogBuilder builder = new WebHtvAlertDialogBuilder(requireActivity(), R.style.Theme_WebHTV_Dialog)
                 .setTitle(current.name().isBlank() ? current.id() : current.name())
                 .setMessage(getHlsRuleDetail(current))
-                .setPositiveButton(android.R.string.ok, null)
-                .show();
+                .setPositiveButton(android.R.string.ok, null);
+        if (builtin != null) builder.setNeutralButton(R.string.ad_rule_copy_rule, (dialog, which) -> copyHlsRuleJson(builtin));
+        builder.show();
     }
 
     private void showRuleDetail(String name, String summary, List<String> hosts, List<String> regex, List<String> exclude, Runnable editAction) {

@@ -2871,6 +2871,7 @@
     <string name="ad_rule_server_empty">来自配置 · 暂无</string>
     <string name="ad_rule_server_summary">来自配置 · 共 %d 条（只读）</string>
     <string name="ad_rule_edit_title">编辑规则</string>
+    <string name="ad_rule_copy_rule">复制规则</string>
     <string name="ad_rule_field_name">规则名称（可选）</string>
     <string name="ad_rule_field_hosts">域名列表（每行一个）</string>
     <string name="ad_rule_field_hosts_hint">仅对这些域名生效，留空表示全局</string>

@@ -3,11 +3,15 @@ package com.fongmi.android.tv.bean;
 import com.fongmi.android.tv.App;
 import com.fongmi.android.tv.utils.HlsManifestCleaner;
 import com.google.gson.JsonElement;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonPrimitive;
 import com.google.gson.annotations.SerializedName;
 import com.google.gson.reflect.TypeToken;
 
 import java.lang.reflect.Type;
 import java.util.Collections;
+import java.util.Collection;
 import java.util.List;
 
 public class HlsAdRule {
@@ -122,6 +126,50 @@ public class HlsAdRule {
     public void setRemovalRatio(Double value) { this.removalRatio = value; }
 
     public void setRemovalSeconds(Double value) { this.removalSeconds = value; }
+
+    /**
+     * 导出为 hlsRules 可用的单条规则 JSON：只写有值的字段，数字/布尔保留原生类型。
+     * 供规则详情「复制规则」使用，避免外部配置带上无意义字段。
+     */
+    public String exportJson() {
+        JsonObject json = new JsonObject();
+        put(json, "id", id);
+        put(json, "name", name);
+        json.addProperty("version", version);
+        json.addProperty("enabled", isEnabled());
+        json.addProperty("enabledByDefault", enabledByDefault);
+        putList(json, "playlistHostSuffixes", playlistHostSuffixes);
+        putList(json, "playlistHostRegex", playlistHostRegex);
+        putList(json, "hostSuffixes", hostSuffixes);
+        putList(json, "segmentUrlRegex", segmentUrlRegex);
+        putList(json, "blockUrlRegex", blockUrlRegex);
+        json.addProperty("blockMode", blockMode);
+        json.addProperty("blockRequireDiscontinuity", blockRequireDiscontinuity);
+        putNum(json, "blockMinSegments", blockMinSegments);
+        putNum(json, "blockMaxSegments", blockMaxSegments);
+        putNum(json, "blockMinDuration", blockMinDuration);
+        putNum(json, "blockMaxDuration", blockMaxDuration);
+        putList(json, "blockDurationFingerprints", blockDurationFingerprints);
+        putNum(json, "blockFingerprintTolerance", blockFingerprintTolerance);
+        putNum(json, "removalRatio", removalRatio);
+        putNum(json, "removalSeconds", removalSeconds);
+        return App.gson().toJson(json);
+    }
+
+    private static void put(JsonObject json, String key, String value) {
+        if (value != null && !value.isEmpty()) json.addProperty(key, value);
+    }
+
+    private static void putNum(JsonObject json, String key, Number value) {
+        if (value != null) json.add(key, new JsonPrimitive(value));
+    }
+
+    private static void putList(JsonObject json, String key, Collection<?> values) {
+        if (values == null || values.isEmpty()) return;
+        JsonArray array = new JsonArray();
+        for (Object value : values) array.add(String.valueOf(value));
+        json.add(key, array);
+    }
 
     public HlsManifestCleaner.Rule compile() {
         if (getId().isEmpty()) throw new IllegalArgumentException("Missing HLS rule id");

@@ -2541,6 +2541,7 @@
     <string name="ad_rule_server_empty">From config · none</string>
     <string name="ad_rule_server_summary">From config · %d rules (read-only)</string>
     <string name="ad_rule_edit_title">Edit rule</string>
+    <string name="ad_rule_copy_rule">Copy rule (JSON)</string>
     <string name="ad_rule_field_name">Rule name (optional)</string>
     <string name="ad_rule_field_hosts">Hosts (one per line)</string>
     <string name="ad_rule_field_hosts_hint">Applies only to these hosts. Leave empty to match all.</string>
