@@ -48,9 +48,11 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.text.SimpleDateFormat;
 import java.util.Date;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -96,6 +98,83 @@ public final class DebugLogOverlay {
     private GestureDetector gestureDetector;
     private boolean scaling;
     private int[] tagColors;
+
+    /** 卡片标题中文映射，与网页端 DebugLogs.titleOf 保持一致；未收录 tag 保留英文原样。 */
+    private static final Map<String, String> TAG_TITLES = buildTagTitles();
+
+    private static Map<String, String> buildTagTitles() {
+        Map<String, String> m = new HashMap<>();
+        String[][] pairs = {
+                {"exo-hls-adblock", "HLS广告过滤"}, {"exo-hls-detector", "HLS广告检测"}, {"exo-source", "媒体源创建"},
+                {"exo-audio", "Exo音频"}, {"exo-audio-direct", "Exo音频直出"}, {"exo-buffer", "Exo缓冲"},
+                {"exo-cache", "Exo缓存"}, {"exo-capability", "Exo能力探测"}, {"exo-decoder-profile", "Exo解码配置"},
+                {"exo-dv", "Exo杜比视界"}, {"exo-enhance", "Exo画质增强"}, {"exo-frame", "Exo帧率"},
+                {"exo-network", "Exo网络"}, {"exo-output", "Exo输出"}, {"exo-preload", "Exo预加载"},
+                {"exo-tunnel", "Exo隧道解码"},
+                {"tmdb", "TMDB元数据"}, {"TmdbService", "TMDB服务"}, {"tmdb-credential", "TMDB鉴权"},
+                {"tmdb-detail-flow", "TMDB详情链路"}, {"tmdb-episode-sort", "TMDB集数排序"}, {"tmdb-inline", "TMDB内嵌"},
+                {"tmdb-language-cache", "TMDB语言缓存"}, {"tmdb-match", "TMDB匹配"}, {"tmdb-prefetch", "TMDB预取"},
+                {"tmdb-season", "TMDB剧集"}, {"tmdb-tv", "TMDB电视"}, {"tmdb-video", "TMDB视频"}, {"tmdb_image_save", "TMDB图片保存"},
+                {"mpv", "MPV内核"}, {"mpv-anr", "MPV卡死检测"}, {"mpv-audio", "MPV音频"}, {"mpv-output", "MPV输出"},
+                {"mpv-preload-cache", "MPV预载缓存"}, {"mpv-proxy", "MPV代理"}, {"mpv-recovery", "MPV恢复"},
+                {"ijk", "IJK内核"}, {"ijk-buffer", "IJK缓冲"}, {"ijk-decode", "IJK解码"}, {"ijk-realtime", "IJK实时流"},
+                {"ijk-runtime-profile", "IJK运行状态"}, {"ijk-subtitle", "IJK字幕"},
+                {"lut", "画质增强"}, {"lut-exo", "Exo画质增强"}, {"lut-gl", "OpenGL画质增强"},
+                {"lut-mpv", "MPV画质增强"}, {"lut-ui", "画质增强界面"},
+                {"danmaku", "弹幕"}, {"danmaku-ws", "弹幕连接"}, {"danmaku-ws-metrics", "弹幕连接统计"},
+                {"lyrics", "歌词"}, {"lyrics-loop", "歌词循环"}, {"lyrics-ui", "歌词界面"}, {"desktop-lyrics", "桌面歌词"},
+                {"karaoke-pitch", "卡拉OK音高"}, {"audio-lyric", "音频歌词"}, {"audio-comment", "音频评论"},
+                {"audio-auto-next", "音频自动连播"},
+                {"ai-rec", "AI推荐"}, {"ai-title", "AI标题"}, {"ai-subtitle", "AI字幕"}, {"ai-group-rule", "AI分组规则"},
+                {"ai-ad-detection", "AI广告识别"}, {"ai-diagnosis", "AI诊断"}, {"ai-episode-season", "AI剧集季数"},
+                {"ai-report", "AI报告"}, {"ai-unavailable", "AI不可用"}, {"personal-rec", "个性化推荐"},
+                {"intro-skip", "片头跳过"}, {"parse-job", "解析任务"}, {"parse-super", "超级解析"},
+                {"playback-disk-buffer", "播放磁盘缓冲"}, {"playback-identity-resolve", "播放源识别"},
+                {"playback-remote-sync", "播放远程同步"}, {"playback-webhook", "播放回调"},
+                {"origin-play", "源播放"}, {"origin-detail", "源详情"}, {"origin-node", "源节点"}, {"origin-route", "源路由"},
+                {"clearkey", "ClearKey解密"}, {"mpd-edl", "MPD编辑"}, {"mpd-sanitizer", "MPD修正"},
+                {"hls-rule", "HLS规则"}, {"live-m3u8", "直播HLS"}, {"iso-source", "ISO媒体源"},
+                {"iso-track", "ISO轨道"}, {"iso-cache", "ISO缓存"}, {"iso-native", "ISO原生"}, {"ad-block-stats", "广告拦截统计"},
+                {"cache-scheduler", "缓存调度"}, {"detail-cache", "详情缓存"}, {"backup", "备份"},
+                {"crash-recovery", "崩溃恢复"}, {"permission", "权限"}, {"jar-loader", "插件加载"},
+                {"node", "Node运行时"}, {"plugin-js", "JS插件"}, {"plugin-panel", "插件面板"},
+                {"git-cloud", "Git云"}, {"local-proxy", "本地代理"}, {"apk-push", "APK推送"},
+                {"apk-push-url", "APK推送地址"}, {"csp-warmup", "CSP预热"}, {"custom-csp", "自定义CSP"},
+                {"database", "数据库"}, {"resources", "资源"}, {"remote", "远程"}, {"subtitle-restore", "字幕恢复"},
+                {"surface-size", "画面尺寸"}, {"webtheme-runtime", "网页主题"}, {"youtube-iframe", "YouTube内嵌"},
+                {"process-exit", "进程退出"}, {"base-loader", "基础加载"}, {"manage-webview", "WebView管理"},
+                {"webview-probe", "WebView探测"}, {"webview-sniff", "WebView嗅探"}, {"webview-parse", "WebView解析"},
+                {"cat-source", "站源"}, {"cat-spider", "站源爬虫"}, {"cat-web", "站源网络"},
+                {"cat-action", "站源动作"}, {"cat-msg", "站源消息"}
+        };
+        for (String[] pair : pairs) m.put(pair[0], pair[1]);
+        return m;
+    }
+
+    /** 与网页端 titleOf 相同的前缀兜底：映射未命中时按前缀给中文分类标题。 */
+    private static String titleOf(String tag) {
+        if (TextUtils.isEmpty(tag)) return "LOG";
+        String exact = TAG_TITLES.get(tag);
+        if (exact != null) return exact;
+        String t = tag.toLowerCase(Locale.ROOT);
+        if (t.startsWith("exo-")) return "ExoPlayer事件";
+        if (t.startsWith("tmdb")) return "TMDB元数据";
+        if (t.startsWith("mpv")) return "MPV内核";
+        if (t.startsWith("ijk")) return "IJK内核";
+        if (t.startsWith("lut")) return "画质增强";
+        if (t.startsWith("ai-")) return "AI智能";
+        if (t.startsWith("danmaku")) return "弹幕";
+        if (t.startsWith("lyrics")) return "歌词";
+        if (t.startsWith("cache")) return "缓存";
+        if (t.startsWith("webhome")) return "WebHome";
+        if (t.startsWith("webview")) return "WebView";
+        if (t.startsWith("proxy")) return "代理";
+        if (t.startsWith("crash")) return "崩溃处理";
+        if (t.startsWith("iso-")) return "ISO文件";
+        if (t.startsWith("hls-")) return "HLS播放";
+        if (t.startsWith("playback")) return "播放链路";
+        return tag;
+    }
 
     private DebugLogOverlay() {
     }
@@ -515,7 +594,7 @@ public final class DebugLogOverlay {
 
         TextView summary = new TextView(activity);
         String time = timeOf(line);
-        summary.setText((TextUtils.isEmpty(tag) ? "LOG" : tag) + (TextUtils.isEmpty(time) ? "" : "  " + time));
+        summary.setText(titleOf(tag) + (TextUtils.isEmpty(time) ? "" : "  " + time));
         summary.setTextColor(color);
         summary.setTextSize(12);
         summary.setTypeface(Typeface.DEFAULT_BOLD);
