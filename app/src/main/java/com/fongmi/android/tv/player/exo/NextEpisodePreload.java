@@ -127,14 +127,16 @@ public final class NextEpisodePreload {
         var traffic = ExoPreloadTrafficCoordinator.process();
         boolean python = mpv ? mpvPython : SiteApi.supportsPythonPreload(target.site());
         boolean typeFour = mpv ? mpvTypeFour : SiteApi.supportsTypeFourPreload(target.site());
+        boolean spider = !mpv && SiteApi.supportsSpiderPreload(target.site());
+        boolean preparedSource = python || typeFour || spider;
         var currentMedia = item.localConfiguration;
         String currentUri = currentMedia == null ? "" : currentMedia.uri.toString();
-        boolean currentRouteAllowed = !(python || typeFour) || currentMedia != null
+        boolean currentRouteAllowed = !preparedSource || currentMedia != null
                 && currentMedia.drmConfiguration == null && !exo.isCurrentMediaItemLive()
                 && (queueAllowed ? SiteApi.isRemotePreparedHttpShape(currentUri) : SiteApi.isRemoteDirectUrlShape(currentUri));
-        boolean withinWindow = !(python || typeFour) || NextEpisodeResolution.withinWindow(exo.getCurrentPosition(), exo.getDuration(),
-                        exo.getPlaybackParameters().speed)
-                && (!typeFour || exo.getDuration() - exo.getCurrentPosition()
+        boolean withinWindow = !preparedSource || NextEpisodeResolution.withinWindow(exo.getCurrentPosition(), exo.getDuration(),
+                exo.getPlaybackParameters().speed)
+                && (!typeFour && !spider || exo.getDuration() - exo.getCurrentPosition()
                         <= TYPE_FOUR_WINDOW_MS * exo.getPlaybackParameters().speed);
         boolean routeReady = currentRouteAllowed && withinWindow && (mpv || !traffic.isActive(session));
         String systemDenial = routeReady ? systemBlock(session) : null;
@@ -142,9 +144,9 @@ public final class NextEpisodePreload {
         var saved = resolved.peek(key(target), now);
         boolean usable = saved != null && SiteApi.canReuseExoPlaylistResult(saved.payload());
         var draft = usable ? saved.playlistResult() : null;
-        boolean mpvRetry = mpv && (python || typeFour) && queueAllowed && claimMpvForegroundRetry(draft,
+        boolean mpvRetry = mpv && preparedSource && queueAllowed && claimMpvForegroundRetry(draft,
                 normalBuffer && admitted && saved != null && saved.current() == current);
-        boolean retry = mpv ? mpvRetry : attempted && (python || typeFour) && queueAllowed && recovery.pending()
+        boolean retry = mpv ? mpvRetry : attempted && preparedSource && queueAllowed && recovery.pending()
                 && admitted && (draft == null || !draft.isCurrent());
         if (playback.update(toTarget(target), now, playing, admitted && !attempted) == null && !retry) {
             if (!currentRouteAllowed) trace("unsupported_current_route");
@@ -172,7 +174,7 @@ public final class NextEpisodePreload {
         trace(mpvRetry ? "mpv_retrying_after_foreground_yield"
                 : reuse != null ? "recovering_queue_draft" : retry ? "retrying_interrupted_resolution" : "resolving");
         if (exo.getTotalBufferedDuration() < BUFFER_MS) trace("resolving_on_buffered_tail");
-        Job job = new Job(this, exo, target, session, registration, python, typeFour, queueAllowed, mpv, reuse);
+        Job job = new Job(this, exo, target, session, registration, python, typeFour, spider, queueAllowed, mpv, reuse);
         active = job;
         exo.addListener(job);
         WORKER.execute(job);
@@ -462,6 +464,7 @@ public final class NextEpisodePreload {
         private final PlaybackAutoContext.SessionToken session;
         private final boolean python;
         private final boolean typeFour;
+        private final boolean spider;
         private final boolean mpv;
         private final VodResolveClient resolver;
         private final SiteApi.PreparedVodPlayer reuse;
@@ -480,7 +483,7 @@ public final class NextEpisodePreload {
         private boolean detached;
 
         Job(NextEpisodePreload owner, Player player, Target target, PlaybackAutoContext.SessionToken session,
-            ExoPreloadTrafficCoordinator.Registration registration, boolean python, boolean typeFour, boolean playlistAllowed, boolean mpv,
+            ExoPreloadTrafficCoordinator.Registration registration, boolean python, boolean typeFour, boolean spider, boolean playlistAllowed, boolean mpv,
             SiteApi.PreparedVodPlayer reuse) {
             this.owner = owner;
             this.player = player;
@@ -489,6 +492,7 @@ public final class NextEpisodePreload {
             this.registration = registration;
             this.python = python;
             this.typeFour = typeFour;
+            this.spider = spider;
             this.mpv = mpv;
             this.playlistAllowed = playlistAllowed;
             this.reuse = reuse;
@@ -523,7 +527,7 @@ public final class NextEpisodePreload {
         }
 
         private void requestRecovery(String reason) {
-            if (!mpv && (python || typeFour) && active == this && sameScope()) {
+            if (!mpv && (python || typeFour || spider) && active == this && sameScope()) {
                 interrupted = true;
                 owner.recovery.request();
                 owner.trace(reason);
@@ -570,7 +574,7 @@ public final class NextEpisodePreload {
             PlaylistDraft playlistResult = null;
             try {
                 if (!available()) return;
-                if (python || typeFour) {
+                if (python || typeFour || spider) {
                     if (reuse == null) {
                         rawResolveStarted = true;
                         if (com.fongmi.android.tv.BuildConfig.DEBUG) android.util.Log.i("E-SP14-RESOLVE", "candidate_start");
@@ -579,6 +583,7 @@ public final class NextEpisodePreload {
                             typeFourProbe = call;
                             if (cancelled) call.cancel();
                         }, ownMediaProbe, mpv)
+                                : spider ? SiteApi.preloadSpiderPlayer(target.site(), target.flag(), target.next(), ownMediaProbe)
                                 : SiteApi.preloadPythonPlayer(target.site(), target.flag(), target.next(), resolver, ownMediaProbe, mpv);
                     } else {
                         preparedResult = reuse;
@@ -679,7 +684,7 @@ public final class NextEpisodePreload {
                     if (prepared != null && nextPlaylistResult != null) {
                         if (playlistAllowed) publishPrepared(prepared, nextPlaylistResult);
                         else nextPlaylistResult.closeUnused();
-                    } else if ((python || typeFour) && active == this && sameScope() && !interrupted) {
+                    } else if ((python || typeFour || spider) && active == this && sameScope() && !interrupted) {
                         owner.trace(prepared == null ? "resolver_no_usable_result" : "queue_projection_unavailable");
                     }
                     if (result != null && active == this && available()

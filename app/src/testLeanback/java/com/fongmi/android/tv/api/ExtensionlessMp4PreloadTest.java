@@ -755,7 +755,7 @@ public class ExtensionlessMp4PreloadTest {
         constructor.setAccessible(true);
         var target = new NextEpisodePreload.Target("show", site.getKey(), "line", "episode-1", "line", "episode-2");
         Runnable job = (Runnable) constructor.newInstance(new NextEpisodePreload(), null, target,
-                PlaybackAutoContextStore.process().snapshot().session(), null, false, true, true, false, null);
+                PlaybackAutoContextStore.process().snapshot().session(), null, false, true, false, true, false, null);
         job.run();
         assertEquals("the episode address was requested, but not the media", 1, server.getRequestCount());
         assertEquals(0, probes.get());

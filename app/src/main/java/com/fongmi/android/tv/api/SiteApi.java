@@ -816,7 +816,64 @@ public class SiteApi {
         return !WebHomeInlineVodStore.KEY.equals(key) && site.getType() == 3
                 && site.getApi().contains(".py") && site.getPlayUrl().isEmpty();
     }
-
+    public static boolean supportsSpiderPreload(String key) {
+        Site site = VodConfig.get().getSite(key);
+        return !WebHomeInlineVodStore.KEY.equals(key) && site.getType() == 3
+                && !site.getApi().contains(".py") && site.getPlayUrl().isEmpty()
+                && !site.isEmpty() && !com.fongmi.android.tv.api.loader.CatSpider.matches(site.getApi());
+    }
+    @Nullable
+    public static PreparedVodPlayer preloadSpiderPlayer(String key, String flag, String id,
+                                                        @Nullable Consumer<Call> ownMediaProbe) {
+        Site site = VodConfig.get().getSite(key);
+        if (!supportsSpiderPreload(key)) return null;
+        String raw;
+        // Must match ordinary playerContent(): recent() is how jar/JS spiders route their
+        // proxy() calls. A separate namespace here would resolve play() while breaking
+        // any proxy request issued inside that script.
+        Spider spider = site.recent().spider();
+        if (spider == null || spider instanceof com.github.catvod.crawler.SpiderNull) return null;
+        try {
+            raw = spider.playerContent(flag, id, List.copyOf(VodConfig.get().getFlags()));
+        } catch (Exception | LinkageError failed) {
+            queueProbe("spider_resolve_failed");
+            return null;
+        }
+        if (raw == null || raw.length() > 64 * 1024) { queueProbe("worker_result_unavailable"); return null; }
+        Result result = Result.fromJson(raw);
+        String fetched = result.getRealUrl();
+        if (!hasDirectPreparedFields(result, flag) || result.hasPosition()
+                || !result.getHeader().isEmpty() && !result.getHeader().equals(site.getHeader())
+                || !isRemotePreparedHttpShape(fetched) || !isSafePreparedTarget(HttpUrl.parse(fetched))) {
+            queueProbe("direct_result_declined");
+            return null;
+        }
+        try {
+            fetched = new com.fongmi.android.tv.player.Source().fetch(result, PlayerSetting.EXO);
+        } catch (Exception failed) {
+            queueProbe("spider_fetch_failed");
+            return null;
+        }
+        if (!isRemotePreparedHttpShape(fetched) || !isSafePreparedTarget(HttpUrl.parse(fetched))) {
+            queueProbe("direct_result_declined");
+            return null;
+        }
+        result.setUrl(fetched);
+        result.setHeader(site.getHeader());
+        result.setKey(key);
+        long created = SystemClock.elapsedRealtime();
+        Map<String, String> headers = Map.copyOf(site.getHeader());
+        List<String> vipFlags = List.copyOf(VodConfig.get().getFlags());
+        VerifiedVodMedia verified = verifyVodMedia(result, flag, headers, ownMediaProbe);
+        if (verified == null && !isDirectPreparedResult(result, flag)) {
+            queueProbe("direct_result_declined");
+            return null;
+        }
+        String normalized = result.toString();
+        var prepared = new PreparedVodPlayer(site, 3, key, site.getApi(), site.getExt(), flag, id,
+                VodConfig.getCid(), headers, vipFlags, created, normalized, verified);
+        return prepared.matches(VodConfig.get().getSite(key), key, flag, id, PlayerSetting.EXO) ? prepared : null;
+    }
     @Nullable
     public static PreparedVodPlayer preloadPythonPlayer(String key, String flag, String id,
                                                             VodResolveClient client, @Nullable Consumer<Call> ownMediaProbe)
