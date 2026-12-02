@@ -48,6 +48,17 @@ public class SpiderApiLoggingWiringTest {
     }
 
     @Test
+    public void jsBridgeLogsDestroyFailures() throws Exception {
+        String js = code(Path.of("../quickjs/src/main/java/com/fongmi/quickjs/crawler/Spider.java"));
+        int destroy = js.indexOf("call(\"destroy\")");
+        int release = js.indexOf("releaseJS();");
+        assertTrue("JS destroy failure must reach the diagnostic log, not only Logcat",
+                destroy > 0 && js.indexOf("SpiderDebug.log(TAG, e);", destroy) > destroy);
+        assertTrue("JS runtime release failure must reach the diagnostic log, not only Logcat",
+                release > destroy && js.indexOf("SpiderDebug.log(TAG, e);", release) > release);
+    }
+
+    @Test
     public void jsBridgeLogsEveryApiMethod() throws Exception {
         String js = code(Path.of("../quickjs/src/main/java/com/fongmi/quickjs/crawler/Spider.java"));
         assertTrue(js.contains("callLogged(TAG, \"homeContent\""));

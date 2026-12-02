@@ -9,6 +9,7 @@ import com.fongmi.quickjs.utils.Async;
 import com.fongmi.quickjs.utils.JSUtil;
 import com.fongmi.quickjs.utils.Module;
 import com.fongmi.quickjs.utils.ProxyResponse;
+import com.github.catvod.crawler.SpiderDebug;
 import com.github.catvod.utils.Asset;
 import com.github.catvod.utils.Json;
 import com.github.catvod.utils.UriUtil;
@@ -137,12 +138,14 @@ public class Spider extends com.github.catvod.crawler.Spider {
             try {
                 call("destroy");
             } catch (Throwable e) {
+                SpiderDebug.log(TAG, e);
                 e.printStackTrace();
             }
         }
         try {
             releaseJS();
         } catch (Throwable e) {
+            SpiderDebug.log(TAG, e);
             e.printStackTrace();
         } finally {
             executor.shutdownNow();
