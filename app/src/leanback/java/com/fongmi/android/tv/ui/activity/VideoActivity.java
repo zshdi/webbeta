@@ -3037,7 +3037,7 @@ private boolean runtimeSourceOnly;
                 || !com.fongmi.android.tv.setting.PreloadSetting.isNextEpisodePreload()
                 || !isOwner() || isFinishing() || isDestroyed() || mHistory == null || service() == null
                 || player() == null || !player().isExo() && !player().isMpv() || player().isRepeatOne() || isAudioOnly() || isMusicLike()
-                || mHistory.getOpening() > 0 || hasDiscNavigationTimeline()) {
+                || hasDiscNavigationTimeline()) {
             return null;
         }
         return logicalVodQueueTarget();
@@ -3063,15 +3063,19 @@ private boolean runtimeSourceOnly;
         var nativePlayer = owner.getPlayer();
         long now = android.os.SystemClock.elapsedRealtime();
         if (mVodEpisodeQueue.isRefused(target)) { resetNextEpisodePreload(); return; }
-        boolean queueAllowed = mHistory.getEnding() <= 0 && PlayerSetting.isAutoPlay();
+        boolean skipSet = mHistory.getOpening() > 0 || mHistory.getEnding() > 0;
+        // 片头/片尾必须走 takePrepared 复用（片尾点提前切集、片头从跳过点起播），不能 append 到
+        // native playlist，否则和提前切集争抢同一份预载 lease。queueAllowed=false 让预载产出
+        // direct 形态结果，takePrepared 才不会因 queueOnly 拒绝。
+        boolean queueAllowed = !skipSet && PlayerSetting.isAutoPlay();
         mNextEpisodePreload.tick(nativePlayer, target, now, queueAllowed, owner.isMpv());
         var draft = canCommitVodEpisodeQueue(target) ? mNextEpisodePreload.peekPlaylistResult(nativePlayer, target, now) : null;
-        mVodEpisodeQueue.offer(owner, mHistory.getEnding() > 0 ? null : target, draft,
+        mVodEpisodeQueue.offer(owner, skipSet ? null : target, draft,
                 draft == null ? null : buildMetadata().buildUpon().setSubtitle(getAdjacentEpisode(true).getName()).build());
     }
-
     private boolean canCommitVodEpisodeQueue(NextEpisodePreload.Target target) {
-        return target.equals(nextEpisodePreloadTarget()) && mHistory.getEnding() <= 0;
+        return (mHistory == null || (mHistory.getOpening() <= 0 && mHistory.getEnding() <= 0))
+                && target.equals(nextEpisodePreloadTarget());
     }
 
     private void resetNextEpisodePreload() {
@@ -3753,7 +3757,7 @@ private boolean runtimeSourceOnly;
             searchAutoDanmaku(result, player(), com.fongmi.android.tv.player.PlaybackTrace.NONE);
             return;
         }
-        if (mHistory.getPosition() > 0 || mHistory.getOpening() > 0 || isUseParse()) NextEpisodePreload.discardReady();
+        if (mHistory.getPosition() > 0 || isUseParse()) NextEpisodePreload.discardReady();
         List<Danmaku> siteDanmakus = result.getDanmaku();
         mInitialPlaybackPosition = resolveInitialPlaybackPosition();
         SpiderDebug.log("video-flow", "startPlayer dispatch initialPosition=%d music=%s ijk=%s", mInitialPlaybackPosition, isMusicLike(), service() != null && player().isIjk());
