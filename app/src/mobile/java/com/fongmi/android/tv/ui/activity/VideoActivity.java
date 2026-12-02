@@ -2782,7 +2782,8 @@ private final Task.Scope mPersonalRecommendationTasks = new Task.Scope(Task.reco
         // native playlist，否则和提前切集争抢同一份预载 lease。queueAllowed=false 让预载产出
         // direct 形态结果，takePrepared 才不会因 queueOnly 拒绝。
         boolean queueAllowed = !skipSet && PlayerSetting.isAutoPlay();
-        mNextEpisodePreload.tick(nativePlayer, target, now, queueAllowed, owner.isMpv());
+        long earlyCutMs = Math.max(0, mHistory.getEnding());
+        mNextEpisodePreload.tick(nativePlayer, target, now, queueAllowed, owner.isMpv(), earlyCutMs);
         var draft = canCommitVodEpisodeQueue(target) ? mNextEpisodePreload.peekPlaylistResult(nativePlayer, target, now) : null;
         mVodEpisodeQueue.offer(owner, skipSet ? null : target, draft,
                 draft == null ? null : buildMetadata().buildUpon().setSubtitle(getAdjacentEpisode(mHistory != null && mHistory.isRevPlay() ? -1 : 1).getName()).build());

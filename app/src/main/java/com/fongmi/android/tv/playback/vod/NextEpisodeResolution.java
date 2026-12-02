@@ -53,7 +53,16 @@ public final class NextEpisodeResolution<T> {
     }
 
     public static boolean withinWindow(long position, long duration, float speed) {
+        return withinWindow(position, duration, speed, 0);
+    }
+
+    /**
+     * @param earlyCutMs 提前切集的时长（片尾）。预载窗口按"距切集点"而非"距文件末尾"计算，
+     *                   否则片尾在距结尾很远的位置就切集时，预载窗口还没到，切集无结果可用。
+     */
+    public static boolean withinWindow(long position, long duration, float speed, long earlyCutMs) {
+        long lead = Math.max(0, earlyCutMs);
         return position >= 0 && duration > position && Float.isFinite(speed) && speed > 0
-                && (duration - position) <= WINDOW_MS * speed;
+                && (duration - position - lead) <= WINDOW_MS * speed;
     }
 }

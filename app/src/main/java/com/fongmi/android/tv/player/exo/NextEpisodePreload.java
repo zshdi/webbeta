@@ -66,7 +66,7 @@ public final class NextEpisodePreload {
     private PlaylistDraft lastDraft;
     private boolean mpvForegroundRetryUsed;
 
-    public void tick(Player exo, Target target, long now, boolean queueAllowed, boolean mpv) {
+    public void tick(Player exo, Target target, long now, boolean queueAllowed, boolean mpv, long earlyCutMs) {
         MediaItem item = exo == null ? null : exo.getCurrentMediaItem();
         // Inline WebHome resolution uses the foreground Source even via SiteApi's isolated entry.
         if (item == null || target == null || WebHomeInlineVodStore.KEY.equals(target.site())
@@ -134,9 +134,12 @@ public final class NextEpisodePreload {
         boolean currentRouteAllowed = !preparedSource || currentMedia != null
                 && currentMedia.drmConfiguration == null && !exo.isCurrentMediaItemLive()
                 && (queueAllowed ? SiteApi.isRemotePreparedHttpShape(currentUri) : SiteApi.isRemoteDirectUrlShape(currentUri));
+        long currentDuration = exo.getDuration();
+        // 片尾值异常（接近整集时长）时限制 lead，保证切集点后至少留 5 秒，避免窗口恒真导致一直预载。
+        long leadMs = currentDuration > 0 ? Math.min(Math.max(0, earlyCutMs), Math.max(0, currentDuration - 5_000)) : 0;
         boolean withinWindow = !preparedSource || NextEpisodeResolution.withinWindow(exo.getCurrentPosition(), exo.getDuration(),
-                exo.getPlaybackParameters().speed)
-                && (!typeFour && !spider || exo.getDuration() - exo.getCurrentPosition()
+                exo.getPlaybackParameters().speed, leadMs)
+                && (!typeFour && !spider || exo.getDuration() - exo.getCurrentPosition() - leadMs
                         <= TYPE_FOUR_WINDOW_MS * exo.getPlaybackParameters().speed);
         boolean routeReady = currentRouteAllowed && withinWindow && (mpv || !traffic.isActive(session));
         String systemDenial = routeReady ? systemBlock(session) : null;
