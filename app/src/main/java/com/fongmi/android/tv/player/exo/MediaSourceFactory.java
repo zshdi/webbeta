@@ -111,11 +111,22 @@ public class MediaSourceFactory implements MediaSource.Factory {
     }
 
     static DataSource.Factory createUpstreamDataSourceFactory(Map<String, String> headers) {
-        OkHttpDataSource.Factory factory = createHttpDataSourceFactory(OkHttp.player(), headers);
+        return createUpstreamDataSourceFactory(OkHttp.player(), headers);
+    }
+
+    static DataSource.Factory createNextEpisodeUpstream(okhttp3.Call.Factory client, Map<String, String> headers) {
+        return createUpstreamDataSourceFactory(client, headers, false);
+    }
+
+    static DataSource.Factory createUpstreamDataSourceFactory(okhttp3.Call.Factory client, Map<String, String> headers) {
+        return createUpstreamDataSourceFactory(client, headers, true);
+    }
+
+    private static DataSource.Factory createUpstreamDataSourceFactory(okhttp3.Call.Factory client, Map<String, String> headers, boolean wait) {
+        OkHttpDataSource.Factory factory = createHttpDataSourceFactory(client, headers);
         DataSource.Factory upstream = new DefaultDataSource.Factory(App.get(), factory);
-        // Preload path: its own EOF recoveries must not make preload yield to itself.
-        DataSource.Factory recovered = new HttpEofRecoveryDataSource.Factory(upstream, false);
-        return new PriorityTaskDataSource.Factory(recovered, PLAYBACK_PRIORITY_MANAGER, C.PRIORITY_PLAYBACK_PRELOAD, true);
+        DataSource.Factory transport = wait ? new HttpEofRecoveryDataSource.Factory(upstream, false) : upstream;
+        return new PriorityTaskDataSource.Factory(transport, PLAYBACK_PRIORITY_MANAGER, C.PRIORITY_PLAYBACK_PRELOAD, wait);
     }
 
     /** The two phases that decide which ceiling applies to the playback cache. */
@@ -333,13 +344,66 @@ public class MediaSourceFactory implements MediaSource.Factory {
         if (clearKeys != null) mediaItem = mediaItem.buildUpon().setDrmConfiguration(null).build();
         DefaultMediaSourceFactory itemFactory = createItemMediaSourceFactory(headers, null, null, clearKeys);
         String url = mediaItem.requestMetadata.mediaUri != null ? mediaItem.requestMetadata.mediaUri.toString() : "";
-        AssFontSet fonts = assSession == null ? null : assSession.beginMediaFonts();
+        AssFontSet fonts = assSession == null ? null : assSession.createMediaFonts();
+        boolean prepared = mediaItem.requestMetadata.extras != null
+                && mediaItem.requestMetadata.extras.getBoolean(com.fongmi.android.tv.api.SiteApi.PREPARED_TRANSPORT);
+        if (prepared || NextEpisodePreload.canReadStartupCache(mediaItem)) {
+            return createPlaybackSourceWithStartupCache(mediaItem, headers, fonts, clearKeys, prepared);
+        }
         if (fonts != null || mediaItem.localConfiguration != null
                 && mediaItem.localConfiguration.tag instanceof com.fongmi.android.tv.player.PlaybackDiagnosticCollector.Context) {
             itemFactory = createItemMediaSourceFactory(headers, fonts, mediaItem, clearKeys);
         }
         if (isConcatenatingUrl(url)) return createConcatenatingMediaSource(mediaItem, url, itemFactory);
         return itemFactory.createMediaSource(mediaItem);
+    }
+
+    private MediaSource createPlaybackSourceWithStartupCache(MediaItem item, Map<String, String> headers,
+                                                              @Nullable AssFontSet fonts,
+                                                              @Nullable Map<String, byte[]> clearKeys, boolean prepared) {
+        DataSource.Factory cache;
+        if (prepared) {
+            var episode = okhttp3.HttpUrl.get(item.localConfiguration.uri.toString());
+            var client = com.fongmi.android.tv.api.SiteApi.preparedMediaClient(OkHttp.player(), episode, item.mediaId);
+            var http = new OkHttpDataSource.Factory(client);
+            applyHeaders(http, headers);
+            var base = getCacheDataSource(new DefaultDataSource.Factory(App.get(), http), headers);
+            cache = new androidx.media3.datasource.ResolvingDataSource.Factory(base, spec -> {
+                try { return com.fongmi.android.tv.api.SiteApi.checkPreparedDataSpec(spec); }
+                catch (java.io.IOException refused) {
+                    throw new com.fongmi.android.tv.api.SiteApi.PreparedTransportRefused(item.mediaId);
+                }
+            });
+        } else {
+            cache = createPlaybackCacheDataSource(getCache(),
+                    new DefaultDataSource.Factory(App.get(), new OkHttpDataSource.Factory(OkHttp.player())), headers, item);
+        }
+        DefaultMediaSourceFactory factory = createItemMediaSourceFactory(headers, fonts, item, clearKeys)
+                .setDataSourceFactory(cache);
+        return factory.createMediaSource(item);
+    }
+
+    static DataSource.Factory versionedContinuation(Map<String, String> headers, NextEpisodeRequest.Version version) {
+        var client = OkHttp.player().newBuilder().followRedirects(false).followSslRedirects(false)
+                .connectionPool(new okhttp3.ConnectionPool(0, 1, java.util.concurrent.TimeUnit.SECONDS))
+                .retryOnConnectionFailure(false).connectTimeout(2, java.util.concurrent.TimeUnit.SECONDS);
+        client.interceptors().remove(OkHttp.authInterceptor());
+        client.interceptors().remove(OkHttp.requestInterceptor());
+        client.networkInterceptors().remove(OkHttp.responseInterceptor());
+        client.addNetworkInterceptor(chain -> NextEpisodeRequest.openVersionedSuffix(chain, version));
+        var http = new OkHttpDataSource.Factory(client.build());
+        applyHeaders(http, headers);
+        return new HttpEofRecoveryDataSource.Factory(http);
+    }
+
+    static DataSource.Factory createPlaybackCacheDataSource(Cache cache, DataSource.Factory upstream,
+                                                             Map<String, String> headers, MediaItem item) {
+        var ordinary = new CacheDataSource.Factory().setCache(cache)
+                .setUpstreamDataSourceFactory(new HttpEofRecoveryDataSource.Factory(upstream, true))
+                .setCacheKeyFactory(cacheKeyFactory(headers))
+                .setCacheWriteDataSinkFactory(null).setEventListener(PlaybackCacheMetrics.listener())
+                .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR);
+        return () -> new NextEpisodeStartupDataSource(cache, ordinary, headers, item);
     }
 
     /**

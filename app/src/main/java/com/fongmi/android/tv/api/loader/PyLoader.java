@@ -3,6 +3,7 @@ package com.fongmi.android.tv.api.loader;
 import android.text.TextUtils;
 
 import com.fongmi.android.tv.App;
+import com.fongmi.android.tv.setting.PreloadSetting;
 import com.fongmi.chaquo.Loader;
 import com.github.catvod.crawler.Spider;
 import com.github.catvod.crawler.SpiderDebug;
@@ -60,7 +61,7 @@ public class PyLoader {
      */
     public Spider getSpider(String namespace, String key, String api, String ext) {
         return SpiderInit.load(spiders, BaseLoader.slot(namespace, key),
-                () -> loader.spider(api), spider -> {
+                () -> loader.spider(api, PreloadSetting.isNextEpisodePreload()), spider -> {
                 spider.siteKey = key;
                 spider.init(App.get(), normalizeExt(ext));
                 }, e -> {
@@ -78,6 +79,12 @@ public class PyLoader {
                 // the sibling JsLoader does for its own init failure.
                 e.printStackTrace();
                 });
+    }
+
+    byte[] verifiedPreloadScript(String key, String api) {
+        Spider active = spiders.get(key);
+        if (!(active instanceof com.fongmi.chaquo.Spider python)) return null;
+        return loader.verifiedPreloadScript(python, api);
     }
 
     private String normalizeExt(String ext) {
