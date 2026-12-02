@@ -95,11 +95,13 @@ public final class PlaybackSpeedMeter {
             reset();
             return;
         }
-        observe(kernelBitsPerSecond(player));
+        sample(player, 0);
     }
-
-    /** Applies one sample given the kernel's reported bitrate, 0 when it has none. */
+    /** Applies one sample with a supplied kernel bitrate, used by the unit tests. */
     void observe(long kernelBitsPerSecond) {
+        sample(null, kernelBitsPerSecond);
+    }
+    private void sample(@Nullable PlayerManager player, long suppliedKernelBitsPerSecond) {
         long now = clock.getAsLong();
         long elapsedMs = lastTimeStamp <= 0 || now <= lastTimeStamp ? 0 : now - lastTimeStamp;
         // Advance every baseline on each sample, whichever source ends up winning, so a
@@ -131,10 +133,13 @@ public final class PlaybackSpeedMeter {
         //
         // OkHttp cannot stand in for that proof: it never sees native sockets, so its
         // deltas say nothing about whether one is transferring.
-        if (!trafficStatsProvenLive && kernelBitsPerSecond > 0) {
-            bytesPerSecond = kernelBitsPerSecond / 8L;
-            source = Source.KERNEL;
-            return;
+        if (!trafficStatsProvenLive) {
+            long kernelBitsPerSecond = player != null ? kernelBitsPerSecond(player) : suppliedKernelBitsPerSecond;
+            if (kernelBitsPerSecond > 0) {
+                bytesPerSecond = kernelBitsPerSecond / 8L;
+                source = Source.KERNEL;
+                return;
+            }
         }
         if (okHttpDelta < 0 && trafficDelta < 0) {
             bytesPerSecond = 0;
