@@ -38,6 +38,10 @@ public final class DiagnosticCategories {
         if (value.contains("subtitle") || value.contains("libass") || value.contains("script") || value.equals("ass")) return Category.SUBTITLE;
         if (value.contains("audio") || value.contains("audiotrack")) return Category.AUDIO;
         if (value.contains("surface") || value.contains("video") || value.contains("render") || value.contains("codec")) return Category.VIDEO;
+        // ExoPlayer 链路日志（含 HLS 广告过滤 exo-hls-adblock）属于播放流程；原先无关键词落到
+        // SYSTEM(内核设备)，导致只在“内核设备”下可见，网页“播放”tab 也看不到。audio/video
+        // 专用 tag 已在上方能命中，不受影响；放在 NETWORK 判断前让播放器缓存也归播放。
+        if (value.startsWith("exo-")) return Category.PLAYBACK;
         if (value.contains("http") || value.contains("proxy") || value.contains("network") || value.contains("okhttp") || value.contains("spider") || value.contains("resolve") || value.contains("cache") || value.contains("request")) return Category.NETWORK;
         if (value.contains("playback") || value.contains("player") || value.contains("trace") || value.contains("track")) return Category.PLAYBACK;
         // 站源分类/详情/搜索/播放等明细日志属于加载链路的一环，必须与 load-trace 同组（PLAYBACK）。
