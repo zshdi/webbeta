@@ -566,6 +566,36 @@ public class SiteApi {
                 && prepared.matchesScope(VodConfig.get().getSite(prepared.key()), prepared.key(), prepared.flag(), prepared.id(), PlayerSetting.EXO);
     }
 
+    /**
+     * Architecture replacement for the probe-heavy {@link #prepareExoPlaylistResult}: project a
+     * resolved {@link PreparedVodPlayer} straight into a queueable {@link Result} using only the
+     * URL shape. No prefix probe, no manifest fetch, no header equality gate — those checks made
+     * the whole same-player preload chain collapse on ordinary .m3u8 URLs (e.g. index.m3u8).
+     * The engine still validates the source while preparing it and falls back through
+     * claimVodQueueRefusal if the source cannot actually be played.
+     */
+    @Nullable
+    public static Result previewPlaylistResult(PreparedVodPlayer prepared, String flag) {
+        if (!canReuseExoPlaylistResult(prepared)) return null;
+        Result result = Result.fromJson(prepared.raw());
+        if (!hasDirectPreparedFields(result, flag) || result.hasPosition()) return null;
+        String value = result.getRealUrl();
+        HttpUrl url = HttpUrl.parse(value);
+        if (url == null || !isRemotePreparedHttpShape(value) || !isSafePreparedTarget(url)) return null;
+        // No probe, no manifest fetch, no header/url equality gate: use whatever format the
+        // resolver already detected, otherwise fall back to a strict suffix hint only. Unknown
+        // suffixes keep a null format so media3 sniffs the real container instead of being
+        // mislabeled video/mp4 — this still skips the entire fragile projection chain.
+        var verified = prepared.verifiedMedia();
+        String format = verified != null ? verified.detection().format() : legacyPreparedFormat(url);
+        if (format != null && !acceptsPlaylistFormat(result, format)) return null;
+        result.setKey(prepared.key());
+        result.setHeader(prepared.headers());
+        if (format != null) result.setFormat(format);
+        PREPARED_MEDIA.put(result, true);
+        return result;
+    }
+
     @Nullable
     public static Result prepareExoPlaylistResult(PreparedVodPlayer prepared, java.util.function.Consumer<okhttp3.Call> ownCall, boolean verifyManifest) {
         if (!canReuseExoPlaylistResult(prepared)) return null;
@@ -1175,7 +1205,6 @@ public class SiteApi {
         }
         throw new PreparedTransportRefused();
     }
-
     @NonNull
     public static Result directPlayerContentForPreload(String key, String flag, String id) {
         if (WebHomeInlineVodStore.KEY.equals(key)) return Result.empty();
@@ -1190,6 +1219,25 @@ public class SiteApi {
         result.setParse(0);
         return result;
     }
+
+    /**
+     * Wrap a direct media URL into the same {@link PreparedVodPlayer} envelope produced by the
+     * spider/typeFour/python resolvers, so direct episodes travel through the identical
+     * same-player preload queue path instead of the old disk-cache-only path.
+     */
+    @Nullable
+    public static PreparedVodPlayer preloadDirectUrl(String key, String flag, String id) {
+        Result result = directPlayerContentForPreload(key, flag, id);
+        if (result.hasMsg() || result.getRealUrl().isEmpty()) return null;
+        Site site = VodConfig.get().getSite(key);
+        long created = SystemClock.elapsedRealtime();
+        Map<String, String> headers = Map.copyOf(site.getHeader());
+        List<String> vipFlags = List.copyOf(VodConfig.get().getFlags());
+        var prepared = new PreparedVodPlayer(site, site.getType(), key, site.getApi(), site.getExt(), flag, id,
+                VodConfig.getCid(), headers, vipFlags, created, result.toString(), null);
+        return prepared.matches(VodConfig.get().getSite(key), key, flag, id, PlayerSetting.EXO) ? prepared : null;
+    }
+
 
     @NonNull
     public static Result searchContent(@NonNull Site site, @NonNull String keyword, boolean quick, @NonNull String page) throws Exception {

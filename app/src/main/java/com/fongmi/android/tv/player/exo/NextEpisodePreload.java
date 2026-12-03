@@ -25,13 +25,10 @@ import com.fongmi.android.tv.playback.vod.isolation.VodResolveClient;
 import com.fongmi.android.tv.setting.PlayerSetting;
 import com.fongmi.android.tv.setting.PreloadSetting;
 import com.fongmi.android.tv.web.WebHomeInlineVodStore;
-import com.github.catvod.net.OkHttp;
 
 import java.io.IOException;
-import java.util.Map;
 import java.util.concurrent.Executor;
 import java.util.concurrent.Executors;
-import java.util.concurrent.TimeUnit;
 
 import okhttp3.HttpUrl;
 
@@ -463,8 +460,6 @@ public final class NextEpisodePreload {
         return info.lowMemory ? "device_low_memory" : null;
     }
 
-    private record Publication(String identity, String key, long deadline, NextEpisodeRequest.Version version) {}
-
     private static final class Job implements Runnable, Player.Listener {
         private final NextEpisodePreload owner;
         private final Player player;
@@ -478,8 +473,6 @@ public final class NextEpisodePreload {
         private final SiteApi.PreparedVodPlayer reuse;
         private final ExoPreloadTrafficCoordinator.Registration registration;
         private final int configuration = VodConfig.getCid();
-        private final NextEpisodeRequest.TransferCancellation transfer = new NextEpisodeRequest.TransferCancellation();
-        private volatile NextEpisodeCache task;
         private volatile boolean mediaBusy;
         private volatile boolean cancelled;
         private volatile boolean rawResolveStarted;
@@ -566,9 +559,6 @@ public final class NextEpisodePreload {
             var resolve = typeFourProbe;
             if (resolve != null) resolve.cancel();
             stopPlaylistProbe();
-            NextEpisodeCache current = task;
-            if (current != null) current.cancel();
-            transfer.cancel();
             if (resolver != null) resolver.close();
             if (!detached) {
                 detached = true;
@@ -577,7 +567,6 @@ public final class NextEpisodePreload {
         }
 
         @Override public void run() {
-            Publication completed = null;
             SiteApi.PreparedVodPlayer preparedResult = null;
             PlaylistDraft playlistResult = null;
             try {
@@ -602,7 +591,7 @@ public final class NextEpisodePreload {
                         if (reuse == null) App.post(() -> publishPrepared(raw, null));
                         if (playlistAllowed && available()) {
                             Result queueResult = mpv ? SiteApi.prepareMpvPlaylistResult(raw)
-                                    : SiteApi.prepareExoPlaylistResult(raw, this::ownPlaylistProbe, true);
+                                    : SiteApi.previewPlaylistResult(raw, target.flag());
                             if (mpv && queueResult == null) {
                                 com.github.catvod.crawler.SpiderDebug.log("exo-next-episode", "actor=prepare phase=mpv_result_not_direct");
                             }
@@ -647,45 +636,31 @@ public final class NextEpisodePreload {
                     }
                     return;
                 }
-                Result result = SiteApi.directPlayerContentForPreload(target.site(), target.flag(), target.next());
-                if (!available() || !eligible(result)) return;
-                PlaySpec spec = PlaySpec.from(result, "", null).checkUa();
-                var classification = PlaybackResourceClassifier.classifyRequest(spec.getUrl(), null, spec.getFormat());
-                boolean hls = classification.protocol() == PlaybackAutoContext.Protocol.HLS;
-                if (!hls && classification.protocol() != PlaybackAutoContext.Protocol.PROGRESSIVE_HTTP) return;
-                if (classification.streamKind() == PlaybackAutoContext.StreamKind.LIVE
-                        || classification.streamKind() == PlaybackAutoContext.StreamKind.LOW_LATENCY_LIVE) return;
-                if (!beginMedia()) return;
-                MediaSourceFactory.acquireCacheSession();
-                try {
-                    if (!MediaSourceFactory.getCacheWriteDecision().writeAllowed() || !available()) return;
-                    Map<String, String> headers = Map.copyOf(spec.getHeaders());
-                    var policy = new NextEpisodeRequest(hls ? null : spec.getUrl());
-                    var clientBuilder = OkHttp.player().newBuilder().followRedirects(false).followSslRedirects(false)
-                            .callTimeout(5, TimeUnit.SECONDS).retryOnConnectionFailure(false).eventListener(transfer);
-                    clientBuilder.interceptors().remove(OkHttp.authInterceptor());
-                    clientBuilder.interceptors().remove(OkHttp.requestInterceptor());
-                    clientBuilder.networkInterceptors().remove(OkHttp.responseInterceptor());
-                    clientBuilder.addNetworkInterceptor(policy::intercept);
-                    var upstream = MediaSourceFactory.createNextEpisodeUpstream(clientBuilder.build(), headers);
-                    String identity = NextEpisodeCache.identity(target.content(), spec.getUrl(), spec.getFormat());
-                    String writeKey = java.util.UUID.randomUUID().toString();
-                    var cache = new NextEpisodeCache(MediaSourceFactory.getCache(), upstream, headers, this::available, writeKey);
-                    task = cache;
-                    if (cancelled) cache.cancel();
-                    var item = new MediaItem.Builder().setUri(spec.getUrl());
-                    if (hls) item.setMimeType(MimeTypes.APPLICATION_M3U8);
-                    cache.prefetch(item.build(), hls);
-                    if (cache.hasWrittenData()) completed = new Publication(identity, writeKey, policy.deadline(), policy.version());
-                } finally {
-                    MediaSourceFactory.releaseCacheSession();
-                    mediaBusy = false;
+                // Unified same-player path: every direct URL is wrapped into the same
+                // PreparedVodPlayer envelope and projected by URL shape only — no probe,
+                // no manifest fetch, no header equality gate.
+                preparedResult = SiteApi.preloadDirectUrl(target.site(), target.flag(), target.next());
+                if (preparedResult == null || !available()) return;
+                var directRaw = preparedResult;
+                if (reuse == null) App.post(() -> publishPrepared(directRaw, null));
+                if (playlistAllowed && available()) {
+                    Result directQueueResult = SiteApi.previewPlaylistResult(directRaw, target.flag());
+                    if (directQueueResult != null && available()) {
+                        PlaySpec directSpec = PlaySpec.from(directQueueResult, "", null).checkUa();
+                        var classification = PlaybackResourceClassifier.classifyRequest(
+                                directSpec.getUrl(), null, directSpec.getFormat());
+                        boolean liveStream = classification.streamKind() == PlaybackAutoContext.StreamKind.LIVE
+                                || classification.streamKind() == PlaybackAutoContext.StreamKind.LOW_LATENCY_LIVE;
+                        if (!liveStream) {
+                            playlistResult = new PlaylistDraft(directQueueResult, directRaw, session, false, null);
+                        }
+                    }
                 }
+                return;
             } catch (Exception blocked) {
                 if (mpv && !cancelled && com.fongmi.android.tv.BuildConfig.DEBUG)
                     android.util.Log.d("P12-MPV-QUEUE", "queue_preparation_declined " + blocked.getClass().getSimpleName());
             } finally {
-                Publication result = completed;
                 SiteApi.PreparedVodPlayer prepared = preparedResult;
                 PlaylistDraft nextPlaylistResult = playlistResult;
                 App.post(() -> {
@@ -695,21 +670,11 @@ public final class NextEpisodePreload {
                     } else if ((python || typeFour || spider) && active == this && sameScope() && !interrupted) {
                         owner.trace(prepared == null ? "resolver_no_usable_result" : "queue_projection_unavailable");
                     }
-                    if (result != null && active == this && available()
-                            && player.getCurrentMediaItem() == owner.current && safeBuffer(player)) {
-                        NextEpisodeCache.publishReady(result.identity(), result.key(), result.deadline(), result.version());
-                    }
                     cancel();
                     if (registration != null) registration.close();
                     if (active == this) active = null;
                 });
             }
-        }
-
-        private synchronized boolean beginMedia() {
-            if (cancelled) return false;
-            mediaBusy = true;
-            return true;
         }
 
         private void publishPrepared(SiteApi.PreparedVodPlayer prepared, PlaylistDraft next) {
