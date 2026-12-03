@@ -42,6 +42,27 @@ public class ShortDramaQueueCoordinatorTest {
     }
 
     @Test
+    public void earlyCutCommitsQueuedTransitionLikeNaturalAuto() {
+        ShortDramaQueueCoordinator coordinator = new ShortDramaQueueCoordinator();
+        coordinator.begin(session(false, 0));
+        ShortDramaQueueCoordinator.ResolveRequest request = coordinator.nextRequest();
+        assertNotNull(request);
+        ShortDramaQueueCoordinator.QueueItem queued = coordinator.acceptResolved(
+                request.generation(), request.episode(), item("https://cdn.test/e2.m3u8"));
+        assertNotNull(queued);
+
+        ShortDramaQueueCoordinator.Transition transition = coordinator.onMediaItemTransition(
+                request.generation(), queued.mediaId(), ShortDramaQueueCoordinator.TransitionReason.EARLY_CUT);
+        assertNotNull(transition);
+        assertEquals("e1", transition.previous().id());
+        assertEquals("e2", transition.current().id());
+        assertEquals("e3", transition.nextRequest().episode().id());
+        assertFalse(coordinator.shouldSuppressLegacyAutoAdvance());
+        assertNull(coordinator.onMediaItemTransition(
+                request.generation(), queued.mediaId(), ShortDramaQueueCoordinator.TransitionReason.EARLY_CUT));
+    }
+
+    @Test
     public void staleGenerationAndWrongEpisodeCannotRepopulateQueue() {
         ShortDramaQueueCoordinator coordinator = new ShortDramaQueueCoordinator();
         coordinator.begin(session(false, 0));

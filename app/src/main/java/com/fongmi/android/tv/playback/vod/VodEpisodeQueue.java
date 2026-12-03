@@ -58,6 +58,8 @@ public final class VodEpisodeQueue implements Player.Listener {
     private long predecessorPosition;
     private long predecessorDuration;
     private NextEpisodePreload.Target tracedTarget;
+    /** 片尾到点由业务主动触发的提前切集 target；非 null 时把紧随的 seek/transition 当作 EARLY_CUT。 */
+    private NextEpisodePreload.Target earlyCutTarget;
     private String queuePhase;
 
     public VodEpisodeQueue(Predicate<NextEpisodePreload.Target> stillSelected, Consumer<Cutover> beforeCommit,
@@ -201,6 +203,19 @@ public final class VodEpisodeQueue implements Player.Listener {
 
     public boolean isApplying(Result result) { return result != null && result == applying; }
 
+    /** 片尾到点：存在已 append 的下一集且归属当前 target 时，标记即将发生的提前切集。 */
+    public boolean beginEarlyCut(NextEpisodePreload.Target target) {
+        Pending entry = pending;
+        if (entry == null || !Objects.equals(entry.target(), target) || entry.draft().mpv()) return false;
+        Player player = entry.player();
+        if (player == null || player.getMediaItemCount() < 2 || !player.hasNextMediaItem()) return false;
+        MediaItem current = player.getCurrentMediaItem();
+        if (current == null || entry.mediaId().equals(current.mediaId)) return false;
+        earlyCutTarget = target;
+        trace(target, "early_cut_begin");
+        return true;
+    }
+
     public void cancel() {
         Pending entry = take();
         state.invalidate();
@@ -231,6 +246,7 @@ public final class VodEpisodeQueue implements Player.Listener {
     private Pending take() {
         Pending entry = pending;
         pending = null;
+        earlyCutTarget = null;
         if (entry != null) {
             entry.player().removeListener(this);
             entry.releaseTraffic().run();
@@ -245,6 +261,8 @@ public final class VodEpisodeQueue implements Player.Listener {
         if (newPosition.mediaItem != null && entry.mediaId().equals(newPosition.mediaItem.mediaId)) {
             predecessorPosition = predecessorDuration >= 0
                     ? Math.max(0, Math.min(oldPosition.positionMs, predecessorDuration)) : Math.max(0, oldPosition.positionMs);
+        } else if (earlyCutTarget != null && Objects.equals(earlyCutTarget, entry.target())) {
+            // 业务主动的提前切集：seek 到下一 item 是预期行为，不能当用户拖动取消队列。
         } else if (reason == Player.DISCONTINUITY_REASON_SEEK
                 || !entry.draft().mpv() && reason == Player.DISCONTINUITY_REASON_SEEK_ADJUSTMENT) {
             trace(entry.target(), "detached_by_seek");
@@ -261,10 +279,14 @@ public final class VodEpisodeQueue implements Player.Listener {
     private void advance(MediaItem item, int reason, boolean mpv) {
         Pending entry = pending;
         if (entry == null || item == null || !entry.mediaId().equals(item.mediaId)) return;
+        boolean earlyCut = earlyCutTarget != null && Objects.equals(earlyCutTarget, entry.target());
         take();
-        var transition = state.onMediaItemTransition(state.snapshot().generation(), item.mediaId,
-                reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO ? ShortDramaQueueCoordinator.TransitionReason.AUTO
-                        : ShortDramaQueueCoordinator.TransitionReason.MANUAL);
+        ShortDramaQueueCoordinator.TransitionReason transitionReason = earlyCut
+                ? ShortDramaQueueCoordinator.TransitionReason.EARLY_CUT
+                : reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO
+                        ? ShortDramaQueueCoordinator.TransitionReason.AUTO
+                        : ShortDramaQueueCoordinator.TransitionReason.MANUAL;
+        var transition = state.onMediaItemTransition(state.snapshot().generation(), item.mediaId, transitionReason);
         state.invalidate();
         if (entry.owner().getPlayer() != entry.player()) return;
         Cutover cutover = cutover(entry);

@@ -76,7 +76,7 @@ public final class ShortDramaQueueCoordinator {
      */
     public synchronized Transition onMediaItemTransition(
             long eventGeneration, String mediaId, TransitionReason reason) {
-        if (reason != TransitionReason.AUTO || queued == null) return null;
+        if (reason != TransitionReason.AUTO && reason != TransitionReason.EARLY_CUT || queued == null) return null;
         if (eventGeneration != generation || !Objects.equals(mediaId, queued.mediaId())) return null;
         Episode previous = currentEpisodeLocked();
         QueueItem consumed = queued;
@@ -118,6 +118,7 @@ public final class ShortDramaQueueCoordinator {
 
     public enum TransitionReason {
         AUTO,
+        EARLY_CUT,
         MANUAL,
         SEEK,
         REPEAT,

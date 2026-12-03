@@ -2777,20 +2777,18 @@ private final Task.Scope mPersonalRecommendationTasks = new Task.Scope(Task.reco
         var nativePlayer = owner.getPlayer();
         long now = android.os.SystemClock.elapsedRealtime();
         if (mVodEpisodeQueue.isRefused(target)) { resetNextEpisodePreload(); return; }
-        boolean skipSet = mHistory.getOpening() > 0 || mHistory.getEnding() > 0;
-        // 片头/片尾必须走 takePrepared 复用（片尾点提前切集、片头从跳过点起播），不能 append 到
-        // native playlist，否则和提前切集争抢同一份预载 lease。queueAllowed=false 让预载产出
-        // direct 形态结果，takePrepared 才不会因 queueOnly 拒绝。
-        boolean queueAllowed = !skipSet && PlayerSetting.isAutoPlay();
+        // 片头/片尾也走 native playlist 无缝：预载 append 下一集，片尾到点提前 seekToNextMediaItem()
+        // 走 EARLY_CUT 无缝 commit；片头在 commit 后 seekTo(opening)。MPV/DRM/解析源/杜比视界等
+        // 无法 append 的源由 appendVodPlaylistItem 自行拒绝，片尾仍可走 takePrepared 降级。
+        boolean queueAllowed = PlayerSetting.isAutoPlay();
         long earlyCutMs = Math.max(0, mHistory.getEnding());
         mNextEpisodePreload.tick(nativePlayer, target, now, queueAllowed, owner.isMpv(), earlyCutMs);
         var draft = canCommitVodEpisodeQueue(target) ? mNextEpisodePreload.peekPlaylistResult(nativePlayer, target, now) : null;
-        mVodEpisodeQueue.offer(owner, skipSet ? null : target, draft,
+        mVodEpisodeQueue.offer(owner, target, draft,
                 draft == null ? null : buildMetadata().buildUpon().setSubtitle(getAdjacentEpisode(mHistory != null && mHistory.isRevPlay() ? -1 : 1).getName()).build());
     }
     private boolean canCommitVodEpisodeQueue(NextEpisodePreload.Target target) {
-        return (mHistory == null || (mHistory.getOpening() <= 0 && mHistory.getEnding() <= 0))
-                && target.equals(nextEpisodePreloadTarget());
+        return target.equals(nextEpisodePreloadTarget());
     }
 
     private void resetNextEpisodePreload() {
@@ -2841,6 +2839,11 @@ private final Task.Scope mPersonalRecommendationTasks = new Task.Scope(Task.reco
         resetNextEpisodePreload();
         mViewModel.adoptVodPlaylistResult(cutover.draft().result(), cutover.handoff());
         onTracksChanged();
+        // 片头跳过：无缝切到下一集后 seek 到片头点，player 未重建，无黑屏。
+        long opening = mHistory != null ? Math.max(0, mHistory.getOpening()) : 0;
+        if (opening > 0 && player() != null && player().getPlayer() != null) {
+            player().getPlayer().seekTo(opening);
+        }
         if (com.fongmi.android.tv.BuildConfig.DEBUG) android.util.Log.i(
                 cutover.draft().mpv() ? "P12-MPV-QUEUE" : "E-SP8-QUEUE", "native_transition");
     }
@@ -8796,6 +8799,14 @@ private final Task.Scope mPersonalRecommendationTasks = new Task.Scope(Task.reco
         if (mHistory.canSave() && mHistory.canSync()) syncHistory();
         if (applyAutoIntroSkip()) return;
         if (mHistory.isEndingReached(position, duration)) {
+            // 片尾到点：已 append 下一集时提前切到它，走 EARLY_CUT 无缝 commit（无 IDLE/黑屏）；
+            // 队列不可用时退回普通切集（takePrepared 复用 / 重新解析）。
+            var queueTarget = nextEpisodePreloadTarget();
+            if (queueTarget != null && mVodEpisodeQueue.beginEarlyCut(queueTarget)
+                    && player() != null && player().getPlayer() != null) {
+                player().getPlayer().seekToNextMediaItem();
+                return;
+            }
             checkEnded(false);
         }
     }
