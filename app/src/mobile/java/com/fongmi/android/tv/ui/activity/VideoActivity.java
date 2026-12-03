@@ -2775,7 +2775,17 @@ private final Task.Scope mPersonalRecommendationTasks = new Task.Scope(Task.reco
         if (next == null || flag == null) return 0;
         EpisodePositionCache.EpisodePosition cached = EpisodePositionCache.get().get(
                 getKey(), getId(), flag.getFlag(), episodePositionCacheName(next, currentSourceSeasonNumber()));
-        return cached == null ? 0 : Math.max(0, cached.position);
+        if (cached == null) return 0;
+        long position = Math.max(0, cached.position);
+        // 片尾跳过 seek 会把「当前集片尾点(duration-ending)」写进续播缓存；早切若拿这个值
+        // 跨 item seek，会落到下一集越界位置，触发二次缓冲/冷启动，无缝失效。命中该污染值
+        // 或超出缓存时长时回退到 0，交给下一集的片头跳过逻辑正常落位。
+        if (cached.duration > 0 && position >= cached.duration) return 0;
+        long ending = mHistory == null ? 0 : Math.max(0, mHistory.getEnding());
+        long currentDuration = player() == null ? 0 : Math.max(0, player().getDuration());
+        long endingSeek = currentDuration - ending;
+        if (ending > 0 && endingSeek > 0 && Math.abs(position - endingSeek) <= 2000) return 0;
+        return position;
     }
 
     private void updateNextEpisodePreload() {
