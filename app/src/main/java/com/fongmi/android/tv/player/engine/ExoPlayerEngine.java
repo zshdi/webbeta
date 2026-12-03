@@ -18,6 +18,7 @@ import androidx.media3.common.Tracks;
 import androidx.media3.exoplayer.ExoPlaybackException;
 import androidx.media3.exoplayer.ExoPlayer;
 import androidx.media3.exoplayer.source.MediaSource;
+import androidx.media3.exoplayer.source.preload.DefaultPreloadManager;
 
 import com.fongmi.android.tv.App;
 import com.fongmi.android.tv.R;
@@ -42,6 +43,7 @@ import com.fongmi.android.tv.player.exo.ExoTunnelingProgressWatchdog;
 import com.fongmi.android.tv.player.exo.ExoTunnelingRuntimeState;
 import com.fongmi.android.tv.player.exo.ExoTunnelingWatchdog;
 import com.fongmi.android.tv.player.exo.PlaybackBytePositionDataSource;
+import com.fongmi.android.tv.player.exo.VodSourcePreloader;
 import com.fongmi.android.tv.player.exo.MediaSourceFactory;
 import com.fongmi.android.tv.player.exo.PlaybackAnalyticsListener;
 import com.fongmi.android.tv.player.exo.PreCache;
@@ -85,6 +87,7 @@ public class ExoPlayerEngine implements PlayerEngine {
     private String queuedMediaId;
     private PlaySpec queuedVod;
     private String queuedVodId;
+    private final VodSourcePreloader vodSourcePreloader;
     private ExoPlayer.PreloadConfiguration previousVodPreload;
     private String activeFormat;
     private ExoPlayer player;
@@ -235,6 +238,7 @@ public class ExoPlayerEngine implements PlayerEngine {
         this.cacheSessionActive = true;
         this.provider = new ErrorMsgProvider();
         this.preCache = new PreCache();
+        this.vodSourcePreloader = new VodSourcePreloader();
         this.attemptedFormats = new HashSet<>();
         this.decode = decode;
         this.tunnelingEnabledForSession = ExoUtil.isTunnelingEnabled(decode, false);
@@ -274,6 +278,9 @@ public class ExoPlayerEngine implements PlayerEngine {
             previousVodPreload = player.getPreloadConfiguration();
             player.addMediaSource(source);
             player.setPreloadConfiguration(new ExoPlayer.PreloadConfiguration(5_000_000L));
+            // media3 official preloader warms the very same item (same uri/headers/extras,
+            // hence the same cache key) into the shared cache the foreground source reads.
+            vodSourcePreloader.preload(item, resumePositionMs);
             return true;
         } catch (RuntimeException refused) {
             cancelVodPlaylistItem();
@@ -287,6 +294,7 @@ public class ExoPlayerEngine implements PlayerEngine {
                 || player.getMediaItemCount() != 2 || player.getCurrentMediaItemIndex() != 1
                 || player.getCurrentMediaItem() == null || !mediaId.equals(player.getCurrentMediaItem().mediaId)) return false;
         restoreVodPreloadConfiguration();
+        vodSourcePreloader.clear();
         queuedVod = null;
         queuedVodId = null;
         spec = next;
@@ -316,6 +324,7 @@ public class ExoPlayerEngine implements PlayerEngine {
     public void cancelVodPlaylistItem() {
         if (queuedVod == null) return;
         restoreVodPreloadConfiguration();
+        vodSourcePreloader.clear();
         if (player != null) {
             int nextIndex = player.getCurrentMediaItemIndex() + 1;
             if (nextIndex >= 0 && nextIndex < player.getMediaItemCount()
@@ -356,6 +365,7 @@ public class ExoPlayerEngine implements PlayerEngine {
             cacheRelease = MediaSourceFactory::releaseCacheSession;
         }
         preCache.release(cacheRelease);
+        vodSourcePreloader.release();
         cancelTunnelingWatchdog();
         cancelTunnelingProgressWatchdog();
         cancelDecoderRuntimeStableWindow();
