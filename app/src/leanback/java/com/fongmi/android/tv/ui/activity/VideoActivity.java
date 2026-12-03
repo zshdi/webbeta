@@ -7461,11 +7461,7 @@ private boolean runtimeSourceOnly;
             // 片尾到点：已 append 下一集时提前切到它，走 EARLY_CUT 无缝 commit（无 IDLE/黑屏）；
             // 队列不可用时退回普通切集（takePrepared 复用 / 重新解析）。
             var queueTarget = nextEpisodePreloadTarget();
-            if (queueTarget != null && mVodEpisodeQueue.beginEarlyCut(queueTarget)
-                    && player() != null && player().getPlayer() != null) {
-                player().getPlayer().seekToNextMediaItem();
-                return;
-            }
+            if (queueTarget != null && mVodEpisodeQueue.beginEarlyCut(queueTarget)) return;
             checkEnded(false);
         }
     }

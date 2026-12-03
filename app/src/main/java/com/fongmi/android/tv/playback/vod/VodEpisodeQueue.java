@@ -203,7 +203,7 @@ public final class VodEpisodeQueue implements Player.Listener {
 
     public boolean isApplying(Result result) { return result != null && result == applying; }
 
-    /** 片尾到点：存在已 append 的下一集且归属当前 target 时，标记即将发生的提前切集。 */
+    /** 片尾到点：切到已 append 的下一 item，走 EARLY_CUT 无缝 commit。返回是否成功发起切集。 */
     public boolean beginEarlyCut(NextEpisodePreload.Target target) {
         Pending entry = pending;
         if (entry == null || !Objects.equals(entry.target(), target) || entry.draft().mpv()) return false;
@@ -211,9 +211,19 @@ public final class VodEpisodeQueue implements Player.Listener {
         if (player == null || player.getMediaItemCount() < 2 || !player.hasNextMediaItem()) return false;
         MediaItem current = player.getCurrentMediaItem();
         if (current == null || entry.mediaId().equals(current.mediaId)) return false;
+        int nextIndex = player.getCurrentMediaItemIndex() + 1;
+        if (nextIndex >= player.getMediaItemCount()) return false;
         earlyCutTarget = target;
         trace(target, "early_cut_begin");
-        return true;
+        try {
+            // seekToNextMediaItem() 在此定制 ExoPlayer 上表现为 seek 到 0 而不切 item，
+            // 故用明确的 index 切换；随后的 onMediaItemTransition 会走 EARLY_CUT 无缝 commit。
+            player.seekTo(nextIndex, 0);
+            return true;
+        } catch (RuntimeException e) {
+            earlyCutTarget = null;
+            return false;
+        }
     }
 
     public void cancel() {
