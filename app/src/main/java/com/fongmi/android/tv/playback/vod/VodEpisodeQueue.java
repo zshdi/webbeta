@@ -204,15 +204,13 @@ public final class VodEpisodeQueue implements Player.Listener {
     public boolean isApplying(Result result) { return result != null && result == applying; }
 
     /**
-     * 片尾到点：把当前 item 的播头推到接近结尾，让 Exo 随后在 item 边界自然触发 AUTO transition，
-     * 走既有无缝 commit（自动播完正是这条链路）。返回 true 表示已接管，调用方不要再 checkEnded 重建。
-     *
-     * <p>关键：此定制 ExoPlayer 的跨 item seek（seekToNextMediaItem / seekTo(index,...)）无法解析
-     * append window 的 period position，会退化成原地 seek 到 0 并触发 prepared-refused 重建（日志
-     * 三次证实）。单参 seekTo(long) 走 seekToCurrentItem，在当前 window 内 seek，可靠。紧随的 SEEK
-     * discontinuity 由 onPositionDiscontinuity 的 EARLY_CUT 分支豁免，不会被取消队列。</p>
+     * 片尾到点：直接跨 item seek 到已 append 的下一集的续播点，一步完成「切集 + 落位」。
+     * 诊断实机日志证实此定制 ExoPlayer 的 seekTo(index, positionUs) 能正确切换 current item，
+     * 之前"退化成 seek 到 0"的判断有误；真正导致重建的是切集后 tracks 未就绪触发的 fallback。
+     * 因此这里主动切集，并在 advance() 的 EARLY_CUT 分支跳过 tracks 就绪检查，走无缝 commit。
+     * 返回 true 表示已接管，调用方不要再 checkEnded 重建。
      */
-    public boolean beginEarlyCut(NextEpisodePreload.Target target) {
+    public boolean beginEarlyCut(NextEpisodePreload.Target target, long resumePositionMs) {
         if (earlyCutTarget != null && Objects.equals(earlyCutTarget, target)) return true;
         Pending entry = pending;
         if (entry == null || !Objects.equals(entry.target(), target) || entry.draft().mpv()) return false;
@@ -220,19 +218,13 @@ public final class VodEpisodeQueue implements Player.Listener {
         if (player == null || player.getMediaItemCount() < 2 || !player.hasNextMediaItem()) return false;
         MediaItem current = player.getCurrentMediaItem();
         if (current == null || entry.mediaId().equals(current.mediaId)) return false;
-        long duration = player.getDuration();
-        // duration 未就绪时不判定边界：放弃接管，让调用方走 checkEnded 兜底，
-        // 否则会出现“标记了 EARLY_CUT 却没有 seek / 自然过渡”导致卡在片尾。
-        if (duration <= 0 || duration == androidx.media3.common.C.TIME_UNSET) return false;
+        int nextIndex = player.getCurrentMediaItemIndex() + 1;
+        if (nextIndex >= player.getMediaItemCount()) return false;
         earlyCutTarget = target;
         trace(target, "early_cut_begin");
         try {
-            long position = player.getCurrentPosition();
-            if (position >= 0) {
-                long tail = Math.min(1000L, Math.max(200L, duration / 100));
-                long targetPos = duration - tail;
-                if (targetPos > position) player.seekTo(targetPos);
-            }
+            long resume = Math.max(0, resumePositionMs);
+            player.seekTo(nextIndex, resume);
             return true;
         } catch (RuntimeException e) {
             earlyCutTarget = null;
@@ -314,9 +306,14 @@ public final class VodEpisodeQueue implements Player.Listener {
         state.invalidate();
         if (entry.owner().getPlayer() != entry.player()) return;
         Cutover cutover = cutover(entry);
+        // EARLY_CUT 是业务主动跨 item seek 触发的切换：此刻新集刚成为 current，tracks 往往尚未就绪，
+        // 不能用 getCurrentTracks() 判定格式支持（自然 AUTO 过渡时新集早已 prepared，才需要该检查）。
+        // append 阶段（ExoPlayerEngine.appendVodPlaylistItem）与 NextEpisodePreload.eligible 已拦截 DRM、
+        // 杜比视界、live、解析源、多 URL 等不支持 append 的场景，故此处跳过 tracks 检查是安全的；
+        // 若格式确实不被支持，内核 prepare 会失败并走 claimVodQueueRefusal 的正常降级链路。
+        boolean successorReady = mpv || earlyCut || hasSupportedSuccessorVideo(entry.player().getCurrentTracks());
         if (transition == null || !entry.draft().isQueuedScopeCurrent() || !PlayerSetting.isAutoPlay() || !stillSelected.test(entry.target())
-                || !mpv && (entry.player().isCurrentMediaItemLive()
-                        || !hasSupportedSuccessorVideo(entry.player().getCurrentTracks()))) {
+                || !mpv && (entry.player().isCurrentMediaItemLive() || !successorReady)) {
             entry.owner().cancelPreparedVod(entry.player());
             refused = entry.target();
             onFallback.accept(cutover, true);

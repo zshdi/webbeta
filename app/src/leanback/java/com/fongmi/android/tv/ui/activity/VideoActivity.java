@@ -3053,6 +3053,17 @@ private boolean runtimeSourceOnly;
                         getEpisodePlayFlag(flag, next), next.getUrl());
     }
 
+    /** 下一集的续播位置（历史/本机缓存），用于跨 item seek 一次落到续播点，避免切换后二次 seek 缓冲。 */
+    private long nextEpisodeResumePosition() {
+        if (skipEpisodePositionCache()) return 0;
+        Episode next = getAdjacentEpisode(true);
+        Flag flag = getFlag();
+        if (next == null || flag == null) return 0;
+        EpisodePositionCache.EpisodePosition cached = EpisodePositionCache.get().get(
+                getKey(), getId(), flag.getFlag(), episodePositionCacheName(next, currentSourceSeasonNumber()));
+        return cached == null ? 0 : Math.max(0, cached.position);
+    }
+
     private void updateNextEpisodePreload() {
         var target = nextEpisodePreloadTarget();
         if (target == null) {
@@ -7461,7 +7472,7 @@ private boolean runtimeSourceOnly;
             // 片尾到点：已 append 下一集时提前切到它，走 EARLY_CUT 无缝 commit（无 IDLE/黑屏）；
             // 队列不可用时退回普通切集（takePrepared 复用 / 重新解析）。
             var queueTarget = nextEpisodePreloadTarget();
-            if (queueTarget != null && mVodEpisodeQueue.beginEarlyCut(queueTarget)) return;
+            if (queueTarget != null && mVodEpisodeQueue.beginEarlyCut(queueTarget, nextEpisodeResumePosition())) return;
             checkEnded(false);
         }
     }
