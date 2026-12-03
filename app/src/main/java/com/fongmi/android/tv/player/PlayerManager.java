@@ -558,7 +558,8 @@ public class PlayerManager implements ParseCallback {
 
     public PlaySpec appendPreparedVod(Result result, String mediaId, MediaMetadata metadata,
                                       @Nullable androidx.media3.mpvplayer.VodMpvQueueTransport transport,
-                                      @Nullable androidx.media3.mpvplayer.MpvPlayer.VodQueueListener mpvListener) {
+                                      @Nullable androidx.media3.mpvplayer.MpvPlayer.VodQueueListener mpvListener,
+                                      long resumePositionMs) {
         if (spec == null || engine == null || result == null || mediaId == null) return null;
         PlaySpec next = PlaySpec.from(result, spec.getKey(), metadata);
         next.setHeaders(new java.util.HashMap<>(next.getHeaders()));
@@ -568,7 +569,7 @@ public class PlayerManager implements ParseCallback {
             return transport != null && mpvListener != null
                     && mpv.appendProtectedVod(next, mediaId, transport.playbackUrl(), transport, mpvListener) ? next : null;
         }
-        return transport == null && engine.appendVodPlaylistItem(next, mediaId) ? next : null;
+        return transport == null && engine.appendVodPlaylistItem(next, mediaId, resumePositionMs) ? next : null;
     }
 
     public boolean commitPreparedVod(PlaySpec next, String mediaId) {

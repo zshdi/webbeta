@@ -63,6 +63,9 @@ import java.util.concurrent.atomic.AtomicLong;
 
 public class ExoPlayerEngine implements PlayerEngine {
 
+    /** Must match the preload resume hint key consumed by the patched media3 MediaPeriodQueue. */
+    private static final String PRELOAD_RESUME_HINT_MS = "__vod_preload_start_ms__";
+
     private final ErrorMsgProvider provider;
     private final PreCache preCache;
     private final Set<String> attemptedFormats;
@@ -240,7 +243,7 @@ public class ExoPlayerEngine implements PlayerEngine {
     }
 
     @Override
-    public boolean appendVodPlaylistItem(PlaySpec next, String mediaId) {
+    public boolean appendVodPlaylistItem(PlaySpec next, String mediaId, long resumePositionMs) {
         if (player == null || next == null || queuedVod != null || spec == null || spec.getDrm() != null
                 || !com.fongmi.android.tv.setting.PlayerSetting.isAutoPlay()
                 || spec.isParseSource() || next.getDrm() != null || next.isParseSource()
@@ -254,7 +257,17 @@ public class ExoPlayerEngine implements PlayerEngine {
         var hdr = dolbyVisionPlaybackState.snapshot();
         if (hdr.hdr10FallbackActive() || hdr.p81ConversionActive()) return false;
         try {
-            MediaItem item = ExoUtil.getMediaItem(next, decode).buildUpon().setMediaId(mediaId).build();
+            MediaItem base = ExoUtil.getMediaItem(next, decode);
+            if (resumePositionMs > 0) {
+                android.os.Bundle extras = base.requestMetadata.extras == null
+                        ? new android.os.Bundle()
+                        : new android.os.Bundle(base.requestMetadata.extras);
+                extras.putLong(PRELOAD_RESUME_HINT_MS, resumePositionMs);
+                base = base.buildUpon()
+                        .setRequestMetadata(base.requestMetadata.buildUpon().setExtras(extras).build())
+                        .build();
+            }
+            MediaItem item = base.buildUpon().setMediaId(mediaId).build();
             var source = ExoUtil.createQueuedVodSource(item, assSession);
             queuedVod = next;
             queuedVodId = mediaId;

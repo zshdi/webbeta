@@ -3082,7 +3082,8 @@ private boolean runtimeSourceOnly;
         mNextEpisodePreload.tick(nativePlayer, target, now, queueAllowed, owner.isMpv(), earlyCutMs);
         var draft = canCommitVodEpisodeQueue(target) ? mNextEpisodePreload.peekPlaylistResult(nativePlayer, target, now) : null;
         mVodEpisodeQueue.offer(owner, target, draft,
-                draft == null ? null : buildMetadata().buildUpon().setSubtitle(getAdjacentEpisode(true).getName()).build());
+                draft == null ? null : buildMetadata().buildUpon().setSubtitle(getAdjacentEpisode(true).getName()).build(),
+                nextEpisodeResumePosition());
     }
     private boolean canCommitVodEpisodeQueue(NextEpisodePreload.Target target) {
         return target.equals(nextEpisodePreloadTarget());

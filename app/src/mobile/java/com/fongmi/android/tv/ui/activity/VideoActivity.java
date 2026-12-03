@@ -2796,7 +2796,8 @@ private final Task.Scope mPersonalRecommendationTasks = new Task.Scope(Task.reco
         mNextEpisodePreload.tick(nativePlayer, target, now, queueAllowed, owner.isMpv(), earlyCutMs);
         var draft = canCommitVodEpisodeQueue(target) ? mNextEpisodePreload.peekPlaylistResult(nativePlayer, target, now) : null;
         mVodEpisodeQueue.offer(owner, target, draft,
-                draft == null ? null : buildMetadata().buildUpon().setSubtitle(getAdjacentEpisode(mHistory != null && mHistory.isRevPlay() ? -1 : 1).getName()).build());
+                draft == null ? null : buildMetadata().buildUpon().setSubtitle(getAdjacentEpisode(mHistory != null && mHistory.isRevPlay() ? -1 : 1).getName()).build(),
+                nextEpisodeResumePosition());
     }
     private boolean canCommitVodEpisodeQueue(NextEpisodePreload.Target target) {
         return target.equals(nextEpisodePreloadTarget());

@@ -71,7 +71,7 @@ public final class VodEpisodeQueue implements Player.Listener {
     }
 
     public void offer(PlayerManager owner, NextEpisodePreload.Target target, NextEpisodePreload.PlaylistDraft draft,
-                      MediaMetadata metadata) {
+                      MediaMetadata metadata, long resumePositionMs) {
         if (isRefused(target)) { trace(target, "fallback_previously_refused"); return; }
         if (pending != null) {
             boolean nativeHandoff = pending.player() instanceof androidx.media3.mpvplayer.MpvPlayer mpv
@@ -160,7 +160,7 @@ public final class VodEpisodeQueue implements Player.Listener {
                 failQueuedItem(predecessorEnded);
             }
         } : null;
-        PlaySpec spec = owner.appendPreparedVod(result, slot.mediaId(), metadata, transport, mpvListener);
+        PlaySpec spec = owner.appendPreparedVod(result, slot.mediaId(), metadata, transport, mpvListener, resumePositionMs);
         if (spec == null) {
             trace(target, "engine_declined_queue");
             if (transport != null) com.fongmi.android.tv.utils.Task.execute(transport::close);

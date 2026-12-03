@@ -87,7 +87,7 @@ public interface PlayerEngine {
 
     default void cancelPendingPrepare() {
     }
-    default boolean appendVodPlaylistItem(PlaySpec next, String mediaId) { return false; }
+    default boolean appendVodPlaylistItem(PlaySpec next, String mediaId, long resumePositionMs) { return false; }
 
     default boolean commitVodPlaylistItem(PlaySpec next, String mediaId) { return false; }
 
