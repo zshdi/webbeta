@@ -88,6 +88,10 @@
       {
         "path": "third_party/patches/media3-exo-predecessor-eos-progress.patch",
         "sha256": "614c6f4a85b2e057c311faa0bf4a062a2f26d6b501d32dd34dd44fb1d785f3f3"
+      },
+      {
+        "path": "third_party/patches/media3-exo-preload-resume-hint.MediaPeriodQueue.java.txt",
+        "sha256": "c78a450f684c6db68a7ee517604eae9c45c61609bb00e2fb89214bb7b00346ed"
       }
     ],
     "artifact_overrides": [
@@ -111,9 +115,9 @@
       },
       {
         "coordinate": "androidx.media3:media3-exoplayer:1.11.0-alpha01-fongmi",
-        "aar_sha256": "e1ff563c9d14269aad2b1131bba18f701159a78fb6131a4558fc02fd560be080",
-        "sources_sha256": "f1d44a0ee7e38dbb7351a9beae3bf6ef796875e9b1b9c8f07ddd73fb0bd03def",
-        "reason": "Committed local baseline including ASS and AV-DIAG-01; E-SP8 finite cross-window VOD native-transition fallback-clock resync; all unrelated classes preserved; E-SP8 video tail advancement preserves 60s watchdog and waits for real sample progress"
+        "aar_sha256": "3d39e1ea13bb545c436724a19ca5b7e7a1470fbfdaa8b703d9b61617fc79b6aa",
+        "sources_sha256": "6139abb459419ebe34b592081931e5498d6a852cf181d8ceb8406151f1504d29",
+        "reason": "Committed local baseline including all prior patches plus next-episode preload resume-position hint"
       },
       {
         "coordinate": "androidx.media3:media3-exoplayer-dash:1.11.0-alpha01-fongmi",

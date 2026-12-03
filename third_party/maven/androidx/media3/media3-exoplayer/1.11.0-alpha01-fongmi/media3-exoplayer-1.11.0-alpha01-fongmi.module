@@ -70,11 +70,11 @@
         {
           "name": "media3-exoplayer-1.11.0-alpha01-fongmi.aar",
           "url": "media3-exoplayer-1.11.0-alpha01-fongmi.aar",
-          "size": 1747749,
-          "sha512": "86bfa7d5264f9e645db84fcae240161c792a38cbece8b5854ed2088a07de792ac9fe92018a502641ed77a81a2aa84e337dfcfbffa126f8364a802c69e297ad07",
-          "sha256": "e1ff563c9d14269aad2b1131bba18f701159a78fb6131a4558fc02fd560be080",
-          "sha1": "31d82348fbc772f7b1d0025492e84470f3e80469",
-          "md5": "1b9040072320515db0472ba3802a90c8"
+          "size": 1748726,
+          "sha512": "f9f48941dc9f01bee53a271056681b82e34587ae50c2c745a84b9b1f4fb681f91b920c09421f6465de9113683a79b78d8a0338cc8266e007005a2840383ffc99",
+          "sha256": "3d39e1ea13bb545c436724a19ca5b7e7a1470fbfdaa8b703d9b61617fc79b6aa",
+          "sha1": "d8400af90640419821e1c4072f1e2699772fd785",
+          "md5": "456669932b60255455bea4dea7ba1e5a"
         }
       ]
     },
@@ -155,11 +155,11 @@
         {
           "name": "media3-exoplayer-1.11.0-alpha01-fongmi.aar",
           "url": "media3-exoplayer-1.11.0-alpha01-fongmi.aar",
-          "size": 1747749,
-          "sha512": "86bfa7d5264f9e645db84fcae240161c792a38cbece8b5854ed2088a07de792ac9fe92018a502641ed77a81a2aa84e337dfcfbffa126f8364a802c69e297ad07",
-          "sha256": "e1ff563c9d14269aad2b1131bba18f701159a78fb6131a4558fc02fd560be080",
-          "sha1": "31d82348fbc772f7b1d0025492e84470f3e80469",
-          "md5": "1b9040072320515db0472ba3802a90c8"
+          "size": 1748726,
+          "sha512": "f9f48941dc9f01bee53a271056681b82e34587ae50c2c745a84b9b1f4fb681f91b920c09421f6465de9113683a79b78d8a0338cc8266e007005a2840383ffc99",
+          "sha256": "3d39e1ea13bb545c436724a19ca5b7e7a1470fbfdaa8b703d9b61617fc79b6aa",
+          "sha1": "d8400af90640419821e1c4072f1e2699772fd785",
+          "md5": "456669932b60255455bea4dea7ba1e5a"
         }
       ]
     },
@@ -175,11 +175,11 @@
         {
           "name": "media3-exoplayer-1.11.0-alpha01-fongmi-sources.jar",
           "url": "media3-exoplayer-1.11.0-alpha01-fongmi-sources.jar",
-          "size": 1257075,
-          "sha512": "f4bfee7a7ff9c15c92f84796844418c39738757664672fe5ccd7fbbc0e532c46d6b3a5dde36b029a75a3c493a85c650ee6510c4ff5bc26c3b2b08ec289302195",
-          "sha256": "f1d44a0ee7e38dbb7351a9beae3bf6ef796875e9b1b9c8f07ddd73fb0bd03def",
-          "sha1": "8cc5508bb66b6f539d878542d7278304b9014ced",
-          "md5": "642f1fd40b85f2ff58650ce33eab4d63"
+          "size": 1255799,
+          "sha512": "43ac08d49d24530eebb48ecbb4fd0e8d0364741f554b1caeff7e1a0d2577c350e0df9b26fef9eb46808ea6906b12010efc1183642c40fc972935f08b90dda016",
+          "sha256": "6139abb459419ebe34b592081931e5498d6a852cf181d8ceb8406151f1504d29",
+          "sha1": "073e7cdc2832ae0b03bb50d05de14035a45b864f",
+          "md5": "6d0cebf96e2ca2b838757ce3d65063e4"
         }
       ]
     }
