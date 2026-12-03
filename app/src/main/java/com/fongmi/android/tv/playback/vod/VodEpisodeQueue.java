@@ -203,22 +203,33 @@ public final class VodEpisodeQueue implements Player.Listener {
 
     public boolean isApplying(Result result) { return result != null && result == applying; }
 
-    /** 片尾到点：切到已 append 的下一 item，走 EARLY_CUT 无缝 commit。返回是否成功发起切集。 */
+    /**
+     * 片尾到点：把当前 item 的播头推到接近结尾，让 Exo 随后在 item 边界自然触发 AUTO transition，
+     * 走既有无缝 commit（自动播完正是这条链路）。返回 true 表示已接管，调用方不要再 checkEnded 重建。
+     *
+     * <p>关键：此定制 ExoPlayer 的跨 item seek（seekToNextMediaItem / seekTo(index,...)）无法解析
+     * append window 的 period position，会退化成原地 seek 到 0 并触发 prepared-refused 重建（日志
+     * 三次证实）。单参 seekTo(long) 走 seekToCurrentItem，在当前 window 内 seek，可靠。紧随的 SEEK
+     * discontinuity 由 onPositionDiscontinuity 的 EARLY_CUT 分支豁免，不会被取消队列。</p>
+     */
     public boolean beginEarlyCut(NextEpisodePreload.Target target) {
+        if (earlyCutTarget != null && Objects.equals(earlyCutTarget, target)) return true;
         Pending entry = pending;
         if (entry == null || !Objects.equals(entry.target(), target) || entry.draft().mpv()) return false;
         Player player = entry.player();
         if (player == null || player.getMediaItemCount() < 2 || !player.hasNextMediaItem()) return false;
         MediaItem current = player.getCurrentMediaItem();
         if (current == null || entry.mediaId().equals(current.mediaId)) return false;
-        int nextIndex = player.getCurrentMediaItemIndex() + 1;
-        if (nextIndex >= player.getMediaItemCount()) return false;
         earlyCutTarget = target;
         trace(target, "early_cut_begin");
         try {
-            // seekToNextMediaItem() 在此定制 ExoPlayer 上表现为 seek 到 0 而不切 item，
-            // 故用明确的 index 切换；随后的 onMediaItemTransition 会走 EARLY_CUT 无缝 commit。
-            player.seekTo(nextIndex, 0);
+            long duration = player.getDuration();
+            long position = player.getCurrentPosition();
+            if (duration > 0 && duration != androidx.media3.common.C.TIME_UNSET && position >= 0) {
+                long tail = Math.min(1000L, Math.max(200L, duration / 100));
+                long targetPos = duration - tail;
+                if (targetPos > position) player.seekTo(targetPos);
+            }
             return true;
         } catch (RuntimeException e) {
             earlyCutTarget = null;
@@ -272,7 +283,7 @@ public final class VodEpisodeQueue implements Player.Listener {
             predecessorPosition = predecessorDuration >= 0
                     ? Math.max(0, Math.min(oldPosition.positionMs, predecessorDuration)) : Math.max(0, oldPosition.positionMs);
         } else if (earlyCutTarget != null && Objects.equals(earlyCutTarget, entry.target())) {
-            // 业务主动的提前切集：seek 到下一 item 是预期行为，不能当用户拖动取消队列。
+            // 片尾点跳片尾的 seek（当前 item 内推到结尾）是预期行为，不能当用户拖动取消队列。
         } else if (reason == Player.DISCONTINUITY_REASON_SEEK
                 || !entry.draft().mpv() && reason == Player.DISCONTINUITY_REASON_SEEK_ADJUSTMENT) {
             trace(entry.target(), "detached_by_seek");
