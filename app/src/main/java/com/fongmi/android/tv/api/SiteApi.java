@@ -621,6 +621,14 @@ public class SiteApi {
                 ? androidx.media3.common.MimeTypes.APPLICATION_M3U8 : androidx.media3.common.MimeTypes.VIDEO_MP4;
     }
 
+    /** Strict suffix-only fallback used when media probing fails; never guesses MP4 for unknown paths. */
+    private static String legacyPreparedFormat(HttpUrl url) {
+        String path = com.google.common.base.Ascii.toLowerCase(url.encodedPath());
+        if (path.endsWith(".m3u8")) return androidx.media3.common.MimeTypes.APPLICATION_M3U8;
+        if (path.endsWith(".mp4")) return androidx.media3.common.MimeTypes.VIDEO_MP4;
+        return null;
+    }
+
     private static boolean acceptsPlaylistFormat(Result result, String expected) {
         String format = result.getFormat();
         return format == null || format.isBlank() || expected.equals(format);
@@ -646,7 +654,10 @@ public class SiteApi {
         VodDetection detection = probeVodPrefix(url, headers, ownProbe);
         String kind = detection == null ? "unknown" : isHls(detection.format()) ? "hls" : "progressive";
         SpiderDebug.log("exo-next-episode", "actor=prepare phase=vod_prefix kind=%s outcome=%s", kind, detection == null ? "rejected" : "accepted");
-        if (detection == null && isHls(result.getFormat())) detection = new VodDetection(result.getFormat(), null);
+        if (detection == null) {
+            String fallback = isHls(result.getFormat()) ? result.getFormat() : legacyPreparedFormat(url);
+            if (fallback != null) detection = new VodDetection(fallback, null);
+        }
         return detection == null ? null : new VerifiedVodMedia(url, Map.copyOf(headers), detection);
     }
 
