@@ -220,12 +220,15 @@ public final class VodEpisodeQueue implements Player.Listener {
         if (player == null || player.getMediaItemCount() < 2 || !player.hasNextMediaItem()) return false;
         MediaItem current = player.getCurrentMediaItem();
         if (current == null || entry.mediaId().equals(current.mediaId)) return false;
+        long duration = player.getDuration();
+        // duration 未就绪时不判定边界：放弃接管，让调用方走 checkEnded 兜底，
+        // 否则会出现“标记了 EARLY_CUT 却没有 seek / 自然过渡”导致卡在片尾。
+        if (duration <= 0 || duration == androidx.media3.common.C.TIME_UNSET) return false;
         earlyCutTarget = target;
         trace(target, "early_cut_begin");
         try {
-            long duration = player.getDuration();
             long position = player.getCurrentPosition();
-            if (duration > 0 && duration != androidx.media3.common.C.TIME_UNSET && position >= 0) {
+            if (position >= 0) {
                 long tail = Math.min(1000L, Math.max(200L, duration / 100));
                 long targetPos = duration - tail;
                 if (targetPos > position) player.seekTo(targetPos);
