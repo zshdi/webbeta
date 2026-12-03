@@ -66,6 +66,11 @@ public final class NextEpisodePreload {
     private PlaylistDraft lastDraft;
     private boolean mpvForegroundRetryUsed;
 
+    /** 兼容旧调用点（含单测）：无片尾提前切集时 earlyCutMs 为 0。 */
+    public void tick(Player exo, Target target, long now, boolean queueAllowed, boolean mpv) {
+        tick(exo, target, now, queueAllowed, mpv, 0);
+    }
+
     public void tick(Player exo, Target target, long now, boolean queueAllowed, boolean mpv, long earlyCutMs) {
         MediaItem item = exo == null ? null : exo.getCurrentMediaItem();
         // Inline WebHome resolution uses the foreground Source even via SiteApi's isolated entry.
