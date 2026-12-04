@@ -368,12 +368,16 @@ public class MediaSourceFactory implements MediaSource.Factory {
             var http = new OkHttpDataSource.Factory(client);
             applyHeaders(http, headers);
             var base = getCacheDataSource(new DefaultDataSource.Factory(App.get(), http), headers);
-            cache = new androidx.media3.datasource.ResolvingDataSource.Factory(base, spec -> {
+            DataSource.Factory resolving = new androidx.media3.datasource.ResolvingDataSource.Factory(base, spec -> {
                 try { return com.fongmi.android.tv.api.SiteApi.checkPreparedDataSpec(spec); }
                 catch (java.io.IOException refused) {
                     throw new com.fongmi.android.tv.api.SiteApi.PreparedTransportRefused(item.mediaId);
                 }
             });
+            // The queued next episode also travels through this prepared transport path. Wrap the
+            // same HLS ad-blocking DataSource the ordinary playback path uses so ad filtering is
+            // not bypassed on seamless cutover. isManifestUrl() handles signed .m3u8?... URLs.
+            cache = new ExoHlsAdblockDataSource.Factory(resolving);
         } else {
             cache = createPlaybackCacheDataSource(getCache(),
                     new DefaultDataSource.Factory(App.get(), new OkHttpDataSource.Factory(OkHttp.player())), headers, item);
