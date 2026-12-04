@@ -148,7 +148,8 @@ public final class NextEpisodePreload {
         // time; counting it here starved the next-episode resolution until the very end of the
         // episode, leaving no time to prepare the queued item before the early cut. The CUSTOM
         // source is already guarded here by `attempted`/`active`, so it needs no extra gate.
-        boolean media3Preloading = !mpv && traffic.snapshot(session).media3Count() > 0;
+        int media3Count = !mpv ? traffic.snapshot(session).media3Count() : 0;
+        boolean media3Preloading = media3Count > 0;
         boolean routeReady = currentRouteAllowed && withinWindow && !media3Preloading;
         String systemDenial = routeReady ? systemBlock(session) : null;
         boolean admitted = routeReady && systemDenial == null;
@@ -156,6 +157,13 @@ public final class NextEpisodePreload {
                 "actor=prepare phase=diag_tick queueAllowed=%s mpv=%s preparedSource=%s currentRouteAllowed=%s withinWindow=%s media3Preloading=%s routeReady=%s systemDenial=%s admitted=%s pos=%d dur=%d lead=%d",
                 queueAllowed, mpv, preparedSource, currentRouteAllowed, withinWindow, media3Preloading, routeReady,
                 systemDenial, admitted, exo.getCurrentPosition(), currentDuration, leadMs);
+        int probeFlags = 0;
+        if (admitted) probeFlags |= NextEpisodeProbe.F_ADMITTED;
+        if (withinWindow) probeFlags |= NextEpisodeProbe.F_WITHIN_WINDOW;
+        if (media3Preloading) probeFlags |= NextEpisodeProbe.F_MEDIA3;
+        if (playing) probeFlags |= NextEpisodeProbe.F_PLAYING;
+        if (currentRouteAllowed) probeFlags |= NextEpisodeProbe.F_ROUTE_OK;
+        NextEpisodeProbe.tick(probeFlags, exo.getCurrentPosition(), currentDuration, leadMs, media3Count, target.hashCode());
         var saved = resolved.peek(key(target), now);
         boolean usable = saved != null && SiteApi.canReuseExoPlaylistResult(saved.payload());
         var draft = usable ? saved.playlistResult() : null;
@@ -163,7 +171,9 @@ public final class NextEpisodePreload {
                 normalBuffer && admitted && saved != null && saved.current() == current);
         boolean retry = mpv ? mpvRetry : attempted && preparedSource && queueAllowed && recovery.pending()
                 && admitted && (draft == null || !draft.isCurrent());
-        if (playback.update(toTarget(target), now, playing, admitted && !attempted) == null && !retry) {
+        var preloadCandidate = playback.update(toTarget(target), now, playing, admitted && !attempted);
+        if (preloadCandidate != null) NextEpisodeProbe.incCandidate();
+        if (preloadCandidate == null && !retry) {
             if (!currentRouteAllowed) trace("unsupported_current_route");
             else if (!withinWindow) trace("outside_preload_window");
             else if (!admitted && draft == null) {
@@ -191,6 +201,7 @@ public final class NextEpisodePreload {
         if (exo.getTotalBufferedDuration() < BUFFER_MS) trace("resolving_on_buffered_tail");
         Job job = new Job(this, exo, target, session, registration, python, typeFour, spider, queueAllowed, mpv, reuse);
         active = job;
+        NextEpisodeProbe.incResolve();
         exo.addListener(job);
         WORKER.execute(job);
     }
@@ -240,6 +251,7 @@ public final class NextEpisodePreload {
         if (phase.equals(lastPhase)) return;
         String previous = lastPhase;
         lastPhase = phase;
+        NextEpisodeProbe.phase(phase);
         com.github.catvod.crawler.SpiderDebug.log("exo-next-episode", "actor=prepare phase=%s previous=%s",
                 phase, previous == null ? "unobserved" : previous);
         if (com.fongmi.android.tv.BuildConfig.DEBUG) android.util.Log.i("E-SP14-RESOLVE", "phase=" + phase);

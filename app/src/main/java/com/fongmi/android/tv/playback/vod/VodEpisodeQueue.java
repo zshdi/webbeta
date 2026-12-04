@@ -185,6 +185,8 @@ public final class VodEpisodeQueue implements Player.Listener {
         if (java.util.Objects.equals(tracedTarget, target) && phase.equals(queuePhase)) return;
         tracedTarget = target;
         queuePhase = phase;
+        com.fongmi.android.tv.player.exo.NextEpisodeProbe.queuePhase(phase);
+        if ("queued".equals(phase)) com.fongmi.android.tv.player.exo.NextEpisodeProbe.incQueued();
         com.github.catvod.crawler.SpiderDebug.log("exo-next-episode", "actor=queue phase=%s", phase);
         if (com.fongmi.android.tv.BuildConfig.DEBUG) android.util.Log.i("E-SP8-QUEUE", "phase=" + phase);
     }
@@ -327,6 +329,7 @@ public final class VodEpisodeQueue implements Player.Listener {
             onFallback.accept(cutover, true);
             return;
         }
+        com.fongmi.android.tv.player.exo.NextEpisodeProbe.incCutover();
         applying = entry.draft().result();
         try {
             onCommit.accept(cutover.committed());
