@@ -143,7 +143,13 @@ public final class NextEpisodePreload {
                 exo.getPlaybackParameters().speed, leadMs)
                 && (!typeFour && !spider || exo.getDuration() - exo.getCurrentPosition() - leadMs
                         <= TYPE_FOUR_WINDOW_MS * exo.getPlaybackParameters().speed);
-        boolean routeReady = currentRouteAllowed && withinWindow && (mpv || !traffic.isActive(session));
+        // Only yield to Media3's own forward preload (which competes on the same readahead
+        // bandwidth). The foreground PreCache also holds a CUSTOM traffic lease for 30+s at a
+        // time; counting it here starved the next-episode resolution until the very end of the
+        // episode, leaving no time to prepare the queued item before the early cut. The CUSTOM
+        // source is already guarded here by `attempted`/`active`, so it needs no extra gate.
+        boolean media3Preloading = !mpv && traffic.snapshot(session).media3Count() > 0;
+        boolean routeReady = currentRouteAllowed && withinWindow && !media3Preloading;
         String systemDenial = routeReady ? systemBlock(session) : null;
         boolean admitted = routeReady && systemDenial == null;
         var saved = resolved.peek(key(target), now);
