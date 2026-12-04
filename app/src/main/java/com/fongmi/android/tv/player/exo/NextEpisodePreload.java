@@ -328,7 +328,12 @@ public final class NextEpisodePreload {
             if (!isCurrent() || !foregroundAllowsQueue(player)) return null;
             if (mpv) return transport == null ? null : () -> { };
             var coordinator = ExoPreloadTrafficCoordinator.process();
-            if (coordinator.isActive(session)) return null;
+            // 与 tick 的解析入口保持同一口径：只有 Media3 自身的前向预载才争抢同一条 readahead 带宽。
+            // 前台 PreCache 持有的 CUSTOM lease 是当前正在播放内容的缓存（可达 30+s），不是下一集入队的
+            // 带宽竞争；tick 已因此只用 media3Count 放行解析。若这里仍按 isActive()（含 CUSTOM）判断，
+            // 就会出现 draft 已就绪却长时间卡在 waiting_foreground_or_traffic，错过片尾提前切集窗口后
+            // 走 fallback 重建 / 重播。
+            if (coordinator.snapshot(session).media3Count() > 0) return null;
             var lease = coordinator.acquire(session, ExoPreloadTrafficCoordinator.Source.MEDIA3);
             return lease.active() ? lease::close : null;
         }
