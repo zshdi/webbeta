@@ -553,7 +553,7 @@ public final class NextEpisodePreload {
 
         private void ownPlaylistProbe(okhttp3.Call call) {
             playlistProbe = call;
-            if (!playlistAllowed || !prepareScopeValid()) call.cancel();
+            if (!playlistAllowed || !available()) call.cancel();
         }
 
         void stopPlaylistProbe() {
@@ -601,7 +601,7 @@ public final class NextEpisodePreload {
                     if (preparedResult != null) {
                         var raw = preparedResult;
                         if (reuse == null) App.post(() -> publishPrepared(raw, null));
-                        boolean gateAllowed = playlistAllowed && prepareScopeValid();
+                        boolean gateAllowed = playlistAllowed && available();
                         com.github.catvod.crawler.SpiderDebug.log("exo-next-episode",
                                 "actor=prepare phase=diag_projection_gate allowed=%s playlistAllowed=%s available=%s",
                                 gateAllowed, playlistAllowed, available());
@@ -613,7 +613,7 @@ public final class NextEpisodePreload {
                             if (mpv && queueResult == null) {
                                 com.github.catvod.crawler.SpiderDebug.log("exo-next-episode", "actor=prepare phase=mpv_result_not_direct");
                             }
-                            if (queueResult != null && playlistAllowed && prepareScopeValid()) {
+                            if (queueResult != null && playlistAllowed && available()) {
                                 VodMpvQueueTransport proxy = null;
                                 var adPolicy = mpv ? com.fongmi.android.tv.setting.Setting.adblockPolicy() : null;
                                 if (mpv) {
@@ -700,7 +700,7 @@ public final class NextEpisodePreload {
 
         private void publishPrepared(SiteApi.PreparedVodPlayer prepared, PlaylistDraft next) {
             if (!sameScope() || !SiteApi.canReuseExoPlaylistResult(prepared)
-                    || !(next == null && interrupted) && (!prepareScopeValid() || !safeBuffer(player) && !canFinishInBufferedTail())) {
+                    || !(next == null && interrupted) && (!available() || !safeBuffer(player) && !canFinishInBufferedTail())) {
                 if (mpv && com.fongmi.android.tv.BuildConfig.DEBUG) android.util.Log.d("P12-MPV-QUEUE",
                         "publication_declined active=" + (active == this) + " valid=" + available()
                                 + " bufferMs=" + player.getTotalBufferedDuration() + " cancelled=" + cancelled
@@ -745,22 +745,6 @@ public final class NextEpisodePreload {
 
         private boolean available() {
             return !cancelled && configuration == VodConfig.getCid() && PreloadSetting.isNextEpisodePreload() && systemAllows(session)
-                    && session.equals(PlaybackAutoContextStore.process().snapshot().session());
-        }
-
-        /**
-         * Scope check for finishing a prepare that was already admitted by tick(). Unlike
-         * available() this intentionally excludes the instantaneous system policy (network,
-         * thermal, memory, foreground PreCache traffic). Rechecking that policy after a slow
-         * resolve created a TOCTOU race: a foreground PreCache task-start landing in the
-         * resolve window flipped systemAllows() false and discarded an otherwise valid draft.
-         * Task identity, media identity, config, setting and session stay guarded so a real
-         * episode switch or cancel still stops the projection.
-         */
-        private boolean prepareScopeValid() {
-            return !cancelled && configuration == VodConfig.getCid() && PreloadSetting.isNextEpisodePreload()
-                    && owner.player == player && target.equals(owner.candidate)
-                    && player.getCurrentMediaItem() == owner.current
                     && session.equals(PlaybackAutoContextStore.process().snapshot().session());
         }
     }
