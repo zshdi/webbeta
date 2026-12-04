@@ -2822,11 +2822,7 @@ private final Task.Scope mPersonalRecommendationTasks = new Task.Scope(Task.reco
         if (isFinishing() || isDestroyed() || !isOwner() || player() == null || mViewModel == null
                 || !cutover.target().equals(logicalVodQueueTarget())) return;
         resetNextEpisodePreload();
-        if (!moved) {
-            com.fongmi.android.tv.player.exo.NextEpisodeProbe.phase("FALLBACK_REBUILD");
-            onRefresh(); return;
-        }
-        com.fongmi.android.tv.player.exo.NextEpisodeProbe.phase("FALLBACK_MOVED");
+        if (!moved) { onRefresh(); return; }
         saveVodQueuePredecessor(cutover);
         Episode next = getAdjacentEpisode(mHistory != null && mHistory.isRevPlay() ? -1 : 1);
         Flag flag = getFlag();

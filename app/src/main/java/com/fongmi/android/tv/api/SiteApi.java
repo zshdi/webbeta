@@ -579,34 +579,12 @@ public class SiteApi {
         // "Completely skip projection": the resolver already produced a trusted PreparedVodPlayer.
         // Keep only the checks required to not hand a structurally invalid Result to the engine;
         // all probe/header/signature/format equality gates live in the resolver and engine now.
-        if (prepared == null) {
-            SpiderDebug.log("exo-next-episode", "actor=prepare phase=diag_preview reject=prepared_null");
-            return null;
-        }
-        boolean reusable = canReuseExoPlaylistResult(prepared);
-        if (!reusable) {
-            SpiderDebug.log("exo-next-episode", "actor=prepare phase=diag_preview reject=not_reusable ageMs=%d preloadEnabled=%s",
-                    SystemClock.elapsedRealtime() - prepared.created(),
-                    com.fongmi.android.tv.setting.PreloadSetting.isNextEpisodePreload());
-            return null;
-        }
+        if (prepared == null || !canReuseExoPlaylistResult(prepared)) return null;
         Result result = Result.fromJson(prepared.raw());
-        if (result == null) {
-            SpiderDebug.log("exo-next-episode", "actor=prepare phase=diag_preview reject=result_null");
-            return null;
-        }
-        if (result.hasMsg()) {
-            SpiderDebug.log("exo-next-episode", "actor=prepare phase=diag_preview reject=result_has_msg");
-            return null;
-        }
+        if (result == null || result.hasMsg()) return null;
         String value = result.getRealUrl();
         HttpUrl url = HttpUrl.parse(value);
-        if (value.isEmpty() || url == null) {
-            SpiderDebug.log("exo-next-episode", "actor=prepare phase=diag_preview reject=url_invalid value=%s", value);
-            return null;
-        }
-        SpiderDebug.log("exo-next-episode", "actor=prepare phase=diag_preview accept verified=%s format=%s url=%s",
-                prepared.verifiedMedia() != null, result.getFormat(), value);
+        if (value.isEmpty() || url == null) return null;
         // Preserve the resolver's detected format when present; otherwise use strict suffix only.
         var verified = prepared.verifiedMedia();
         String format = verified != null ? verified.detection().format() : legacyPreparedFormat(url);
@@ -904,26 +882,20 @@ public class SiteApi {
         if (raw == null || raw.length() > 64 * 1024) { queueProbe("worker_result_unavailable"); return null; }
         Result result = Result.fromJson(raw);
         String fetched = result.getRealUrl();
-        boolean fieldsOk = hasDirectPreparedFields(result, flag);
-        boolean headersOk = result.getHeader().isEmpty() || result.getHeader().equals(site.getHeader());
-        boolean shapeOk = isRemotePreparedHttpShape(fetched) && isSafePreparedTarget(HttpUrl.parse(fetched));
-        SpiderDebug.log("exo-next-episode", "actor=prepare phase=diag_resolver spider raw len=%d fieldsOk=%s hasPosition=%s headersOk=%s shapeOk=%s url=%s",
-                raw.length(), fieldsOk, result.hasPosition(), headersOk, shapeOk, fetched);
-        if (!fieldsOk || result.hasPosition() || !headersOk || !shapeOk) {
+        if (!hasDirectPreparedFields(result, flag) || result.hasPosition()
+                || !result.getHeader().isEmpty() && !result.getHeader().equals(site.getHeader())
+                || !isRemotePreparedHttpShape(fetched) || !isSafePreparedTarget(HttpUrl.parse(fetched))) {
             queueProbe("direct_result_declined");
-            SpiderDebug.log("exo-next-episode", "actor=prepare phase=diag_resolver reject=pre_gate");
             return null;
         }
         try {
             fetched = new com.fongmi.android.tv.player.Source().fetch(result, PlayerSetting.EXO);
         } catch (Exception failed) {
             queueProbe("spider_fetch_failed");
-            SpiderDebug.log("exo-next-episode", "actor=prepare phase=diag_resolver reject=fetch_failed err=%s", failed.getMessage());
             return null;
         }
         if (!isRemotePreparedHttpShape(fetched) || !isSafePreparedTarget(HttpUrl.parse(fetched))) {
             queueProbe("direct_result_declined");
-            SpiderDebug.log("exo-next-episode", "actor=prepare phase=diag_resolver reject=post_fetch_shape url=%s", fetched);
             return null;
         }
         result.setUrl(fetched);
@@ -933,21 +905,14 @@ public class SiteApi {
         Map<String, String> headers = Map.copyOf(site.getHeader());
         List<String> vipFlags = List.copyOf(VodConfig.get().getFlags());
         VerifiedVodMedia verified = verifyVodMedia(result, flag, headers, ownMediaProbe);
-        boolean direct = isDirectPreparedResult(result, flag);
-        SpiderDebug.log("exo-next-episode", "actor=prepare phase=diag_resolver verified=%s direct=%s url=%s",
-                verified != null, direct, fetched);
-        if (verified == null && !direct) {
+        if (verified == null && !isDirectPreparedResult(result, flag)) {
             queueProbe("direct_result_declined");
-            SpiderDebug.log("exo-next-episode", "actor=prepare phase=diag_resolver reject=verify_and_direct");
             return null;
         }
         String normalized = result.toString();
         var prepared = new PreparedVodPlayer(site, 3, key, site.getApi(), site.getExt(), flag, id,
                 VodConfig.getCid(), headers, vipFlags, created, normalized, verified);
-        boolean matches = prepared.matches(VodConfig.get().getSite(key), key, flag, id, PlayerSetting.EXO);
-        SpiderDebug.log("exo-next-episode", "actor=prepare phase=diag_resolver done matches=%s verified=%s format=%s",
-                matches, verified != null, verified != null ? verified.detection().format() : "null");
-        return matches ? prepared : null;
+        return prepared.matches(VodConfig.get().getSite(key), key, flag, id, PlayerSetting.EXO) ? prepared : null;
     }
     @Nullable
     public static PreparedVodPlayer preloadPythonPlayer(String key, String flag, String id,
