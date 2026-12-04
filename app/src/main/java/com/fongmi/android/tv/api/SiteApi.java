@@ -1032,7 +1032,12 @@ public class SiteApi {
     }
 
     private static boolean isDirectPreparedResult(Result result, String flag) {
-        return hasDirectPreparedFields(result, flag) && isRemoteDirectUrl(result.getRealUrl());
+        // A prepared result is direct when it has direct-play structure and a safe target. The
+        // suffix requirement in isRemoteDirectUrl() is intentionally dropped here: the projection
+        // layer (previewPlaylistResult) already trusts resolver output and lets media3 sniff the
+        // container when the format is unknown, so an extension-less CDN URL must not be rejected
+        // just because probeVodPrefix() could not label it.
+        return hasDirectPreparedFields(result, flag) && isSafePreparedTarget(HttpUrl.parse(result.getRealUrl()));
     }
 
     private static boolean hasDirectPreparedFields(Result result, String flag) {
