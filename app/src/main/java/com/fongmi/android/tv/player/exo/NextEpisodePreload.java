@@ -152,6 +152,10 @@ public final class NextEpisodePreload {
         boolean routeReady = currentRouteAllowed && withinWindow && !media3Preloading;
         String systemDenial = routeReady ? systemBlock(session) : null;
         boolean admitted = routeReady && systemDenial == null;
+        com.github.catvod.crawler.SpiderDebug.log("exo-next-episode",
+                "actor=prepare phase=diag_tick queueAllowed=%s mpv=%s preparedSource=%s currentRouteAllowed=%s withinWindow=%s media3Preloading=%s routeReady=%s systemDenial=%s admitted=%s pos=%d dur=%d lead=%d",
+                queueAllowed, mpv, preparedSource, currentRouteAllowed, withinWindow, media3Preloading, routeReady,
+                systemDenial, admitted, exo.getCurrentPosition(), currentDuration, leadMs);
         var saved = resolved.peek(key(target), now);
         boolean usable = saved != null && SiteApi.canReuseExoPlaylistResult(saved.payload());
         var draft = usable ? saved.playlistResult() : null;
@@ -591,13 +595,21 @@ public final class NextEpisodePreload {
                     } else {
                         preparedResult = reuse;
                     }
-                    if (mpv && com.fongmi.android.tv.BuildConfig.DEBUG) android.util.Log.d("P12-MPV-QUEUE", "resolved=" + (preparedResult != null) + " queueAllowed=" + playlistAllowed + " cancelled=" + cancelled);
+                    com.github.catvod.crawler.SpiderDebug.log("exo-next-episode",
+                            "actor=prepare phase=diag_resolved prepared=%s queueAllowed=%s available=%s cancelled=%s mpv=%s",
+                            preparedResult != null, playlistAllowed, available(), cancelled, mpv);
                     if (preparedResult != null) {
                         var raw = preparedResult;
                         if (reuse == null) App.post(() -> publishPrepared(raw, null));
-                        if (playlistAllowed && available()) {
+                        boolean gateAllowed = playlistAllowed && available();
+                        com.github.catvod.crawler.SpiderDebug.log("exo-next-episode",
+                                "actor=prepare phase=diag_projection_gate allowed=%s playlistAllowed=%s available=%s",
+                                gateAllowed, playlistAllowed, available());
+                        if (gateAllowed) {
                             Result queueResult = mpv ? SiteApi.prepareMpvPlaylistResult(raw)
                                     : SiteApi.previewPlaylistResult(raw, target.flag());
+                            com.github.catvod.crawler.SpiderDebug.log("exo-next-episode",
+                                    "actor=prepare phase=diag_projection_result queueResultNull=%s", queueResult == null);
                             if (mpv && queueResult == null) {
                                 com.github.catvod.crawler.SpiderDebug.log("exo-next-episode", "actor=prepare phase=mpv_result_not_direct");
                             }
@@ -674,6 +686,9 @@ public final class NextEpisodePreload {
                         if (playlistAllowed) publishPrepared(prepared, nextPlaylistResult);
                         else nextPlaylistResult.closeUnused();
                     } else if ((python || typeFour || spider) && active == this && sameScope() && !interrupted) {
+                        com.github.catvod.crawler.SpiderDebug.log("exo-next-episode",
+                                "actor=prepare phase=diag_finally prepared=%s draft=%s playlistAllowed=%s available=%s cancelled=%s sameScope=%s interrupted=%s",
+                                prepared != null, nextPlaylistResult != null, playlistAllowed, available(), cancelled, true, interrupted);
                         owner.trace(prepared == null ? "resolver_no_usable_result" : "queue_projection_unavailable");
                     }
                     cancel();
