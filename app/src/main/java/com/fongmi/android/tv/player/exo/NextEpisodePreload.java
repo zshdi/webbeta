@@ -553,7 +553,7 @@ public final class NextEpisodePreload {
 
         private void ownPlaylistProbe(okhttp3.Call call) {
             playlistProbe = call;
-            if (!playlistAllowed || !prepareScopeValid()) call.cancel();
+            if (!playlistAllowed || !available()) call.cancel();
         }
 
         void stopPlaylistProbe() {
@@ -601,7 +601,7 @@ public final class NextEpisodePreload {
                     if (preparedResult != null) {
                         var raw = preparedResult;
                         if (reuse == null) App.post(() -> publishPrepared(raw, null));
-                        boolean gateAllowed = playlistAllowed && prepareScopeValid();
+                        boolean gateAllowed = playlistAllowed && available();
                         com.github.catvod.crawler.SpiderDebug.log("exo-next-episode",
                                 "actor=prepare phase=diag_projection_gate allowed=%s playlistAllowed=%s available=%s",
                                 gateAllowed, playlistAllowed, available());
@@ -613,7 +613,7 @@ public final class NextEpisodePreload {
                             if (mpv && queueResult == null) {
                                 com.github.catvod.crawler.SpiderDebug.log("exo-next-episode", "actor=prepare phase=mpv_result_not_direct");
                             }
-                            if (queueResult != null && playlistAllowed && prepareScopeValid()) {
+                            if (queueResult != null && playlistAllowed && available()) {
                                 VodMpvQueueTransport proxy = null;
                                 var adPolicy = mpv ? com.fongmi.android.tv.setting.Setting.adblockPolicy() : null;
                                 if (mpv) {
@@ -700,9 +700,9 @@ public final class NextEpisodePreload {
 
         private void publishPrepared(SiteApi.PreparedVodPlayer prepared, PlaylistDraft next) {
             if (!sameScope() || !SiteApi.canReuseExoPlaylistResult(prepared)
-                    || !(next == null && interrupted) && (!prepareScopeValid() || !safeBuffer(player) && !canFinishInBufferedTail())) {
+                    || !(next == null && interrupted) && (!available() || !safeBuffer(player) && !canFinishInBufferedTail())) {
                 if (mpv && com.fongmi.android.tv.BuildConfig.DEBUG) android.util.Log.d("P12-MPV-QUEUE",
-                        "publication_declined active=" + (active == this) + " valid=" + prepareScopeValid()
+                        "publication_declined active=" + (active == this) + " valid=" + available()
                                 + " bufferMs=" + player.getTotalBufferedDuration() + " cancelled=" + cancelled
                                 + " sameItem=" + (player.getCurrentMediaItem() == owner.current));
                 if (next != null) next.closeUnused();
@@ -745,25 +745,6 @@ public final class NextEpisodePreload {
 
         private boolean available() {
             return !cancelled && configuration == VodConfig.getCid() && PreloadSetting.isNextEpisodePreload() && systemAllows(session)
-                    && session.equals(PlaybackAutoContextStore.process().snapshot().session());
-        }
-
-        /**
-         * Stable scope check for finishing/queueing a prepare that tick() already admitted.
-         * Unlike available() this deliberately does NOT re-check the instantaneous system policy
-         * (network validation, power save, thermal, memory pressure, foreground PreCache traffic).
-         * Re-checking it after a multi-second async resolve is a TOCTOU race: a transient policy
-         * flip inside the resolve window discards an otherwise valid draft, which is exactly why
-         * closing/not-opening the debug log (which changes resolve timing) flips the outcome.
-         * Only stable, cross-thread-safe facts are read here: cancelled is volatile, configuration
-         * is final, the setting is a process-wide store, and the session is read the same way
-         * available() already reads it on this worker thread. Identity guards (target/current
-         * media/owner.player) are intentionally left to sameScope() on the main thread, because
-         * owner.candidate/owner.current are main-thread fields and must not be read from WORKER.
-         */
-        private boolean prepareScopeValid() {
-            return !cancelled && configuration == VodConfig.getCid()
-                    && PreloadSetting.isNextEpisodePreload()
                     && session.equals(PlaybackAutoContextStore.process().snapshot().session());
         }
     }
