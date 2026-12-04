@@ -171,7 +171,8 @@ public final class NextEpisodePreload {
                 normalBuffer && admitted && saved != null && saved.current() == current);
         boolean retry = mpv ? mpvRetry : attempted && preparedSource && queueAllowed && recovery.pending()
                 && admitted && (draft == null || !draft.isCurrent());
-        var preloadCandidate = playback.update(toTarget(target), now, playing, admitted && !attempted);
+        var preloadCandidate = playback.update(toTarget(target), now, playing, admitted && !attempted,
+                admitted && playing && withinWindow);
         if (preloadCandidate != null) NextEpisodeProbe.incCandidate();
         if (preloadCandidate == null && !retry) {
             if (!currentRouteAllowed) trace("unsupported_current_route");
