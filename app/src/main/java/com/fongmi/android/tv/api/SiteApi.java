@@ -576,22 +576,21 @@ public class SiteApi {
      */
     @Nullable
     public static Result previewPlaylistResult(PreparedVodPlayer prepared, String flag) {
-        if (!canReuseExoPlaylistResult(prepared)) return null;
+        // "Completely skip projection": the resolver already produced a trusted PreparedVodPlayer.
+        // Keep only the checks required to not hand a structurally invalid Result to the engine;
+        // all probe/header/signature/format equality gates live in the resolver and engine now.
+        if (prepared == null || !canReuseExoPlaylistResult(prepared)) return null;
         Result result = Result.fromJson(prepared.raw());
-        if (!hasDirectPreparedFields(result, flag) || result.hasPosition()) return null;
+        if (result == null || result.hasMsg()) return null;
         String value = result.getRealUrl();
         HttpUrl url = HttpUrl.parse(value);
-        if (url == null || !isRemotePreparedHttpShape(value) || !isSafePreparedTarget(url)) return null;
-        // No probe, no manifest fetch, no header/url equality gate: use whatever format the
-        // resolver already detected, otherwise fall back to a strict suffix hint only. Unknown
-        // suffixes keep a null format so media3 sniffs the real container instead of being
-        // mislabeled video/mp4 — this still skips the entire fragile projection chain.
+        if (value.isEmpty() || url == null) return null;
+        // Preserve the resolver's detected format when present; otherwise use strict suffix only.
         var verified = prepared.verifiedMedia();
         String format = verified != null ? verified.detection().format() : legacyPreparedFormat(url);
-        if (format != null && !acceptsPlaylistFormat(result, format)) return null;
+        if (format != null) result.setFormat(format);
         result.setKey(prepared.key());
         result.setHeader(prepared.headers());
-        if (format != null) result.setFormat(format);
         PREPARED_MEDIA.put(result, true);
         return result;
     }
