@@ -565,7 +565,7 @@ public final class NextEpisodePreload {
 
         private void ownPlaylistProbe(okhttp3.Call call) {
             playlistProbe = call;
-            if (!playlistAllowed || !available()) call.cancel();
+            if (!playlistAllowed || !prepareScopeValid()) call.cancel();
         }
 
         void stopPlaylistProbe() {
@@ -608,15 +608,15 @@ public final class NextEpisodePreload {
                         preparedResult = reuse;
                     }
                     com.github.catvod.crawler.SpiderDebug.log("exo-next-episode",
-                            "actor=prepare phase=diag_resolved prepared=%s queueAllowed=%s available=%s cancelled=%s mpv=%s",
-                            preparedResult != null, playlistAllowed, available(), cancelled, mpv);
+                            "actor=prepare phase=diag_resolved prepared=%s queueAllowed=%s scopeOk=%s cancelled=%s mpv=%s",
+                            preparedResult != null, playlistAllowed, prepareScopeValid(), cancelled, mpv);
                     if (preparedResult != null) {
                         var raw = preparedResult;
                         if (reuse == null) App.post(() -> publishPrepared(raw, null));
-                        boolean gateAllowed = playlistAllowed && available();
+                        boolean gateAllowed = playlistAllowed && prepareScopeValid();
                         com.github.catvod.crawler.SpiderDebug.log("exo-next-episode",
-                                "actor=prepare phase=diag_projection_gate allowed=%s playlistAllowed=%s available=%s",
-                                gateAllowed, playlistAllowed, available());
+                                "actor=prepare phase=diag_projection_gate allowed=%s playlistAllowed=%s scopeOk=%s",
+                                gateAllowed, playlistAllowed, prepareScopeValid());
                         if (gateAllowed) {
                             Result queueResult = mpv ? SiteApi.prepareMpvPlaylistResult(raw)
                                     : SiteApi.previewPlaylistResult(raw, target.flag());
@@ -625,7 +625,7 @@ public final class NextEpisodePreload {
                             if (mpv && queueResult == null) {
                                 com.github.catvod.crawler.SpiderDebug.log("exo-next-episode", "actor=prepare phase=mpv_result_not_direct");
                             }
-                            if (queueResult != null && playlistAllowed && available()) {
+                            if (queueResult != null && playlistAllowed && prepareScopeValid()) {
                                 VodMpvQueueTransport proxy = null;
                                 var adPolicy = mpv ? com.fongmi.android.tv.setting.Setting.adblockPolicy() : null;
                                 if (mpv) {
@@ -670,12 +670,12 @@ public final class NextEpisodePreload {
                 // PreparedVodPlayer envelope and projected by URL shape only — no probe,
                 // no manifest fetch, no header equality gate.
                 preparedResult = SiteApi.preloadDirectUrl(target.site(), target.flag(), target.next());
-                if (preparedResult == null || !available()) return;
+                if (preparedResult == null || !prepareScopeValid()) return;
                 var directRaw = preparedResult;
                 if (reuse == null) App.post(() -> publishPrepared(directRaw, null));
-                if (playlistAllowed && available()) {
+                if (playlistAllowed && prepareScopeValid()) {
                     Result directQueueResult = SiteApi.previewPlaylistResult(directRaw, target.flag());
-                    if (directQueueResult != null && available()) {
+                    if (directQueueResult != null && prepareScopeValid()) {
                         PlaySpec directSpec = PlaySpec.from(directQueueResult, "", null).checkUa();
                         var classification = PlaybackResourceClassifier.classifyRequest(
                                 directSpec.getUrl(), null, directSpec.getFormat());
@@ -699,8 +699,8 @@ public final class NextEpisodePreload {
                         else nextPlaylistResult.closeUnused();
                     } else if ((python || typeFour || spider) && active == this && sameScope() && !interrupted) {
                         com.github.catvod.crawler.SpiderDebug.log("exo-next-episode",
-                                "actor=prepare phase=diag_finally prepared=%s draft=%s playlistAllowed=%s available=%s cancelled=%s sameScope=%s interrupted=%s",
-                                prepared != null, nextPlaylistResult != null, playlistAllowed, available(), cancelled, true, interrupted);
+                                "actor=prepare phase=diag_finally prepared=%s draft=%s playlistAllowed=%s scopeOk=%s cancelled=%s sameScope=%s interrupted=%s",
+                                prepared != null, nextPlaylistResult != null, playlistAllowed, prepareScopeValid(), cancelled, true, interrupted);
                         owner.trace(prepared == null ? "resolver_no_usable_result" : "queue_projection_unavailable");
                     }
                     cancel();
@@ -712,9 +712,9 @@ public final class NextEpisodePreload {
 
         private void publishPrepared(SiteApi.PreparedVodPlayer prepared, PlaylistDraft next) {
             if (!sameScope() || !SiteApi.canReuseExoPlaylistResult(prepared)
-                    || !(next == null && interrupted) && (!available() || !safeBuffer(player) && !canFinishInBufferedTail())) {
+                    || !(next == null && interrupted) && (!prepareScopeValid() || !safeBuffer(player) && !canFinishInBufferedTail())) {
                 if (mpv && com.fongmi.android.tv.BuildConfig.DEBUG) android.util.Log.d("P12-MPV-QUEUE",
-                        "publication_declined active=" + (active == this) + " valid=" + available()
+                        "publication_declined active=" + (active == this) + " valid=" + prepareScopeValid()
                                 + " bufferMs=" + player.getTotalBufferedDuration() + " cancelled=" + cancelled
                                 + " sameItem=" + (player.getCurrentMediaItem() == owner.current));
                 if (next != null) next.closeUnused();
@@ -757,6 +757,22 @@ public final class NextEpisodePreload {
 
         private boolean available() {
             return !cancelled && configuration == VodConfig.getCid() && PreloadSetting.isNextEpisodePreload() && systemAllows(session)
+                    && session.equals(PlaybackAutoContextStore.process().snapshot().session());
+        }
+
+        /**
+         * Stable scope check for the tail of a prepare that tick() already admitted.
+         * Unlike available() this deliberately does NOT re-sample instantaneous system policy
+         * (network validation / power save / thermal / memory / foreground traffic). The resolve
+         * runs asynchronously for seconds; re-checking volatile policy at completion is a TOCTOU
+         * race where a transient flip discards an otherwise valid draft. That is exactly the
+         * logging-sensitive heisenbug: opening the debug log shifts resolve timing so the flip is
+         * missed. Only stable facts are read here; media/target identity stays guarded by
+         * sameScope() on the main thread where those owner fields belong.
+         */
+        private boolean prepareScopeValid() {
+            return !cancelled && configuration == VodConfig.getCid()
+                    && PreloadSetting.isNextEpisodePreload()
                     && session.equals(PlaybackAutoContextStore.process().snapshot().session());
         }
     }
