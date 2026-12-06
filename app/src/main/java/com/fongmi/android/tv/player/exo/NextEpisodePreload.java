@@ -459,7 +459,6 @@ public final class NextEpisodePreload {
         NetworkCapabilities network = connectivity == null ? null : connectivity.getNetworkCapabilities(connectivity.getActiveNetwork());
         if (network == null) return "network_unavailable";
         if (!network.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)) return "network_unvalidated";
-        if (!network.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)) return "metered_network";
         PowerManager power = app.getSystemService(PowerManager.class);
         if (power == null) return "power_status_unavailable";
         if (power.isPowerSaveMode()) return "power_save";
