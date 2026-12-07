@@ -115,7 +115,8 @@ public class HistoryAdapter extends BaseDiffAdapter<History, HistoryAdapter.View
         private void setFocusListener() {
             itemView.setOnFocusChangeListener((v, hasFocus) -> {
                 setMarquee(hasFocus);
-                TvFocusScale.apply(v, hasFocus);
+                // 网格行距不足以容纳放大：聚焦只靠主题焦点环 + 抬升表达，避免首排被标题遮挡、行间重叠
+                TvFocusScale.reset(v);
                 v.setTranslationZ(hasFocus ? 10f : 0f);
             });
         }
