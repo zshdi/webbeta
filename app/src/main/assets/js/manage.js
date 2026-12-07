@@ -631,15 +631,14 @@ function buildFileTreeNode(item, depth) {
     const icon = isDir ? icDir : (isEditablePath(path) ? icTextFile : (isZipPath(path) ? icBinaryFile : icFile));
     const toggle = isDir ? `<button class="tree-toggle file-tree-toggle" type="button" onclick="toggleFileTree('${ep}')" aria-label="${expanded ? '收起' : '展开'}">${expanded ? '−' : '+'}</button>` : '<span class="tree-toggle placeholder"></span>';
     const click = isDir ? `listFile('${ep}')` : `selectFile('${ep}')`;
-    const localOnly = mode === 'local';
     const menu = [];
     if (isDir) {
         menu.push({ label: '打包', run: () => downloadArchive([path]) });
         menu.push({ label: '重命名', run: () => showRenameDialog(path, item.name || path) });
         menu.push({ label: '删除', danger: true, run: () => showDelFolderDialog(path, parentPath(path)) });
     } else {
-        if (localOnly && isZipPath(path)) menu.push({ label: '解压', run: () => showExtractDialog(path) });
-        if (localOnly && isEditablePath(path)) menu.push({ label: '编辑', run: () => openTextEditor(path) });
+        if (isZipPath(path)) menu.push({ label: '解压', run: () => showExtractDialog(path) });
+        if (isEditablePath(path)) menu.push({ label: '编辑', run: () => openTextEditor(path) });
         menu.push({ label: '下载', run: () => downloadPath(path) });
         menu.push({ label: '重命名', run: () => showRenameDialog(path, item.name || path) });
         menu.push({ label: '删除', danger: true, run: () => showDelFileDialog(path) });
