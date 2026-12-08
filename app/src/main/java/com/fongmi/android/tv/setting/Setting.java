@@ -1692,4 +1692,15 @@ public class Setting {
     public static void putSearchSimilarity(int percent) {
         Prefers.put("search_similarity", Math.max(0, Math.min(100, percent)));
     }
+
+    /**
+     * VOD 配置缓存档位：0=关闭，1=1天(默认)，7=7天，-1=永久。非法值回落到 1 天。
+     */
+    public static int getVodConfigCacheDays() {
+        int value = Prefers.getInt("vod_config_cache_days", 1);
+        return value == 0 || value == 1 || value == 7 || value == -1 ? value : 1;
+    }
+    public static void putVodConfigCacheDays(int days) {
+        Prefers.put("vod_config_cache_days", days == 0 || days == 1 || days == 7 || days == -1 ? days : 1);
+    }
 }

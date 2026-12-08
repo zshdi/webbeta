@@ -29,6 +29,7 @@ import com.fongmi.android.tv.setting.Setting;
 import com.fongmi.android.tv.ui.base.BaseActivity;
 import com.fongmi.android.tv.ui.dialog.AboutDialog;
 import com.fongmi.android.tv.ui.dialog.AppearanceDialog;
+import com.fongmi.android.tv.ui.dialog.ChoiceDialog;
 import com.fongmi.android.tv.ui.dialog.DohDialog;
 import com.fongmi.android.tv.ui.dialog.HistoryDialog;
 import com.fongmi.android.tv.ui.dialog.LiveDialog;
@@ -92,6 +93,34 @@ public class SettingActivity extends BaseActivity implements ConfigListener, Sit
     private void setOtherText() {
         mBinding.dohText.setText(getDohList()[getDohIndex()]);
         mBinding.incognitoText.setText(getSwitch(Setting.isIncognito()));
+        mBinding.configCacheText.setText(getCacheModeText());
+    }
+    private String getCacheModeText() {
+        int mode = Setting.getVodConfigCacheDays();
+        if (mode == 0) return getString(R.string.vod_config_cache_off);
+        if (mode == -1) return getString(R.string.vod_config_cache_forever);
+        if (mode == 7) return getString(R.string.vod_config_cache_7days);
+        return getString(R.string.vod_config_cache_1day);
+    }
+    private int getCacheModeIndex() {
+        int mode = Setting.getVodConfigCacheDays();
+        if (mode == 0) return 0;
+        if (mode == 7) return 2;
+        if (mode == -1) return 3;
+        return 1;
+    }
+    private void setConfigCache(View view) {
+        String[] items = {
+            getString(R.string.vod_config_cache_off),
+            getString(R.string.vod_config_cache_1day),
+            getString(R.string.vod_config_cache_7days),
+            getString(R.string.vod_config_cache_forever)
+        };
+        ChoiceDialog.showSingle(this, R.string.setting_vod_config_cache, items, getCacheModeIndex(), which -> {
+            int[] modes = {0, 1, 7, -1};
+            Setting.putVodConfigCacheDays(modes[which]);
+            mBinding.configCacheText.setText(getCacheModeText());
+        });
     }
 
     private void setCacheText() {
@@ -142,6 +171,7 @@ public class SettingActivity extends BaseActivity implements ConfigListener, Sit
         mBinding.vodHome.setOnClickListener(this::onVodHome);
         mBinding.liveHome.setOnClickListener(this::onLiveHome);
         mBinding.incognito.setOnClickListener(this::setIncognito);
+        mBinding.configCache.setOnClickListener(this::setConfigCache);
         mBinding.vodHistory.setOnClickListener(this::onVodHistory);
         mBinding.liveHistory.setOnClickListener(this::onLiveHistory);
         mBinding.wallDefault.setOnClickListener(this::setWallDefault);

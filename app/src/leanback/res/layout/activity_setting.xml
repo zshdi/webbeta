@@ -519,7 +519,7 @@
                 android:focusable="true"
                 android:focusableInTouchMode="true"
                 android:nextFocusLeft="@id/incognito"
-                android:nextFocusRight="@id/doh"
+                android:nextFocusRight="@id/configCache"
                 android:nextFocusUp="@id/appearance"
                 android:nextFocusDown="@id/backup"
                 android:orientation="horizontal">
@@ -546,6 +546,38 @@
 
 
             <androidx.appcompat.widget.LinearLayoutCompat
+                android:id="@+id/configCache"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="16dp"
+                android:layout_weight="1"
+                android:background="@drawable/selector_item"
+                android:focusable="true"
+                android:focusableInTouchMode="true"
+                android:nextFocusLeft="@id/incognito"
+                android:nextFocusRight="@id/doh"
+                android:nextFocusUp="@id/personal"
+                android:nextFocusDown="@id/restore"
+                android:orientation="horizontal">
+                <com.google.android.material.textview.MaterialTextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginEnd="16dp"
+                    android:text="@string/setting_vod_config_cache"
+                    android:textColor="?attr/webhtvColorOnWallpaper"
+                    android:textSize="18sp" />
+                <com.google.android.material.textview.MaterialTextView
+                    android:id="@+id/configCacheText"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:gravity="end"
+                    android:textColor="?attr/webhtvColorOnWallpaperVariant"
+                    android:textSize="18sp"
+                    tools:text="1 day" />
+            </androidx.appcompat.widget.LinearLayoutCompat>
+
+            <androidx.appcompat.widget.LinearLayoutCompat
                 android:id="@+id/doh"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
@@ -554,7 +586,7 @@
                 android:background="@drawable/selector_item"
                 android:focusable="true"
                 android:focusableInTouchMode="true"
-                android:nextFocusLeft="@id/incognito"
+                android:nextFocusLeft="@id/configCache"
                 android:nextFocusRight="@id/doh"
                 android:nextFocusUp="@id/personal"
                 android:nextFocusDown="@id/restore"

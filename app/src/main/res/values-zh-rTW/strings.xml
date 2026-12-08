@@ -982,6 +982,11 @@
     <string name="setting_ui_scale">介面大小</string>
     <string name="dialog_close">關閉</string>
     <string name="setting_doh">DoH</string>
+    <string name="setting_vod_config_cache">設定快取</string>
+    <string name="vod_config_cache_off">關閉</string>
+    <string name="vod_config_cache_1day">1 天</string>
+    <string name="vod_config_cache_7days">7 天</string>
+    <string name="vod_config_cache_forever">永久</string>
     <string name="setting_proxy">Proxy</string>
     <string name="setting_cache">暫存</string>
     <string name="cache_management_title">暫存管理</string>

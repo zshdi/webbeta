@@ -31,6 +31,7 @@ import com.fongmi.android.tv.setting.LocalSpiderSetting;
 import com.fongmi.android.tv.setting.Setting;
 import com.fongmi.android.tv.theme.WebHtvAlertDialogBuilder;
 import com.fongmi.android.tv.utils.Notify;
+import com.fongmi.android.tv.utils.Task;
 import com.fongmi.android.tv.utils.ResUtil;
 import com.fongmi.android.tv.utils.UrlUtil;
 import com.fongmi.android.tv.web.ext.WebHomeExtensionRegistry;
@@ -61,6 +62,8 @@ public class VodConfig extends BaseConfig {
     private volatile boolean homeReady;
     /** 临时加载的脚本首页：内存态，可跨配置重载（如代理就绪补刷）保留，重启即失效。 */
     private volatile Site ephemeralHome;
+    /** 标记当前 load(Config) 来自启动自动加载（ensureLoaded），用于决定是否可命中配置缓存。 */
+    private final ThreadLocal<Boolean> autoLoad = ThreadLocal.withInitial(() -> Boolean.FALSE);
 
     public int getProxyPort() {
         return proxyPort;
@@ -193,27 +196,113 @@ public class VodConfig extends BaseConfig {
         ConfigEvent.vod();
     }
 
+    /** 启动自动加载：允许命中配置缓存；手动刷新/切换/恢复仍强制联网。 */
+    @Override
+    public void ensureLoaded() {
+        autoLoad.set(Boolean.TRUE);
+        try {
+            super.ensureLoaded();
+        } finally {
+            autoLoad.remove();
+        }
+    }
+
     @Override
     protected void load(Config config) throws Throwable {
-        // 猫源填的是 bundle 地址（.js.md5），要先在本机把 Node 服务跑起来，再读它的 /config
         String url;
         String json;
-        if (isOriginPrivateLoad() && !CatSource.isBundle(config.getUrl()) && isLocalConfig(config.getUrl())) {
-            // 原源 worker 禁主 Server，file:// 不能经 Server 转 HTTP：直接在私有进程内只读原文件。
-            java.io.File file;
-            try { file = new java.io.File(java.net.URI.create(config.getUrl())); }
-            catch (IllegalArgumentException legacy) { file = com.github.catvod.utils.Path.local(config.getUrl()); }
-            if (!file.isFile()) throw new java.io.FileNotFoundException(config.getUrl());
-            url = file.toURI().toString();
-            json = com.github.catvod.utils.Path.read(file);
+        String cacheKey = config.getUrl();
+        boolean fromCache = false;
+        int cacheMode = Setting.getVodConfigCacheDays();
+        // 启动自动加载 + 缓存可用时直接读本地，跳过网络；file:// 与原源私有进程本就是本地读取，无需缓存。
+        if (autoLoad.get() && cacheMode != VodConfigCache.OFF && !isOriginPrivateLoad()
+                && !isLocalConfig(config.getUrl()) && !TextUtils.isEmpty(cacheKey)) {
+            String cached = VodConfigCache.read(cacheKey);
+            if (cached != null && VodConfigCache.isFresh(cacheMode, VodConfigCache.readTime(cacheKey))) {
+                json = cached;
+                fromCache = true;
+                url = UrlUtil.convert(config.getUrl());
+            } else {
+                url = null;
+                json = null;
+            }
         } else {
-            url = CatSource.isBundle(config.getUrl()) ? CatSource.serve(config.getUrl()) : UrlUtil.convert(config.getUrl());
-            json = Decoder.getJson(url, TAG);
+            url = null;
+            json = null;
         }
+        if (!fromCache) {
+            try {
+                if (isOriginPrivateLoad() && !CatSource.isBundle(config.getUrl()) && isLocalConfig(config.getUrl())) {
+                    // 原源 worker 禁主 Server，file:// 不能经 Server 转 HTTP：直接在私有进程内只读原文件。
+                    java.io.File file;
+                    try { file = new java.io.File(java.net.URI.create(config.getUrl())); }
+                    catch (IllegalArgumentException legacy) { file = com.github.catvod.utils.Path.local(config.getUrl()); }
+                    if (!file.isFile()) throw new java.io.FileNotFoundException(config.getUrl());
+                    url = file.toURI().toString();
+                    json = com.github.catvod.utils.Path.read(file);
+                } else {
+                    url = CatSource.isBundle(config.getUrl()) ? CatSource.serve(config.getUrl()) : UrlUtil.convert(config.getUrl());
+                    json = Decoder.getJson(url, TAG);
+                }
+            } catch (Throwable networkError) {
+                // 联网失败且有缓存时用缓存兜底，保证离线可开；关闭缓存或无缓存则照常失败
+                if (cacheMode != VodConfigCache.OFF && !isOriginPrivateLoad()
+                        && !isLocalConfig(config.getUrl()) && !TextUtils.isEmpty(cacheKey)) {
+                    String cached = VodConfigCache.read(cacheKey);
+                    if (cached != null) {
+                        json = cached;
+                        fromCache = true;
+                        url = UrlUtil.convert(config.getUrl());
+                    } else {
+                        throw networkError;
+                    }
+                } else {
+                    throw networkError;
+                }
+            }
+        }
+        try {
+            applyJson(config, url, json);
+        } catch (Throwable e) {
+            if (fromCache) {
+                VodConfigCache.clear(cacheKey);
+                url = CatSource.isBundle(config.getUrl()) ? CatSource.serve(config.getUrl()) : UrlUtil.convert(config.getUrl());
+                json = Decoder.getJson(url, TAG);
+                applyJson(config, url, json);
+            } else {
+                throw e;
+            }
+        }
+        if (!fromCache && !TextUtils.isEmpty(cacheKey) && !isOriginPrivateLoad() && !isLocalConfig(config.getUrl())) {
+            VodConfigCache.write(cacheKey, json);
+        }
+        // 1/7 天档命中缓存后后台静默刷新；永久档不自动联网。
+        if (fromCache && cacheMode != VodConfigCache.FOREVER && !isOriginPrivateLoad()) {
+            refreshCacheInBackground(config);
+        }
+    }
+
+    private void applyJson(Config config, String url, String json) throws Throwable {
         TmdbSourceCredentialIngress.Ingress ingress = TmdbSourceCredentialIngress.extractRootAndStrip(json);
         checkJson(config, CatSource.normalize(url, Json.parse(ingress.getSanitizedJson())));
         if (!isLoaded()) throw new Exception("VOD sites is empty");
         acceptSubscriptionCredential(ingress.getCandidateKey(), config);
+    }
+
+    /** 后台静默刷新缓存，不发事件、不动当前视图。 */
+    private void refreshCacheInBackground(Config config) {
+        final String cacheKey = config.getUrl();
+        if (TextUtils.isEmpty(cacheKey)) return;
+        Task.execute(() -> {
+            try {
+                String url = CatSource.isBundle(cacheKey) ? CatSource.serve(cacheKey) : UrlUtil.convert(cacheKey);
+                String json = Decoder.getJson(url, TAG);
+                TmdbSourceCredentialIngress.Ingress ingress = TmdbSourceCredentialIngress.extractRootAndStrip(json);
+                Json.parse(ingress.getSanitizedJson());
+                VodConfigCache.write(cacheKey, json);
+            } catch (Throwable ignore) {
+            }
+        });
     }
 
     public void loadOriginConfig(Config origin) throws Throwable {
