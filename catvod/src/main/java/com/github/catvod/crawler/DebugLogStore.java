@@ -21,6 +21,8 @@ public class DebugLogStore {
     private static volatile DiagnosticLogBuffer buffer;
     private static final String PREF_CATEGORIES = "debug_log_categories";
     private static final String PREF_DIAG_SESSION = "debug_diag_session";
+    // 一次性续开标记：用户请求"下次启动仍开启"时写入，启动时消费并清除，只延续一次。
+    private static final String PREF_ENABLE_ONCE = "debug_log_enable_once";
     private static volatile int categories = DiagnosticCategories.ALL;
     /** Controls collection of {@code diag.*} session/control events shown under the diagnostic tab. */
     private static volatile boolean diagSession = true;
@@ -113,12 +115,27 @@ public class DebugLogStore {
         else if (buffer != null) buffer.disable();
     }
 
+    /** 请求"下次启动仍开启"：写入一次性标记并立即开启当前进程日志。 */
+    public static synchronized void requestEnableOnce() {
+        Prefers.put(PREF_ENABLE_ONCE, true);
+        if (!enabled) setEnabled(true);
+    }
+    /** 取消尚未消费的"下次启动仍开启"请求。 */
+    public static synchronized void cancelEnableOnce() {
+        Prefers.put(PREF_ENABLE_ONCE, false);
+    }
+    public static boolean isEnableOnceRequested() {
+        return Prefers.getBoolean(PREF_ENABLE_ONCE, false);
+    }
     public static synchronized void restoreEnabled() {
         categories = Prefers.getInt(PREF_CATEGORIES, DiagnosticCategories.ALL) & DiagnosticCategories.ALL;
         diagSession = Prefers.getBoolean(PREF_DIAG_SESSION, true);
-        // 每次启动一律默认关闭。旧版本持久化的 debug_log 值不再读取，防止跨重启保持开启。
+        // 每次启动默认关闭；仅当用户请求过"下次启动仍开启"时续开一次，随即清除标记避免一直记录。
+        boolean once = Prefers.getBoolean(PREF_ENABLE_ONCE, false);
+        if (once) Prefers.put(PREF_ENABLE_ONCE, false);
         enabled = false;
         verbose = false;
+        if (once) setEnabled(true);
     }
 
     public static boolean isCrashSession() { return crashSession; }

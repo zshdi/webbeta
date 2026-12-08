@@ -67,6 +67,19 @@ public final class DebugLogDialog {
         diagToggle.setChecked(com.github.catvod.crawler.DebugLogStore.isDiagSessionEnabled());
         diagToggle.setOnCheckedChangeListener((button, checked) -> com.github.catvod.crawler.DebugLogStore.setDiagSessionEnabled(checked));
         panel.addView(diagToggle);
+        // 一次性续开：勾上后当前进程立即开启，且下次启动自动开启一次（随即清除标记）。
+        // 供抓取"启动阶段"日志用——调试日志默认每次启动关闭，事后打开补不到启动那段。
+        androidx.appcompat.widget.SwitchCompat onceToggle = new androidx.appcompat.widget.SwitchCompat(activity);
+        onceToggle.setText("下次启动保持开启（仅一次）");
+        onceToggle.setTextColor(ThemeController.current().colorOnSurface());
+        onceToggle.setPadding(0, ResUtil.dp2px(8), 0, ResUtil.dp2px(8));
+        onceToggle.setFocusable(true);
+        onceToggle.setChecked(com.github.catvod.crawler.DebugLogStore.isEnableOnceRequested());
+        onceToggle.setOnCheckedChangeListener((button, checked) -> {
+            if (checked) com.github.catvod.crawler.DebugLogStore.requestEnableOnce();
+            else com.github.catvod.crawler.DebugLogStore.cancelEnableOnce();
+        });
+        panel.addView(onceToggle);
         MaterialTextView captureNote = new MaterialTextView(activity);
         captureNote.setText("标准日志按容量轮转；深度统计只保留数值，不保存画面或声音。");
         captureNote.setTextSize(14); panel.addView(captureNote);
