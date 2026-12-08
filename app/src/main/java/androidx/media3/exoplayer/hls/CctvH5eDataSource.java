@@ -66,9 +66,12 @@ public final class CctvH5eDataSource implements DataSource {
         }
         byte[] ts = buffer.toByteArray();
         if (ts.length == 0 || ts.length % TS_PACKET != 0 || (ts[0] & 0xFF) != 0x47) return length;
+        boolean diag = SpiderDebug.isEnabled();
+        long t0 = diag ? System.nanoTime() : 0;
         boolean nativeOk = NativeH5eDecryptor.decryptInPlace(ts);
-        if (SpiderDebug.isEnabled()) SpiderDebug.log("cctv-h5e", "native=%s available=%s bytes=%d uri=%s",
-                nativeOk, NativeH5eDecryptor.isAvailable(), ts.length, dataSpec.uri);
+        if (diag) SpiderDebug.log("cctv-h5e", "native=%s available=%s bytes=%d decryptMs=%d first=%d uri=%s",
+                nativeOk, NativeH5eDecryptor.isAvailable(), ts.length,
+                (System.nanoTime() - t0) / 1000000L, ts[0] & 0xFF, dataSpec.uri);
         // Native is the only working path; on failure pass the bytes through
         // untouched rather than running the retired Java XTEA fallback.
         data = ts;
