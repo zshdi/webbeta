@@ -82,6 +82,23 @@ public class PlaybackAnalyticsListener implements AnalyticsListener, VideoFrameM
     private static final int LOADED_SEGMENT_CAPACITY = 64;
     private static final ArrayDeque<LoadedSegment> LOADED_SEGMENTS = new ArrayDeque<>();
     private static volatile LoadedSegment lastMatchedSegment;
+    /** 播放参数面板是否可见。由 UI 侧设置；两者都为 false 时完全不记录分片，零开销。 */
+    private static volatile boolean segmentTrackingRequested;
+
+    /** 播放参数面板显隐时由 UI 侧调用。 */
+    public static void setSegmentTracking(boolean enabled) {
+        segmentTrackingRequested = enabled;
+        if (!enabled) {
+            synchronized (LOADED_SEGMENTS) {
+                LOADED_SEGMENTS.clear();
+            }
+            lastMatchedSegment = null;
+        }
+    }
+
+    private static boolean shouldTrackSegments() {
+        return segmentTrackingRequested || SpiderDebug.isEnabled();
+    }
 
     /** 供播放参数面板展示：按当前位置找到正在显示的分片（含 URL 与媒体时间窗）。 */
     public static SegmentInfo getCurrentSegment(long positionMs) {
@@ -684,7 +701,14 @@ public class PlaybackAnalyticsListener implements AnalyticsListener, VideoFrameM
         BITRATE_ESTIMATOR.updateContent(contentLength, C.TIME_UNSET);
         // 记录视频分片加载：HLS 的视频分片带 mediaStartTimeMs/mediaEndTimeMs，
         // 播放参数按当前位置匹配这个时间窗即可找到「当前画面是哪个 ts」，不受预加载干扰。
-        if (mediaLoadData.trackType == C.TRACK_TYPE_VIDEO && loadEventInfo.dataSpec.uri != null) {
+        // 按需记录：调试日志关闭且播放参数面板未打开时，这里只多一个 boolean 判断，不建对象、不入队。
+        // 只记有有效媒体时间窗的分片：progressive MP4 直链的 mediaStartTimeMs 为
+        // TIME_UNSET，它没有「当前分片」概念，播放参数会回退显示媒体 URL，不必记录。
+        if (shouldTrackSegments()
+                && mediaLoadData.trackType == C.TRACK_TYPE_VIDEO
+                && loadEventInfo.dataSpec.uri != null
+                && mediaLoadData.mediaStartTimeMs != C.TIME_UNSET
+                && mediaLoadData.mediaEndTimeMs != C.TIME_UNSET) {
             String url = loadEventInfo.dataSpec.uri.toString();
             LoadedSegment segment = new LoadedSegment(url, mediaLoadData.mediaStartTimeMs, mediaLoadData.mediaEndTimeMs);
             synchronized (LOADED_SEGMENTS) {

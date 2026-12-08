@@ -225,6 +225,8 @@ public class PlayerOsdController {
         boolean next = visible && PlayerSetting.isOsdDiagnostics();
         if (diagnosticsVisible == next) return;
         diagnosticsVisible = next;
+        // 播放参数面板显隐时同步分片采集开关：两者都关时播放器侧零分片开销。
+        PlaybackAnalyticsListener.setSegmentTracking(next);
         if (!next) stopDiagnosticsSampling();
         if (started) render();
     }
@@ -232,6 +234,7 @@ public class PlayerOsdController {
     public void toggleDiagnostics() {
         if (!PlayerSetting.isOsdDiagnostics()) return;
         diagnosticsVisible = !diagnosticsVisible;
+        PlaybackAnalyticsListener.setSegmentTracking(diagnosticsVisible);
         if (!diagnosticsVisible) stopDiagnosticsSampling();
         if (started) render();
     }
