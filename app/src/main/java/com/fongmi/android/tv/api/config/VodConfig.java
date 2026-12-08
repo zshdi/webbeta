@@ -31,7 +31,6 @@ import com.fongmi.android.tv.setting.LocalSpiderSetting;
 import com.fongmi.android.tv.setting.Setting;
 import com.fongmi.android.tv.theme.WebHtvAlertDialogBuilder;
 import com.fongmi.android.tv.utils.Notify;
-import com.fongmi.android.tv.utils.Task;
 import com.fongmi.android.tv.utils.ResUtil;
 import com.fongmi.android.tv.utils.UrlUtil;
 import com.fongmi.android.tv.web.ext.WebHomeExtensionRegistry;
@@ -272,10 +271,6 @@ public class VodConfig extends BaseConfig {
         if (!fromCache && !TextUtils.isEmpty(cacheKey) && !isOriginPrivateLoad() && !isLocalConfig(config.getUrl())) {
             VodConfigCache.write(cacheKey, json);
         }
-        // 1/7 天档命中缓存后后台静默刷新；永久档不自动联网。
-        if (fromCache && cacheMode != VodConfigCache.FOREVER && !isOriginPrivateLoad()) {
-            refreshCacheInBackground(config);
-        }
     }
 
     private void applyJson(Config config, String url, String json) throws Throwable {
@@ -283,22 +278,6 @@ public class VodConfig extends BaseConfig {
         checkJson(config, CatSource.normalize(url, Json.parse(ingress.getSanitizedJson())));
         if (!isLoaded()) throw new Exception("VOD sites is empty");
         acceptSubscriptionCredential(ingress.getCandidateKey(), config);
-    }
-
-    /** 后台静默刷新缓存，不发事件、不动当前视图。 */
-    private void refreshCacheInBackground(Config config) {
-        final String cacheKey = config.getUrl();
-        if (TextUtils.isEmpty(cacheKey)) return;
-        Task.execute(() -> {
-            try {
-                String url = CatSource.isBundle(cacheKey) ? CatSource.serve(cacheKey) : UrlUtil.convert(cacheKey);
-                String json = Decoder.getJson(url, TAG);
-                TmdbSourceCredentialIngress.Ingress ingress = TmdbSourceCredentialIngress.extractRootAndStrip(json);
-                Json.parse(ingress.getSanitizedJson());
-                VodConfigCache.write(cacheKey, json);
-            } catch (Throwable ignore) {
-            }
-        });
     }
 
     public void loadOriginConfig(Config origin) throws Throwable {
