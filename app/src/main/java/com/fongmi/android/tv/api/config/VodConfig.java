@@ -62,8 +62,7 @@ public class VodConfig extends BaseConfig {
     private volatile boolean homeReady;
     /** 临时加载的脚本首页：内存态，可跨配置重载（如代理就绪补刷）保留，重启即失效。 */
     private volatile Site ephemeralHome;
-    /** 标记当前 load(Config) 来自启动自动加载（ensureLoaded），用于决定是否可命中配置缓存。 */
-    private final ThreadLocal<Boolean> autoLoad = ThreadLocal.withInitial(() -> Boolean.FALSE);
+    private volatile boolean startupLoad;
 
     public int getProxyPort() {
         return proxyPort;
@@ -128,6 +127,7 @@ public class VodConfig extends BaseConfig {
     }
 
     private void startNewLoad(Config config, Callback callback, String reason) {
+        startupLoad = false;
         abandonFailover();
         clear(reason).config(config);
         super.load(callback);
@@ -135,11 +135,13 @@ public class VodConfig extends BaseConfig {
 
     @Override
     public void load(Callback callback) {
+        startupLoad = false;
         abandonFailover();
         super.load(callback);
     }
 
     private void loadFailoverAttempt(Config config, Callback callback) {
+        startupLoad = false;
         clear("vod-config-failover").config(config);
         super.load(callback);
     }
@@ -196,15 +198,9 @@ public class VodConfig extends BaseConfig {
         ConfigEvent.vod();
     }
 
-    /** 启动自动加载：允许命中配置缓存；手动刷新/切换/恢复仍强制联网。 */
-    @Override
-    public void ensureLoaded() {
-        autoLoad.set(Boolean.TRUE);
-        try {
-            super.ensureLoaded();
-        } finally {
-            autoLoad.remove();
-        }
+    public void loadStartup(Callback callback) {
+        startupLoad = true;
+        super.load(callback);
     }
 
     @Override
@@ -215,7 +211,7 @@ public class VodConfig extends BaseConfig {
         boolean fromCache = false;
         int cacheMode = Setting.getVodConfigCacheDays();
         // 启动自动加载 + 缓存可用时直接读本地，跳过网络；file:// 与原源私有进程本就是本地读取，无需缓存。
-        if (autoLoad.get() && cacheMode != VodConfigCache.OFF && !isOriginPrivateLoad()
+        if (startupLoad && cacheMode != VodConfigCache.OFF && !isOriginPrivateLoad()
                 && !isLocalConfig(config.getUrl()) && !TextUtils.isEmpty(cacheKey)) {
             String cached = VodConfigCache.read(cacheKey);
             if (cached != null && VodConfigCache.isFresh(cacheMode, VodConfigCache.readTime(cacheKey))) {

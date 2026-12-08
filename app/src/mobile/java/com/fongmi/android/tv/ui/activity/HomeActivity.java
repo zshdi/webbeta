@@ -249,7 +249,7 @@ public class HomeActivity extends BaseActivity implements NavigationBarView.OnIt
             StateEvent.empty();
             return;
         }
-        VodConfig.get().config(mStartupConfig == null ? Config.vod() : mStartupConfig).load(getCallback());
+        VodConfig.get().config(mStartupConfig == null ? Config.vod() : mStartupConfig).loadStartup(getCallback());
         LiveConfig.get().init().load();
         WallConfig.get().init();
     }

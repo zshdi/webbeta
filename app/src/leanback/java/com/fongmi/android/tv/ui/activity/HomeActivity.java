@@ -775,7 +775,7 @@ public class HomeActivity extends BaseActivity implements ExitConfirmDialog.List
             return;
         }
         SpiderDebug.log("startup", "config load start cost=%sms", System.currentTimeMillis() - App.time());
-        VodConfig.get().init().load(getCallback());
+        VodConfig.get().init().loadStartup(getCallback());
         LiveConfig.get().init().load();
         WallConfig.get().init();
     }
