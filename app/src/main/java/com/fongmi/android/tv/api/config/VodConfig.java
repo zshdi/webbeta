@@ -209,13 +209,16 @@ public class VodConfig extends BaseConfig {
         String cacheKey = config.getUrl();
         boolean fromCache = false;
         int cacheMode = Setting.getVodConfigCacheDays();
+        SpiderDebug.log("config-cache", "BEGIN key=%s mode=%d startup=%s", cacheKey, cacheMode, startupLoad);
         // 启动自动加载 + 缓存可用时直接读本地，跳过网络；file:// 与原源私有进程本就是本地读取，无需缓存。
         if (startupLoad && cacheMode != VodConfigCache.OFF && !isOriginPrivateLoad()
                 && !isLocalConfig(config.getUrl()) && !TextUtils.isEmpty(cacheKey)) {
             String cached = VodConfigCache.read(cacheKey);
+            SpiderDebug.log("config-cache", "CHECK key=%s mode=%d present=%s fresh=%s startup=%s", cacheKey, cacheMode, cached != null, cached != null && VodConfigCache.isFresh(cacheMode, VodConfigCache.readTime(cacheKey)), startupLoad);
             if (cached != null && VodConfigCache.isFresh(cacheMode, VodConfigCache.readTime(cacheKey))) {
                 json = cached;
                 fromCache = true;
+                SpiderDebug.log("config-cache", "HIT key=%s mode=%d ageMs=%d", cacheKey, cacheMode, System.currentTimeMillis() - VodConfigCache.readTime(cacheKey));
                 url = UrlUtil.convert(config.getUrl());
             } else {
                 url = null;
@@ -240,6 +243,7 @@ public class VodConfig extends BaseConfig {
                     json = Decoder.getJson(url, TAG);
                 }
             } catch (Throwable networkError) {
+                SpiderDebug.log("config-cache", "NETWORK-ERROR key=%s msg=%s", cacheKey, String.valueOf(networkError.getMessage()));
                 // 联网失败且有缓存时用缓存兜底，保证离线可开；关闭缓存或无缓存则照常失败
                 if (cacheMode != VodConfigCache.OFF && !isOriginPrivateLoad()
                         && !isLocalConfig(config.getUrl()) && !TextUtils.isEmpty(cacheKey)) {
@@ -247,6 +251,7 @@ public class VodConfig extends BaseConfig {
                     if (cached != null) {
                         json = cached;
                         fromCache = true;
+                        SpiderDebug.log("config-cache", "FALLBACK-HIT key=%s", cacheKey);
                         url = UrlUtil.convert(config.getUrl());
                     } else {
                         throw networkError;
@@ -270,6 +275,7 @@ public class VodConfig extends BaseConfig {
         }
         if (!fromCache && !TextUtils.isEmpty(cacheKey) && !isOriginPrivateLoad() && !isLocalConfig(config.getUrl())) {
             VodConfigCache.write(cacheKey, json);
+            SpiderDebug.log("config-cache", "WRITE key=%s", cacheKey);
         }
     }
 
