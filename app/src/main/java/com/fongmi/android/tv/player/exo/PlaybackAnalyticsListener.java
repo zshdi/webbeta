@@ -28,6 +28,8 @@ import com.fongmi.android.tv.player.PlaybackTrace;
 import com.github.catvod.crawler.DebugEventLimiter;
 import com.github.catvod.crawler.SpiderDebug;
 
+import java.util.ArrayDeque;
+
 public class PlaybackAnalyticsListener implements AnalyticsListener, VideoFrameMetadataListener {
 
     private static volatile Snapshot snapshot = Snapshot.empty();
@@ -71,6 +73,51 @@ public class PlaybackAnalyticsListener implements AnalyticsListener, VideoFrameM
             new ExoFrameSchedulingExperimentMetrics();
     private static final ForwardBufferTrend BUFFER_TREND = new ForwardBufferTrend();
     private static final DebugEventLimiter LOADING_LOG_LIMITER = new DebugEventLimiter(1);
+
+    /**
+     * 最近加载的视频分片（HLS ts / fMP4 片段）。仅记录带媒体时间窗的视频轨道加载，
+     * 按 mediaStartTimeMs 排序，供播放参数面板按当前播放位置匹配「当前画面是哪个分片」。
+     * 用固定容量循环队列，避免长时间播放无界增长。
+     */
+    private static final int LOADED_SEGMENT_CAPACITY = 64;
+    private static final ArrayDeque<LoadedSegment> LOADED_SEGMENTS = new ArrayDeque<>();
+    private static volatile LoadedSegment lastMatchedSegment;
+
+    /** 供播放参数面板展示：按当前位置找到正在显示的分片（含 URL 与媒体时间窗）。 */
+    public static SegmentInfo getCurrentSegment(long positionMs) {
+        LoadedSegment matched = findSegmentAt(positionMs);
+        if (matched == null) return null;
+        String window = matched.startMs < 0 || matched.endMs < 0
+                ? "" : matched.startMs + "-" + matched.endMs + "ms";
+        return new SegmentInfo(matched.url, window);
+    }
+
+    public record SegmentInfo(String url, String window) {
+    }
+
+    private static LoadedSegment findSegmentAt(long positionMs) {
+        LoadedSegment best = null;
+        synchronized (LOADED_SEGMENTS) {
+            for (LoadedSegment s : LOADED_SEGMENTS) {
+                if (s.startMs < 0 || s.endMs < 0) continue;
+                // 兼容分片边界取整误差：给起止各留 100ms 容差。
+                if (positionMs >= s.startMs - 100 && positionMs <= s.endMs + 100) {
+                    if (best == null || s.endMs - s.startMs < best.endMs - best.startMs) best = s;
+                }
+            }
+        }
+        if (best != null) lastMatchedSegment = best;
+        if (best != null) return best;
+        // 没有命中时间窗时退回最后一个视频分片（例如直播 edge 或时间窗缺失）。
+        synchronized (LOADED_SEGMENTS) {
+            LoadedSegment last = LOADED_SEGMENTS.peekLast();
+            if (last != null) return last;
+        }
+        return lastMatchedSegment;
+    }
+
+    private record LoadedSegment(String url, long startMs, long endMs) {
+    }
 
     public static Snapshot getSnapshot() {
         return snapshot;
@@ -281,7 +328,11 @@ public class PlaybackAnalyticsListener implements AnalyticsListener, VideoFrameM
         LOADING_LOG_LIMITER.clear();
         PlaybackCacheMetrics.reset();
         PlaybackBytePositionDataSource.resetSession();
-    }
+        synchronized (LOADED_SEGMENTS) {
+            LOADED_SEGMENTS.clear();
+        }
+        lastMatchedSegment = null;
+}
 
     public static void finishSession(long finalPositionMs) {
         Snapshot finished = snapshot;
@@ -631,6 +682,21 @@ public class PlaybackAnalyticsListener implements AnalyticsListener, VideoFrameM
         long contentLength = PlaybackBytePositionDataSource.parseContentRangeTotal(loadEventInfo.responseHeaders);
         if (contentLength <= 0 && loadEventInfo.dataSpec.position == 0 && loadEventInfo.dataSpec.length != C.LENGTH_UNSET) contentLength = loadEventInfo.dataSpec.length;
         BITRATE_ESTIMATOR.updateContent(contentLength, C.TIME_UNSET);
+        // 记录视频分片加载：HLS 的视频分片带 mediaStartTimeMs/mediaEndTimeMs，
+        // 播放参数按当前位置匹配这个时间窗即可找到「当前画面是哪个 ts」，不受预加载干扰。
+        if (mediaLoadData.trackType == C.TRACK_TYPE_VIDEO && loadEventInfo.dataSpec.uri != null) {
+            String url = loadEventInfo.dataSpec.uri.toString();
+            LoadedSegment segment = new LoadedSegment(url, mediaLoadData.mediaStartTimeMs, mediaLoadData.mediaEndTimeMs);
+            synchronized (LOADED_SEGMENTS) {
+                LOADED_SEGMENTS.addLast(segment);
+                while (LOADED_SEGMENTS.size() > LOADED_SEGMENT_CAPACITY) LOADED_SEGMENTS.removeFirst();
+            }
+            lastMatchedSegment = segment;
+            if (SpiderDebug.isEnabled()) {
+                traceLog("video-segment start=%d end=%d url=%s",
+                        mediaLoadData.mediaStartTimeMs, mediaLoadData.mediaEndTimeMs, url);
+            }
+        }
     }
 
     @Override

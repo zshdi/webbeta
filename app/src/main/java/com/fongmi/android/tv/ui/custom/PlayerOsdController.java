@@ -547,8 +547,10 @@ public class PlayerOsdController {
         String playback = join(" / ", state, buffer, "重缓冲 " + rebuffer, droppedFrameText(player));
         String startup = getStartupText(player);
         String error = getErrorText(player, snapshot);
+        String segmentText = getCurrentSegmentText(player);
         String main = join("\n",
                 TextUtils.isEmpty(error) ? "" : row("错误", error),
+                TextUtils.isEmpty(segmentText) ? "" : row("当前分片", segmentText),
                 row("视频", videoText),
                 row("音频", audioText),
                 row("网络", network),
@@ -571,6 +573,29 @@ public class PlayerOsdController {
                 row("WebView", getWebViewText()),
                 row("网络环境", getNetworkEnvironmentText()));
         return new DiagnosticsText(main, extra);
+    }
+
+    /**
+     * 当前画面所属分片。Exo/HLS 用媒体时间窗从已加载的视频分片里匹配出正在显示的 ts，
+     * 不受预加载影响；非 Exo 或没有分片信息时回退到当前媒体 URL。
+     */
+    private String getCurrentSegmentText(PlayerManager player) {
+        String url = null;
+        String window = "";
+        if (player.isExo()) {
+            long position = Math.max(0, player.getPosition());
+            PlaybackAnalyticsListener.SegmentInfo segment = PlaybackAnalyticsListener.getCurrentSegment(position);
+            if (segment != null) {
+                url = segment.url();
+                window = segment.window();
+            }
+        }
+        if (TextUtils.isEmpty(url)) url = player.getUrl();
+        if (TextUtils.isEmpty(url)) return "";
+        // 面板宽度有限，长 URL 用省略号显示中段以外的信息；完整地址在调试日志的
+        // video-segment 行里逐条记录，方便复制去做去广告规则。
+        String shown = url.length() > 160 ? url.substring(0, 80) + "…" + url.substring(url.length() - 79) : url;
+        return TextUtils.isEmpty(window) ? shown : shown + "  [" + window + "]";
     }
 
     /**
