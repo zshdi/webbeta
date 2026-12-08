@@ -225,8 +225,6 @@ public class PlayerOsdController {
         boolean next = visible && PlayerSetting.isOsdDiagnostics();
         if (diagnosticsVisible == next) return;
         diagnosticsVisible = next;
-        // 播放参数面板显隐时同步分片采集开关：两者都关时播放器侧零分片开销。
-        PlaybackAnalyticsListener.setSegmentTracking(next);
         if (!next) stopDiagnosticsSampling();
         if (started) render();
     }
@@ -234,7 +232,6 @@ public class PlayerOsdController {
     public void toggleDiagnostics() {
         if (!PlayerSetting.isOsdDiagnostics()) return;
         diagnosticsVisible = !diagnosticsVisible;
-        PlaybackAnalyticsListener.setSegmentTracking(diagnosticsVisible);
         if (!diagnosticsVisible) stopDiagnosticsSampling();
         if (started) render();
     }
@@ -593,12 +590,14 @@ public class PlayerOsdController {
                 window = segment.window();
             }
         }
+        int count = player.isExo() ? PlaybackAnalyticsListener.getSegmentCount() : 0;
         if (TextUtils.isEmpty(url)) url = player.getUrl();
         if (TextUtils.isEmpty(url)) return "";
         // 面板宽度有限，长 URL 用省略号显示中段以外的信息；完整地址在调试日志的
         // video-segment 行里逐条记录，方便复制去做去广告规则。
         String shown = url.length() > 160 ? url.substring(0, 80) + "…" + url.substring(url.length() - 79) : url;
-        return TextUtils.isEmpty(window) ? shown : shown + "  [" + window + "]";
+                String suffix = TextUtils.isEmpty(window) ? shown : shown + "  [" + window + "]";
+        return player.isExo() ? "分片" + count + " " + suffix : suffix;
     }
 
     /**

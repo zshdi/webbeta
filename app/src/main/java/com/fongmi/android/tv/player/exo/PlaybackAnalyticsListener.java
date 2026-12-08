@@ -29,6 +29,7 @@ import com.github.catvod.crawler.DebugEventLimiter;
 import com.github.catvod.crawler.SpiderDebug;
 
 import java.util.ArrayDeque;
+import java.util.Locale;
 
 public class PlaybackAnalyticsListener implements AnalyticsListener, VideoFrameMetadataListener {
 
@@ -73,32 +74,16 @@ public class PlaybackAnalyticsListener implements AnalyticsListener, VideoFrameM
             new ExoFrameSchedulingExperimentMetrics();
     private static final ForwardBufferTrend BUFFER_TREND = new ForwardBufferTrend();
     private static final DebugEventLimiter LOADING_LOG_LIMITER = new DebugEventLimiter(1);
-
     /**
-     * 最近加载的视频分片（HLS ts / fMP4 片段）。仅记录带媒体时间窗的视频轨道加载，
-     * 按 mediaStartTimeMs 排序，供播放参数面板按当前播放位置匹配「当前画面是哪个分片」。
-     * 用固定容量循环队列，避免长时间播放无界增长。
+     * 最近加载的媒体分片（HLS ts / fMP4）。始终记录但有界（固定容量循环队列），
+     * 这样随时打开播放参数都能看到当前画面所属分片：按需采集会导致打开面板时
+     * 历史分片已加载完、队列为空，只能回退显示 m3u8。
+     * 每个 HLS 分片每几秒才加载一次，开销仅为一次小对象分配加一次入队，可忽略。
      */
     private static final int LOADED_SEGMENT_CAPACITY = 64;
     private static final ArrayDeque<LoadedSegment> LOADED_SEGMENTS = new ArrayDeque<>();
     private static volatile LoadedSegment lastMatchedSegment;
-    /** 播放参数面板是否可见。由 UI 侧设置；两者都为 false 时完全不记录分片，零开销。 */
-    private static volatile boolean segmentTrackingRequested;
 
-    /** 播放参数面板显隐时由 UI 侧调用。 */
-    public static void setSegmentTracking(boolean enabled) {
-        segmentTrackingRequested = enabled;
-        if (!enabled) {
-            synchronized (LOADED_SEGMENTS) {
-                LOADED_SEGMENTS.clear();
-            }
-            lastMatchedSegment = null;
-        }
-    }
-
-    private static boolean shouldTrackSegments() {
-        return segmentTrackingRequested || SpiderDebug.isEnabled();
-    }
 
     /** 供播放参数面板展示：按当前位置找到正在显示的分片（含 URL 与媒体时间窗）。 */
     public static SegmentInfo getCurrentSegment(long positionMs) {
@@ -699,16 +684,12 @@ public class PlaybackAnalyticsListener implements AnalyticsListener, VideoFrameM
         long contentLength = PlaybackBytePositionDataSource.parseContentRangeTotal(loadEventInfo.responseHeaders);
         if (contentLength <= 0 && loadEventInfo.dataSpec.position == 0 && loadEventInfo.dataSpec.length != C.LENGTH_UNSET) contentLength = loadEventInfo.dataSpec.length;
         BITRATE_ESTIMATOR.updateContent(contentLength, C.TIME_UNSET);
-        // 记录视频分片加载：HLS 的视频分片带 mediaStartTimeMs/mediaEndTimeMs，
-        // 播放参数按当前位置匹配这个时间窗即可找到「当前画面是哪个 ts」，不受预加载干扰。
-        // 按需记录：调试日志关闭且播放参数面板未打开时，这里只多一个 boolean 判断，不建对象、不入队。
-        // 只记有有效媒体时间窗的分片：progressive MP4 直链的 mediaStartTimeMs 为
-        // TIME_UNSET，它没有「当前分片」概念，播放参数会回退显示媒体 URL，不必记录。
-        if (shouldTrackSegments()
-                && mediaLoadData.trackType == C.TRACK_TYPE_VIDEO
-                && loadEventInfo.dataSpec.uri != null
-                && mediaLoadData.mediaStartTimeMs != C.TIME_UNSET
-                && mediaLoadData.mediaEndTimeMs != C.TIME_UNSET) {
+        // 记录视频分片加载。不做时间窗过滤：部分源的 HLS 分片 mediaStartTimeMs 为
+        // TIME_UNSET，若据此过滤会一个分片都收不到，面板只能回退显示 m3u8。
+        // 只需排除 playlist（m3u8/mpd）本身，其余媒体加载都当作分片记录下来。
+        if (loadEventInfo.dataSpec.uri != null
+                && mediaLoadData.trackType != C.TRACK_TYPE_UNKNOWN
+                && !isPlaylistUri(loadEventInfo.dataSpec.uri.toString())) {
             String url = loadEventInfo.dataSpec.uri.toString();
             LoadedSegment segment = new LoadedSegment(url, mediaLoadData.mediaStartTimeMs, mediaLoadData.mediaEndTimeMs);
             synchronized (LOADED_SEGMENTS) {
@@ -717,9 +698,21 @@ public class PlaybackAnalyticsListener implements AnalyticsListener, VideoFrameM
             }
             lastMatchedSegment = segment;
             if (SpiderDebug.isEnabled()) {
-                traceLog("video-segment start=%d end=%d url=%s",
-                        mediaLoadData.mediaStartTimeMs, mediaLoadData.mediaEndTimeMs, url);
+                traceLog("video-segment track=%d start=%d end=%d url=%s",
+                        mediaLoadData.trackType, mediaLoadData.mediaStartTimeMs, mediaLoadData.mediaEndTimeMs, url);
             }
+        }
+    }
+
+    private static boolean isPlaylistUri(String url) {
+        String path = url.split("\\?", 2)[0].split("#", 2)[0].toLowerCase(Locale.ROOT);
+        return path.endsWith(".m3u8") || path.endsWith(".mpd");
+    }
+
+    /** 已捕获的分片数量，供面板诊断：为 0 说明回调没拿到分片。 */
+    public static int getSegmentCount() {
+        synchronized (LOADED_SEGMENTS) {
+            return LOADED_SEGMENTS.size();
         }
     }
 
