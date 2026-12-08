@@ -22,7 +22,6 @@ import com.fongmi.android.tv.server.Server;
 import com.fongmi.android.tv.server.proxy.MultiThreadProxy;
 import com.fongmi.android.tv.cache.CacheScheduler;
 import com.fongmi.android.tv.playback.PlaybackRemoteSyncer;
-import com.fongmi.android.tv.player.MediaBadgeCatalog;
 import com.fongmi.android.tv.player.PlaybackMemoryMonitor;
 import com.fongmi.android.tv.player.PlaybackSystemConditionMonitor;
 import com.fongmi.android.tv.player.mpv.PlaybackRecoveryMonitor;
@@ -31,7 +30,6 @@ import com.fongmi.android.tv.plugin.PluginController;
 import com.fongmi.android.tv.plugin.PluginHostEvents;
 import com.fongmi.android.tv.remote.RemoteAgent;
 import com.fongmi.android.tv.setting.AppBranding;
-import com.fongmi.android.tv.setting.PlayerSetting;
 import com.fongmi.android.tv.setting.ProxySetting;
 import com.fongmi.android.tv.setting.Setting;
 import com.fongmi.android.tv.subtitle.provider.SubtitleProviderRegistry;
@@ -240,7 +238,6 @@ public class App extends Application implements Application.ActivityLifecycleCal
         resumeBackgroundServices();
         warmDeviceIdentity();
         warmSubtitleProviders();
-        warmMediaBadgePatterns();
         // 插件装载会读盘并初始化脚本引擎（阻塞），必须离开主线程；失败也已在本层吞掉。
         Task.execute(PluginBootstrap::installAndReloadQuietly);
         post(() -> CacheScheduler.get().start(), 30_000L);
@@ -266,19 +263,6 @@ public class App extends Application implements Application.ActivityLifecycleCal
      */
     private void warmDeviceIdentity() {
         Task.execute(Device::warmIdentity);
-    }
-
-    /**
-     * 徽标清单里 127 条正则的首次编译是同步的（源码注释估约 55ms），过去发生在
-     * 播放页进场窗口的主线程上（debuggerd 栈：MediaBadgeCatalog.patterns
-     * <- MediaBadgeResolver.addSourceBadges <- resolve <- PlayerOsdController.setMediaBadges）。
-     * 现在同样提前到 App 启动的后台线程，首次渲染 OSD 时 patterns() 直接命中缓存。
-     */
-    private void warmMediaBadgePatterns() {
-        // 总开关关上时 setMediaBadges() 会在解析前就返回，127 条正则永远不会编译，
-        // 这时预热只是白白在后台跑一遍编译。
-        if (!PlayerSetting.isDisplayMediaBadges()) return;
-        Task.execute(MediaBadgeCatalog::patterns);
     }
 
     private void registerContentHandlers() {

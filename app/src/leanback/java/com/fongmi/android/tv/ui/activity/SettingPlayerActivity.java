@@ -53,7 +53,6 @@ public class SettingPlayerActivity extends BaseActivity implements UaListener, B
     private String[] playCache;
     private String[] render;
     private String[] scale;
-    private String[] badgePosition;
     private String[] osd;
 
     public static void start(Activity activity) {
@@ -98,8 +97,6 @@ public class SettingPlayerActivity extends BaseActivity implements UaListener, B
         mBinding.audioPassThroughText.setText(getSwitch(PlayerSetting.isAudioPassThrough()));
         mBinding.videoDecodeText.setText(getSwitch(PlayerSetting.isVideoPrefer()));
         mBinding.osdText.setText(getOsdText(osd = ResUtil.getStringArray(R.array.select_player_osd)));
-        badgePosition = ResUtil.getStringArray(R.array.select_media_badge_position);
-        updateBadgePositionText();
         mBinding.kernelText.setText((kernel = ResUtil.getStringArray(R.array.select_player_kernel))[PlayerSetting.getPlayer()]);
         mpvRender = ResUtil.getStringArray(R.array.select_mpv_render);
         mBinding.scaleText.setText((scale = ResUtil.getStringArray(R.array.select_scale))[PlayerSetting.getScale()]);
@@ -124,7 +121,6 @@ public class SettingPlayerActivity extends BaseActivity implements UaListener, B
         });
         mBinding.mpvRender.setOnClickListener(this::setMpvRender);
         mBinding.osd.setOnClickListener(this::onOsd);
-        mBinding.osdMediaBadgePosition.setOnClickListener(this::onBadgePosition);
         mBinding.playerButtons.setOnClickListener(view -> PlayerButtonConfigDialog.show(this, this::setPlayerButtonsText));
         mBinding.speed.setOnClickListener(this::onSpeed);
         mBinding.buffer.setOnClickListener(this::onBuffer);
@@ -233,18 +229,6 @@ public class SettingPlayerActivity extends BaseActivity implements UaListener, B
             setOsdChecked(checked);
             mBinding.osdText.setText(getOsdText(osd));
         });
-    }
-
-    private void onBadgePosition(View view) {
-        ChoiceDialog.showSingle(this, R.string.osd_media_badge_position, badgePosition, PlayerSetting.getMediaBadgeChoice(), which -> {
-            PlayerSetting.putMediaBadgeChoice(which);
-            updateBadgePositionText();
-        });
-    }
-
-    private void updateBadgePositionText() {
-        int which = PlayerSetting.getMediaBadgeChoice();
-        mBinding.osdMediaBadgePositionText.setText(badgePosition != null && badgePosition.length > which ? badgePosition[which] : getString(R.string.setting_off));
     }
 
     private void setPlayerButtonsText() {

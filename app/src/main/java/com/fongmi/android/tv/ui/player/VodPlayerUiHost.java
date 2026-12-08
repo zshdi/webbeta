@@ -16,9 +16,8 @@ public interface VodPlayerUiHost {
     }
 
     /**
-     * 当前是否全屏播放。媒体信息徽标只在全屏画面出现，因为半屏 / 小窗里它会把
-     * 本来就拥挤的控件再挤一层；默认 false 让未显式覆盖的宿主（例如详情页内嵌小窗）
-     * 天然不显示。
+     * 当前是否全屏播放。由各宿主按自身状态覆写（例如详情页内嵌小窗只有在用户点了
+     * 小窗全屏之后才算全屏）；未显式覆盖的宿主默认 false。
      */
     default boolean isFullscreen() {
         return false;

@@ -73,8 +73,6 @@ public class DisplayDialog extends BaseAlertDialog {
         initDisplayView();
         binding.displayParams.setVisibility(View.VISIBLE);
         binding.displayParams.setSelected(PlayerSetting.isOsdDiagnostics());
-        binding.displayMediaBadges.setVisibility(View.VISIBLE);
-        binding.displayMediaBadges.setSelected(PlayerSetting.isDisplayMediaBadges() && PlayerSetting.isDisplayMediaBadgesPersistent());
     }
 
     @Override
@@ -103,7 +101,6 @@ public class DisplayDialog extends BaseAlertDialog {
             PlayerSetting.putOsdDiagnostics(selected);
             if (callback != null) callback.run();
         });
-        binding.displayMediaBadges.setOnClickListener(v -> setDisplay(binding.displayMediaBadges, Display.MEDIA_BADGES));
     }
 
     private void setDisplay(TextView view, Display display) {
@@ -128,11 +125,6 @@ public class DisplayDialog extends BaseAlertDialog {
             case TITLE:
                 PlayerSetting.putDisplayTitle(selected);
                 break;
-            case MEDIA_BADGES:
-                // 勾上 = 打开总开关并常驻；取消 = 只取消常驻（唤醒控制栏时仍可见）
-                if (selected) PlayerSetting.putDisplayMediaBadges(true);
-                PlayerSetting.putDisplayMediaBadgesPersistent(selected);
-                break;
         }
         if (callback != null) callback.run();
     }
@@ -145,7 +137,7 @@ public class DisplayDialog extends BaseAlertDialog {
     }
 
     private enum Display {
-        TIME, TRAFFIC, SIZE, PROGRESS, MINI, TITLE, MEDIA_BADGES
+        TIME, TRAFFIC, SIZE, PROGRESS, MINI, TITLE
     }
 
     private enum Mode {
