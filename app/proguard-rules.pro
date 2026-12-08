@@ -16,6 +16,8 @@
 
 # libcmg_decrypt.so resolves CmgNativeRuntime by its literal JNI class/method names.
 -keep class androidx.media3.exoplayer.hls.CmgNativeRuntime { *; }
+# libcctv.so resolves NativeH5eDecryptor by its literal JNI class/method names.
+-keep class com.bu.cc.tv.NativeH5eDecryptor { *; }
 -keep class androidx.media3.exoplayer.hls.CmgDataSource { *; }
 -keep class androidx.media3.exoplayer.hls.CmgDataSource$Factory { *; }
 -keep class androidx.media3.exoplayer.hls.CmgSession { *; }

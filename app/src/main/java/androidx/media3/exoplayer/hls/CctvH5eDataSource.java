@@ -8,6 +8,8 @@ import androidx.media3.datasource.DataSource;
 import androidx.media3.datasource.DataSpec;
 import androidx.media3.datasource.TransferListener;
 
+import com.bu.cc.tv.NativeH5eDecryptor;
+
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.util.ArrayList;
@@ -59,7 +61,9 @@ public final class CctvH5eDataSource implements DataSource {
         }
         byte[] ts = buffer.toByteArray();
         if (ts.length == 0 || ts.length % TS_PACKET != 0 || (ts[0] & 0xFF) != 0x47) return length;
-        decrypt(ts);
+        // Prefer the wasm-backed H5E decryptor; fall back to the legacy Java
+        // XTEA path when the native library is unavailable or rejects the stream.
+        if (!NativeH5eDecryptor.decryptInPlace(ts)) decrypt(ts);
         data = ts;
         position = 0;
         remaining = ts.length;
