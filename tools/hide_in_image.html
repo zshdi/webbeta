@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>图种合并工具 · 配置 / jar 藏进图片</title>
+<style>
+  :root { --bg:#12161c; --card:#1c222b; --line:#313b48; --fg:#e6edf3; --mut:#8b98a9; --ok:#3fb950; --warn:#d29922; --err:#f85149; --acc:#58a6ff; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--fg); font:14px/1.6 -apple-system,"Segoe UI",Roboto,"Microsoft YaHei",sans-serif; padding:24px; }
+  h1 { font-size:20px; margin:0 0 4px; }
+  .sub { color:var(--mut); margin-bottom:20px; font-size:13px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:18px; margin-bottom:16px; }
+  .card h2 { font-size:15px; margin:0 0 12px; color:var(--acc); }
+  label { display:block; margin:10px 0 4px; color:var(--mut); }
+  input[type=file], input[type=text], textarea { width:100%; background:#0e1319; color:var(--fg); border:1px solid var(--line); border-radius:6px; padding:8px 10px; font-family:ui-monospace,Consolas,monospace; font-size:13px; }
+  textarea { min-height:130px; resize:vertical; }
+  .row { display:flex; gap:16px; flex-wrap:wrap; }
+  .row > div { flex:1; min-width:220px; }
+  .radio { display:inline-flex; gap:6px; align-items:center; margin-right:18px; cursor:pointer; color:var(--fg); }
+  .radio input { accent-color:var(--acc); }
+  button { background:var(--acc); color:#06121f; border:0; border-radius:6px; padding:10px 18px; font-size:14px; font-weight:600; cursor:pointer; margin-top:12px; }
+  button:disabled { opacity:.45; cursor:not-allowed; }
+  button.ghost { background:transparent; color:var(--acc); border:1px solid var(--acc); }
+  .out { background:#0e1319; border:1px dashed var(--line); border-radius:6px; padding:10px 12px; word-break:break-all; font-family:ui-monospace,Consolas,monospace; font-size:13px; min-height:44px; }
+  .ok { color:var(--ok); } .warn { color:var(--warn); } .err { color:var(--err); }
+  .hint { color:var(--mut); font-size:12px; margin-top:6px; }
+  code { background:#0e1319; padding:1px 5px; border-radius:4px; color:var(--acc); }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:10px; margin-top:10px; }
+  .stat { background:#0e1319; border:1px solid var(--line); border-radius:6px; padding:8px 10px; }
+  .stat b { display:block; color:var(--mut); font-size:11px; font-weight:500; }
+  .stat span { font-family:ui-monospace,Consolas,monospace; font-size:13px; }
+</style>
+</head>
+<body>
+<h1>图种合并工具</h1>
+<div class="sub">把 <b>配置 JSON</b> 或 <b>jar 文件</b> 合并隐藏到图片末尾。生成的文件可直接作为配置地址使用；jar 图片在配置里加 <code>img+</code> 前缀。</div>
+
+<div class="card">
+  <h2>① 选择承载图片</h2>
+  <label>图片文件（PNG / JPEG / GIF，原图保持不变，仅在末尾追加数据）</label>
+  <input type="file" id="image" accept="image/png,image/jpeg,image/gif">
+  <div class="grid">
+    <div class="stat"><b>图片</b><span id="imgName">—</span></div>
+    <div class="stat"><b>大小</b><span id="imgSize">—</span></div>
+  </div>
+</div>
+
+<div class="card">
+  <h2>② 选择要隐藏的内容</h2>
+  <label><input type="radio" name="kind" value="config" class="radio" checked> 配置 JSON（文本 / 文件）</label>
+  <label><input type="radio" name="kind" value="jar" class="radio"> jar 文件</label>
+
+  <div id="configBox">
+    <label>配置内容（可直接粘贴 JSON，或选文件覆盖）</label>
+    <textarea id="configText" placeholder='{"spider":"http://.../x.jar","sites":[...]}'></textarea>
+    <label>或选择配置文件</label>
+    <input type="file" id="configFile" accept=".json,.txt,application/json,text/plain">
+  </div>
+
+  <div id="jarBox" style="display:none">
+    <label>jar 文件（.jar / .apk / .dex）</label>
+    <input type="file" id="jarFile" accept=".jar,.apk,.dex">
+    <div class="hint">客户端识别 jar 头：<code>PK</code>（zip/jar）或 <code>dex\n</code>（裸 dex）。</div>
+  </div>
+</div>
+
+<div class="card">
+  <h2>③ 编码方式</h2>
+  <label><input type="radio" name="enc" value="b64" class="radio" checked> base64 + 标记（推荐，与客户端 Decoder 约定一致）</label>
+  <label><input type="radio" name="enc" value="raw" class="radio"> 原始字节直接追加（jar 专用，配置不建议）</label>
+  <div id="markBox">
+    <label>8 位字母数字标记（客户端按此定位 base64 起点）</label>
+    <input type="text" id="marker" maxlength="8" value="DhAHthsI" pattern="[A-Za-z0-9]{8}">
+    <div class="hint">留空或不足 8 位时自动生成。格式：<code>图片结束标记 + 8位标记 + ** + base64</code>。</div>
+  </div>
+</div>
+
+<div class="card">
+  <h2>④ 生成结果</h2>
+  <button id="build">合并并生成下载</button>
+  <div class="grid">
+    <div class="stat"><b>载荷类型 / 大小</b><span id="payStat">—</span></div>
+    <div class="stat"><b>载荷 MD5</b><span id="payMd5">—</span></div>
+    <div class="stat"><b>输出大小</b><span id="outSize">—</span></div>
+    <div class="stat"><b>本地回读校验</b><span id="verify">—</span></div>
+  </div>
+  <label>配置地址写法（jar 模式；域名/文件名按你实际部署替换）</label>
+  <div class="out" id="usage">—</div>
+  <div class="hint" id="usageHint"></div>
+  <button id="download" class="ghost" disabled>下载合并后的图片</button>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+let merged = null, mergedName = '', payloadMd5 = '', payloadBytes = null, kind = 'config';
+
+function bytesToB64(bytes) {
+  let s = '';
+  const CH = 0x8000;
+  for (let i = 0; i < bytes.length; i += CH) s += String.fromCharCode.apply(null, bytes.subarray(i, i + CH));
+  return btoa(s);
+}
+function b64ToBytes(b64) {
+  const s = atob(b64), out = new Uint8Array(s.length);
+  for (let i = 0; i < s.length; i++) out[i] = s.charCodeAt(i);
+  return out;
+}
+function concat(a, b) { const o = new Uint8Array(a.length + b.length); o.set(a); o.set(b, a.length); return o; }
+function fmt(n) { return n < 1024 ? n + ' B' : n < 1048576 ? (n/1024).toFixed(1) + ' KB' : (n/1048576).toFixed(2) + ' MB'; }
+
+// 紧凑 MD5 实现（纯 JS，无依赖）
+function md5(buffer) {
+  const bytes = new Uint8Array(buffer), len = bytes.length, bitLen = len * 8;
+  const size = Math.ceil((len + 9) / 64) * 64, data = new Uint8Array(size);
+  data.set(bytes); data[len] = 0x80;
+  const dv = new DataView(data.buffer);
+  dv.setUint32(size - 8, bitLen >>> 0, true);
+  dv.setUint32(size - 4, Math.floor(bitLen / 4294967296), true);
+  const S = [7,12,17,22, 7,12,17,22, 7,12,17,22, 7,12,17,22,
+             5, 9,14,20, 5, 9,14,20, 5, 9,14,20, 5, 9,14,20,
+             4,11,16,23, 4,11,16,23, 4,11,16,23, 4,11,16,23,
+             6,10,15,21, 6,10,15,21, 6,10,15,21, 6,10,15,21];
+  const K = new Uint32Array(64);
+  for (let i = 0; i < 64; i++) K[i] = Math.floor(Math.abs(Math.sin(i + 1)) * 4294967296) >>> 0;
+  let a0=0x67452301, b0=0xefcdab89, c0=0x98badcfe, d0=0x10325476;
+  for (let off = 0; off < size; off += 64) {
+    const M = new Uint32Array(16);
+    for (let j = 0; j < 16; j++) M[j] = dv.getUint32(off + j*4, true);
+    let A=a0, B=b0, C=c0, D=d0;
+    for (let i = 0; i < 64; i++) {
+      let F, g;
+      if (i < 16)      { F = (B & C) | (~B & D); g = i; }
+      else if (i < 32) { F = (D & B) | (~D & C); g = (5*i + 1) % 16; }
+      else if (i < 48) { F = B ^ C ^ D; g = (3*i + 5) % 16; }
+      else             { F = C ^ (B | ~D); g = (7*i) % 16; }
+      F = (F + A + K[i] + M[g]) >>> 0;
+      A = D; D = C; C = B;
+      B = (B + ((F << S[i]) | (F >>> (32 - S[i])))) >>> 0;
+    }
+    a0=(a0+A)>>>0; b0=(b0+B)>>>0; c0=(c0+C)>>>0; d0=(d0+D)>>>0;
+  }
+  const out = new Uint8Array(16), odv = new DataView(out.buffer);
+  odv.setUint32(0,a0,true); odv.setUint32(4,b0,true); odv.setUint32(8,c0,true); odv.setUint32(12,d0,true);
+  return Array.from(out).map(b => b.toString(16).padStart(2,'0')).join('');
+}
+
+function readFile(file) { return new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsArrayBuffer(file); }); }
+const enc = new TextEncoder(), dec = new TextDecoder();
+
+// 与客户端 ImageJarExtractor 对齐：找图片结束标记，解析其后 payload
+function imageTail(data) {
+  const IEND = [0x00,0x00,0x00,0x00,0x49,0x45,0x4e,0x44,0xae,0x42,0x60,0x82];
+  const EOI = [0xff,0xd9];
+  const find = (needle, last) => {
+    for (let i = data.length - needle.length; i >= 0; i--) {
+      let ok = true; for (let j=0;j<needle.length;j++) if (data[i+j]!==needle[j]) { ok=false; break; }
+      if (ok) return i;
+    }
+    return -1;
+  };
+  let i = -1;
+  for (let p = 0; p <= data.length - IEND.length; p++) {
+    let ok = true; for (let j=0;j<IEND.length;j++) if (data[p+j]!==IEND[j]) { ok=false; break; }
+    if (ok) { i = p; break; }
+  }
+  if (i >= 0) return data.subarray(i + IEND.length);
+  i = find(EOI, true);
+  return i >= 0 ? data.subarray(i + EOI.length) : null;
+}
+function extract(tail) {
+  const text = String.fromCharCode.apply(null, tail.subarray(0, Math.min(tail.length, 200000)));
+  const m = /[A-Za-z0-9]{8}[*][*]/.exec(text);
+  if (m) {
+    try { const d = b64ToBytes(text.substring(m.index + m[0].length).replace(/\s+/g, '')); if (d.length) return d; } catch (e) {}
+  }
+  // 与客户端一致：找 PK\x03\x04 或 dex\n 的起始位置
+  let zip = -1;
+  for (let i = 0; i <= tail.length - 4; i++) {
+    if (tail[i]===0x50 && tail[i+1]===0x4b && tail[i+2]===0x03 && tail[i+3]===0x04) { zip=i; break; }
+  }
+  const dex = text.indexOf('dex\n');
+  const starts = [zip, dex].filter(v => v >= 0);
+  return starts.length ? tail.subarray(Math.min.apply(null, starts)) : null;
+}
+
+function randomMark() {
+  const cs = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
+  let s = ''; for (let i=0;i<8;i++) s += cs[Math.floor(Math.random()*cs.length)];
+  return s;
+}
+
+function refreshKind() {
+  kind = document.querySelector('input[name=kind]:checked').value;
+  $('configBox').style.display = kind === 'config' ? '' : 'none';
+  $('jarBox').style.display = kind === 'jar' ? '' : 'none';
+  const enc = document.querySelector('input[name=enc]:checked').value;
+  $('markBox').style.display = enc === 'b64' ? '' : 'none';
+}
+document.querySelectorAll('input[name=kind],input[name=enc]').forEach(el => el.addEventListener('change', refreshKind));
+
+$('image').addEventListener('change', async e => {
+  const f = e.target.files[0]; if (!f) return;
+  $('imgName').textContent = f.name; $('imgSize').textContent = fmt(f.size);
+});
+$('configFile').addEventListener('change', async e => {
+  const f = e.target.files[0]; if (!f) return;
+  $('configText').value = dec.decode(new Uint8Array(await readFile(f)));
+});
+
+$('build').addEventListener('click', async () => {
+  const imgFile = $('image').files[0];
+  if (!imgFile) return alert('请先选择承载图片');
+  const img = new Uint8Array(await readFile(imgFile));
+
+  let payload;
+  if (kind === 'config') {
+    const txt = $('configText').value.trim();
+    if (!txt) return alert('请粘贴配置 JSON 或选择配置文件');
+    payload = enc.encode(txt);
+  } else {
+    const f = $('jarFile').files[0];
+    if (!f) return alert('请选择 jar 文件');
+    payload = new Uint8Array(await readFile(f));
+    const isJar = (payload[0]===0x50 && payload[1]===0x4b) || (payload[0]===0x64 && payload[1]===0x65 && payload[2]===0x78 && payload[3]===0x0a);
+    if (!isJar && !confirm('文件头不是 PK / dex，可能不是有效 jar。仍要继续吗？')) return;
+  }
+
+  payloadBytes = payload;
+  payloadMd5 = md5(payload.buffer);
+  const mode = document.querySelector('input[name=enc]:checked').value;
+  let tail;
+  if (mode === 'b64') {
+    let mark = $('marker').value.trim();
+    if (!/^[A-Za-z0-9]{8}$/.test(mark)) mark = randomMark();
+    $('marker').value = mark;
+    tail = enc.encode(mark + '**' + bytesToB64(payload));
+  } else {
+    if (kind === 'config') return alert('原始字节模式仅供 jar 使用，配置请选 base64+标记');
+    tail = payload;
+  }
+  merged = concat(img, tail);
+  mergedName = imgFile.name.replace(/(\.[^.]+)?$/, '') + '-hidden' + (imgFile.name.match(/\.[^.]+$/) || [''])[0];
+
+  $('payStat').textContent = (kind === 'config' ? '配置' : 'jar') + ' · ' + fmt(payload.length);
+  $('payMd5').textContent = payloadMd5;
+  $('outSize').textContent = fmt(merged.length);
+  $('download').disabled = false;
+
+  // 本地回读校验：模拟客户端提取
+  let v = '未校验';
+  try {
+    const t = imageTail(merged), got = t && extract(t);
+    v = got && got.length === payload.length && md5(got.slice().buffer) === payloadMd5 ? '✓ 通过' : '✗ 失败';
+  } catch (e) { v = '✗ 失败：' + e.message; }
+  $('verify').textContent = v;
+  $('verify').className = v.startsWith('✓') ? 'ok' : 'err';
+
+  if (kind === 'jar') {
+    $('usage').innerHTML = 'img+http://你的域名/' + mergedName + ';md5;' + payloadMd5 +
+      '<br><span class="hint">（把 URL 换成实际部署地址；md5 填上面载荷 MD5，可留空但建议填）</span>';
+    $('usageHint').textContent = '在站点配置的 spider / jar 字段填上面片段。客户端会下载这张图片，自动提取内嵌 jar 并加载。';
+  } else {
+    $('usage').textContent = '配置地址直接填这张图片的 URL：http://你的域名/' + mergedName;
+    $('usageHint').textContent = '客户端 Decoder 会读取图片尾部 base64 并解码为配置 JSON，与现有配置图片机制一致。';
+  }
+});
+
+$('download').addEventListener('click', () => {
+  if (!merged) return;
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([merged], {type:'application/octet-stream'}));
+  a.download = mergedName;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 3000);
+});
+refreshKind();
+</script>
+</body>
+</html>
