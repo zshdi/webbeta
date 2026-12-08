@@ -1877,12 +1877,6 @@ private final Task.Scope mPersonalRecommendationTasks = new Task.Scope(Task.reco
             public String osdTitle() {
                 return getOsdTitle();
             }
-
-            @Override
-            public boolean isFullscreen() {
-                return VideoActivity.this.isFullscreen();
-            }
-
         }, VodPlayerChrome.fromVideo(mBinding, null, 12f), this);
         mClock = mPlayerUi.clock();
         mOsd = mPlayerUi.osd();

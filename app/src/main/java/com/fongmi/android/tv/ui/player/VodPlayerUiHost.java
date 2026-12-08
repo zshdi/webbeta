@@ -14,15 +14,6 @@ public interface VodPlayerUiHost {
     default boolean suppressPersistentOsd() {
         return false;
     }
-
-    /**
-     * 当前是否全屏播放。由各宿主按自身状态覆写（例如详情页内嵌小窗只有在用户点了
-     * 小窗全屏之后才算全屏）；未显式覆盖的宿主默认 false。
-     */
-    default boolean isFullscreen() {
-        return false;
-    }
-
     default boolean restoreDiagnosticsOnStart() {
         return true;
     }

@@ -306,13 +306,6 @@ public class LiveActivity extends PlaybackActivity implements CustomKeyDown.List
             public String getTitle() {
                 return mChannel == null ? "" : mChannel.getName();
             }
-
-            @Override
-            public boolean isFullscreen() {
-                // PiP 小窗不算全屏：媒体徽标只在真全屏显示。
-                return !isEmbeddedLiveUi() && !isInPictureInPictureMode();
-            }
-
             @Override
             public boolean suppressTopLeftForControls() {
                 // 控制栏自带频道名与分辨率，只省略 OSD 左上角，右上角时间照常显示。

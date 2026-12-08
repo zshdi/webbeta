@@ -1284,13 +1284,6 @@ public class TmdbDetailActivity extends PlaybackActivity implements TrackDialog.
                 // 统一使用 OSD 系统，不再使用独立的 playerDisplay* 面板
                 return false;
             }
-
-            @Override
-            public boolean isFullscreen() {
-                // 详情页内嵌小窗只有在用户点了小窗全屏之后才算全屏
-                return inlineFullscreen;
-            }
-
             @Override
             public void showDanmakuDialog() {
                 showInlineDanmaku();

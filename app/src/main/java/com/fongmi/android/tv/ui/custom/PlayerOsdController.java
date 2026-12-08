@@ -56,16 +56,7 @@ public class PlayerOsdController {
 
     public interface Source {
         PlayerManager getPlayer();
-
         String getTitle();
-
-        /**
-         * 是否处于全屏播放。由各宿主按自身状态覆写（详情页内嵌、竖屏小屏等）。
-         */
-        default boolean isFullscreen() {
-            return true;
-        }
-
         /**
          * 控制栏唤醒时是否省略左上角那组（标题 + 分辨率）。控制栏自带这两项时返回 true，
          * 右上角时间与每秒刷新循环仍照常保留，不抑制整个 OSD 根。
