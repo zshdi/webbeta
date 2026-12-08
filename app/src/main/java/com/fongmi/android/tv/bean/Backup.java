@@ -54,6 +54,16 @@ public class Backup {
     private List<Keep> keep;
     @SerializedName("config")
     private List<Config> config;
+    /**
+     * 同步观看历史但不同步配置时，逐条带上「历史 cid -> 该条所属配置 url」的映射。
+     *
+     * <p>Config.id 是每台设备 Config 表的自增主键，天然设备相关：同一张图片配置（图种），
+     * 手机端可能是 cid=3/7，电视端加载后是别的值。默认一键同步不勾选「配置」，接收端拿不到
+     * 配置行就无法把历史 cid 迁回本机 id，历史页（全局历史关闭时按当前 cid 查库）便查不到，
+     * 表现为「搜索记录在、观看历史没了」。url 在两端一致，是唯一可用的稳定锚点。
+     */
+    @SerializedName("configUrls")
+    private Map<String, String> configUrls;
     @SerializedName("history")
     private List<History> history;
     @SerializedName("tmdbSeasonProgress")
@@ -100,6 +110,8 @@ public class Backup {
         if (options.isHistory()) {
             backup.setHistory(AppDatabase.get().getHistoryDao().findAll());
             backup.setTmdbSeasonProgress(AppDatabase.get().getTmdbSeasonProgressDao().findAll());
+            // 不同步配置时也要让接收端能把历史 cid 迁回本机 id：附带 cid -> url 映射。
+            if (!options.isConfig()) backup.setConfigUrls(buildConfigUrls());
         }
         if (options.isFollow()) {
             FollowingBackupCodec.Payload payload = FollowingBackupCodec.capture();
@@ -109,6 +121,15 @@ public class Backup {
         }
         backup.setPrefers(filter(Prefers.getPrefers().getAll(), options));
         return backup;
+    }
+    /** 本机 Config 表的 cid -> url；url 在两端一致，用作历史 cid 重映射的稳定锚点。 */
+    private static Map<String, String> buildConfigUrls() {
+        Map<String, String> urls = new HashMap<>();
+        for (Config config : AppDatabase.get().getConfigDao().findAll()) {
+            if (config.getId() <= 0 || TextUtils.isEmpty(config.getUrl())) continue;
+            urls.put(String.valueOf(config.getId()), config.getUrl());
+        }
+        return urls;
     }
 
     public static Backup objectFrom(String json) {
@@ -154,6 +175,9 @@ public class Backup {
             AppDatabase.get().getLiveDao().insertOrUpdate(getLive());
             cids.putAll(restoreConfig());
             PlaybackConfigIdentity.invalidateAll();
+        } else if (options.isHistory()) {
+            // 未同步配置但同步了历史：按 url 把发送端 cid 迁到本机 Config.id。
+            cids.putAll(remapCidsByUrl());
         }
         if (options.isKeep()) {
             if (force) AppDatabase.get().getKeepDao().deleteAll();
@@ -184,6 +208,31 @@ public class Backup {
         LiveConfig.get().clear().init().load();
         WallConfig.get().initPreservingSelection().load();
         ConfigEvent.common();
+    }
+
+    /**
+     * 发送端没带配置行时，用 {@link #configUrls} 把「发送端 cid」按 url 对齐到本机 Config.id。
+     * 只在能明确按 url 找到本机配置时才建立映射，映射不到的 cid 保持原样（沿用旧行为，避免误伤）。
+     */
+    private Map<Integer, Integer> remapCidsByUrl() {
+        return resolveCidsByUrl(getConfigUrls(), AppDatabase.get().getConfigDao().findAll());
+    }
+    /** 纯函数：按 url 把发送端 cid 对齐到本地 cid；匹配不到或数据非法时忽略该条。 */
+    static Map<Integer, Integer> resolveCidsByUrl(Map<String, String> urls, List<Config> local) {
+        Map<Integer, Integer> cids = new HashMap<>();
+        if (urls == null || urls.isEmpty() || local == null) return cids;
+        for (Map.Entry<String, String> entry : urls.entrySet()) {
+            int source;
+            try { source = Integer.parseInt(entry.getKey()); } catch (NumberFormatException ignore) { continue; }
+            String url = entry.getValue();
+            if (TextUtils.isEmpty(url)) continue;
+            for (Config config : local) {
+                if (config == null || config.getId() <= 0 || !url.equals(config.getUrl())) continue;
+                cids.put(source, config.getId());
+                break;
+            }
+        }
+        return cids;
     }
 
     private Map<Integer, Integer> restoreConfig() {
@@ -410,6 +459,14 @@ public class Backup {
 
     public void setConfig(List<Config> config) {
         this.config = config;
+    }
+
+    public Map<String, String> getConfigUrls() {
+        return configUrls == null ? Collections.emptyMap() : configUrls;
+    }
+
+    public void setConfigUrls(Map<String, String> configUrls) {
+        this.configUrls = configUrls;
     }
 
     public List<History> getHistory() {
