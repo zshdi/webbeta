@@ -7,7 +7,9 @@ import com.github.catvod.utils.Util;
 
 import java.io.IOException;
 import java.net.Authenticator;
+import java.net.InetSocketAddress;
 import java.net.ProxySelector;
+import java.net.Socket;
 import java.net.SocketAddress;
 import java.net.URI;
 import java.util.List;
@@ -17,11 +19,17 @@ import java.util.concurrent.TimeUnit;
 public class OkProxySelector extends ProxySelector {
 
     private static final long DEBUG_LOG_INTERVAL_MS = TimeUnit.SECONDS.toMillis(30);
+    // 冷启动按需等待：只在请求真正命中指向本机端口的代理规则时短暂等待代理就绪，
+    // 直连源/本地源/远程代理完全不进入。有界、按端口去重、且绝不在主线程 sleep。
+    private static final long LOCAL_PROXY_WAIT_MS = 3000;
+    private static final long LOCAL_PROXY_PROBE_MS = 100;
+    private static final int LOCAL_PROBE_TIMEOUT_MS = 200;
 
     private final List<Proxy> proxy;
     private final ProxySelector system;
     private final DebugEventLimiter debugLogLimiter;
     private volatile boolean proxyUsed;
+    private volatile int localProxyWaitedPort;
     private boolean authSet;
 
     public OkProxySelector() {
@@ -65,6 +73,7 @@ public class OkProxySelector extends ProxySelector {
     /** 由 VodConfig 在开始新一轮配置加载前重置，界定"本轮"范围。 */
     public void resetProxyUsed() {
         proxyUsed = false;
+        localProxyWaitedPort = 0;
     }
 
     private List<java.net.Proxy> fallback(URI uri) {
@@ -84,13 +93,58 @@ public class OkProxySelector extends ProxySelector {
                     logSelection(uri, "hit", host, rule, item.getName(), 0);
                     return fallback(uri, "empty-proxy");
                 }
-                // 真正命中代理规则且存在可用代理：记录本轮已使用代理。
+                // 真正命中代理规则且存在可用代理：记录本轮已使用代理，并按需等待本机代理就绪。
                 proxyUsed = true;
+                awaitLocalProxyIfNeeded(item);
                 logSelection(uri, "hit", host, rule, item.getName(), item.getProxies().size());
                 return item.getProxies();
             }
         }
         return fallback(uri, "no-match");
+    }
+
+    /**
+     * 仅当命中的代理指向本机端口时才等待其就绪：直连源、本地源、远程代理一律不进入。
+     * 按端口去重，同一端口本轮最多评估一次；主线程直接跳过，避免卡 UI。
+     */
+    private void awaitLocalProxyIfNeeded(Proxy item) {
+        if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) return;
+        int port = localProxyPort(item);
+        if (port <= 0 || port == localProxyWaitedPort) return;
+        localProxyWaitedPort = port;
+        long deadline = System.currentTimeMillis() + LOCAL_PROXY_WAIT_MS;
+        boolean ready = portOpen(port);
+        while (!ready && System.currentTimeMillis() < deadline && !Thread.currentThread().isInterrupted()) {
+            try {
+                Thread.sleep(LOCAL_PROXY_PROBE_MS);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                break;
+            }
+            ready = portOpen(port);
+        }
+        SpiderDebug.log("proxy", "startup await port=%s result=%s", port, ready ? "ready" : "timeout");
+    }
+
+    /** 从已解析的代理地址中提取本机回环端口；非本机或非法地址返回 0。 */
+    private static int localProxyPort(Proxy item) {
+        for (java.net.Proxy p : item.getProxies()) {
+            if (!(p.address() instanceof InetSocketAddress)) continue;
+            InetSocketAddress address = (InetSocketAddress) p.address();
+            String host = address.getHostString();
+            if (("127.0.0.1".equals(host) || "localhost".equalsIgnoreCase(host))
+                    && address.getPort() > 0 && address.getPort() <= 65535) return address.getPort();
+        }
+        return 0;
+    }
+
+    private static boolean portOpen(int port) {
+        try (Socket socket = new Socket()) {
+            socket.connect(new InetSocketAddress("127.0.0.1", port), LOCAL_PROBE_TIMEOUT_MS);
+            return true;
+        } catch (IOException e) {
+            return false;
+        }
     }
 
     private List<java.net.Proxy> fallback(URI uri, String reason) {
