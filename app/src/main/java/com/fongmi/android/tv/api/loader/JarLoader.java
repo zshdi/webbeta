@@ -188,12 +188,17 @@ public class JarLoader {
         Object lock = locks.computeIfAbsent(key, k -> new Object());
         synchronized (lock) {
             if (loaders.containsKey(key)) return;
+            // img+ 前缀：jar 隐藏在图片里，下载后需先提取
+            boolean imageJar = jar.startsWith("img+");
+            if (imageJar) jar = jar.substring(4);
             String[] texts = jar.split(";md5;");
             String md5 = texts.length > 1 ? texts[1].trim() : "";
             if (md5.startsWith("http")) md5 = OkHttp.string(md5).trim();
             jar = texts[0];
-            SpiderDebug.log("jar-loader", "parse start key=%s source=%s md5=%s", key, source(jar), !md5.isEmpty());
-            if (!md5.isEmpty() && Util.equals(jar, md5)) {
+            SpiderDebug.log("jar-loader", "parse start key=%s source=%s md5=%s image=%s", key, source(jar), !md5.isEmpty(), imageJar);
+            if (imageJar) {
+                parseImageJar(key, jar, md5);
+            } else if (!md5.isEmpty() && Util.equals(jar, md5)) {
                 load(key, Path.jar(jar));
             } else if (jar.startsWith("http")) {
                 load(key, Download.create(jar, Path.jar(jar)).get());
@@ -203,6 +208,40 @@ public class JarLoader {
         }
     }
 
+    /** 下载图片、提取内嵌 jar 到缓存，再交给 DexClassLoader。缓存命中且 md5 匹配时跳过下载。 */
+    private void parseImageJar(String key, String url, String md5) {
+        File cached = Path.jar(url);
+        if (!md5.isEmpty() && cached.exists() && md5.equalsIgnoreCase(Util.md5(cached))) {
+            SpiderDebug.log("jar-loader", "image-jar cache hit key=%s file=%s", key, cached.getName());
+            load(key, cached);
+            return;
+        }
+        File image = new File(Path.jar(), Util.md5(url) + ".img");
+        try {
+            if (url.startsWith("http")) {
+                Download.create(url, image).get();
+            } else if (url.startsWith("file")) {
+                image = Path.local(url);
+            } else {
+                SpiderDebug.log("jar-loader", "image-jar unsupported url key=%s", key);
+                return;
+            }
+            if (!image.exists() || image.length() == 0) {
+                SpiderDebug.log("jar-loader", "image-jar download missing key=%s", key);
+                return;
+            }
+            if (!md5.isEmpty() && !md5.equalsIgnoreCase(Util.md5(image))) {
+                SpiderDebug.log("jar-loader", "image-jar md5 mismatch key=%s expected=%s actual=%s", key, md5, Util.md5(image));
+            }
+            if (!ImageJarExtractor.extract(image, cached)) {
+                SpiderDebug.log("jar-loader", "image-jar extract failed key=%s", key);
+                return;
+            }
+            load(key, cached);
+        } finally {
+            if (!url.startsWith("file") && image.exists()) image.delete();
+        }
+    }
     public DexClassLoader dex(String jar) {
         try {
             String jaKey = Util.md5(jar);
