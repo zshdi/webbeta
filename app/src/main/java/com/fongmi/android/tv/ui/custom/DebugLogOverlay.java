@@ -145,7 +145,13 @@ public final class DebugLogOverlay {
                 {"process-exit", "进程退出"}, {"base-loader", "基础加载"}, {"manage-webview", "WebView管理"},
                 {"webview-probe", "WebView探测"}, {"webview-sniff", "WebView嗅探"}, {"webview-parse", "WebView解析"},
                 {"cat-source", "站源"}, {"cat-spider", "站源爬虫"}, {"cat-web", "站源网络"},
-                {"cat-action", "站源动作"}, {"cat-msg", "站源消息"}
+                {"cat-action", "站源动作"}, {"cat-msg", "站源消息"},
+                {"JsLoader", "JS加载器"}, {"ad", "广告配置"}, {"app-exit", "应用退出"},
+                {"audio-artwork", "音频封面"}, {"audio-mode", "音频模式"}, {"audio-playlist", "音频播放列表"},
+                {"backdrop", "背景图"}, {"collect-flow", "收藏链路"}, {"config-cache", "配置缓存"},
+                {"download-drm", "DRM下载"}, {"enhance", "画质设置"}, {"karaoke-result", "卡拉OK识别结果"},
+                {"pan-diagnostic", "网盘诊断"}, {"short-drama-queue", "短剧队列"}, {"site-dialog", "站点选择弹窗"},
+                {"video-episode", "视频选集"}, {"video-flow", "视频详情页链路"}, {"vod-api", "点播接口"}
         };
         for (String[] pair : pairs) m.put(pair[0], pair[1]);
         return m;
@@ -166,6 +172,10 @@ public final class DebugLogOverlay {
         if (t.startsWith("danmaku")) return "弹幕";
         if (t.startsWith("lyrics")) return "歌词";
         if (t.startsWith("cache")) return "缓存";
+        if (t.startsWith("config")) return "配置";
+        if (t.startsWith("audio")) return "音频";
+        if (t.startsWith("video")) return "视频";
+        if (t.startsWith("nsd")) return "局域网发现";
         if (t.startsWith("webhome")) return "WebHome";
         if (t.startsWith("webview")) return "WebView";
         if (t.startsWith("proxy")) return "代理";
