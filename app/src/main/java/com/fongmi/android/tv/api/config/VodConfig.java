@@ -42,6 +42,9 @@ import com.github.catvod.utils.Json;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 
+import java.io.IOException;
+import java.net.InetSocketAddress;
+import java.net.Socket;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
@@ -57,6 +60,10 @@ public class VodConfig extends BaseConfig {
 
     private static final String TAG = VodConfig.class.getSimpleName();
     private static final Pattern PROXY_PORT = Pattern.compile("(?:127\\.0\\.0\\.1|localhost):(\\d{2,5})");
+    // 冷启动代理就绪等待：缓存配置里带本机代理端口、但 mihomo 尚未监听时，短暂等待，
+    // 避免首页用注定失败的请求刷出空列表再靠补刷兜底。有界，超时即照常加载不阻塞。
+    private static final long STARTUP_PROXY_WAIT_MS = 3000;
+    private static final long STARTUP_PROXY_PROBE_MS = 100;
     private volatile int proxyPort;
     private volatile boolean homeReady;
     /** 临时加载的脚本首页：内存态，可跨配置重载（如代理就绪补刷）保留，重启即失效。 */
@@ -276,6 +283,38 @@ public class VodConfig extends BaseConfig {
         if (!fromCache && !TextUtils.isEmpty(cacheKey) && !isOriginPrivateLoad() && !isLocalConfig(config.getUrl())) {
             VodConfigCache.write(cacheKey, json);
             SpiderDebug.log("config-cache", "WRITE key=%s", cacheKey);
+        }
+        awaitStartupProxyIfNeeded();
+    }
+
+    /**
+     * 冷启动且配置含本机代理端口时，在配置加载完成事件发出前短暂等待代理端口就绪。
+     * 这样首页首批请求不会在 mihomo 尚未监听时注定失败、再靠 LabAutoStart 补刷兜底。
+     * 仅在启动加载 + 端口有效时等待，且有界；非启动加载、直连/本地源完全不受影响。
+     */
+    private void awaitStartupProxyIfNeeded() {
+        int port = proxyPort;
+        if (!startupLoad || port <= 0) return;
+        long deadline = System.currentTimeMillis() + STARTUP_PROXY_WAIT_MS;
+        boolean ready = portOpen(port);
+        while (!ready && System.currentTimeMillis() < deadline) {
+            try {
+                Thread.sleep(STARTUP_PROXY_PROBE_MS);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                break;
+            }
+            ready = portOpen(port);
+        }
+        SpiderDebug.log("proxy", "startup await port=%s result=%s", port, ready ? "ready" : "timeout");
+    }
+
+    private static boolean portOpen(int port) {
+        try (Socket socket = new Socket()) {
+            socket.connect(new InetSocketAddress("127.0.0.1", port), 200);
+            return true;
+        } catch (IOException e) {
+            return false;
         }
     }
 
