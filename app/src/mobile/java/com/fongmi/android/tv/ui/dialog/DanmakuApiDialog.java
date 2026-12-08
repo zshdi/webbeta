@@ -33,6 +33,8 @@ public class DanmakuApiDialog extends BaseAlertDialog {
 
     @Override
     protected void initView() {
+        // 该对话框复用了 UA 输入框布局，默认 hint 是 "User-Agent"，改成弹幕接口提示。
+        binding.input.setHint(R.string.danmaku_api);
         String text;
         // 只回填真实配置过的地址：用 getEffectiveApiUrl() 会把本地包运行时算出来的回环地址
         // 显示在输入框里，用户不改直接确定就把它固化进 prefs。
