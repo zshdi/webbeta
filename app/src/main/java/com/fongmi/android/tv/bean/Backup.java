@@ -126,7 +126,9 @@ public class Backup {
     private static Map<String, String> buildConfigUrls() {
         Map<String, String> urls = new HashMap<>();
         for (Config config : AppDatabase.get().getConfigDao().findAll()) {
-            if (config.getId() <= 0 || TextUtils.isEmpty(config.getUrl())) continue;
+            // 观看历史只关联 VOD 配置；同一个 url 可同时是 LIVE(1)/WALL(2)，不能混进来。
+            if (config.getId() <= 0 || config.getType() != 0
+                    || TextUtils.isEmpty(config.getUrl())) continue;
             urls.put(String.valueOf(config.getId()), config.getUrl());
         }
         return urls;
@@ -227,7 +229,9 @@ public class Backup {
             String url = entry.getValue();
             if (TextUtils.isEmpty(url)) continue;
             for (Config config : local) {
-                if (config == null || config.getId() <= 0 || !url.equals(config.getUrl())) continue;
+                if (config == null || config.getId() <= 0
+                        || config.getType() != 0
+                        || !url.equals(config.getUrl())) continue;
                 cids.put(source, config.getId());
                 break;
             }

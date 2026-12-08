@@ -11,8 +11,12 @@ import static org.junit.Assert.assertTrue;
  */
 public class BackupConfigUrlCidRemapTest {
     private static Config config(int id, String url) {
+        return config(id, 0, url);
+    }
+    private static Config config(int id, int type, String url) {
         Config c = new Config();
         c.setId(id);
+        c.setType(type);
         c.setUrl(url);
         return c;
     }
@@ -38,6 +42,20 @@ public class BackupConfigUrlCidRemapTest {
         assertEquals(1, result.size());
         assertEquals(11, (int) result.get(3));
     }
+    /** 真实场景：手机图片配置 cid=7、电视 cid=4；同一 url 在两端还各有 LIVE 行，不能误配。 */
+    @Test
+    public void remapsVodOnly_evenWhenSameUrlAlsoUsedByLive() {
+        String png = "https://cdn.example/2026-12-08-17:56:02/1796723762217/d3657d1f.png";
+        Map<String, String> urls = Map.of("7", png);
+        List<Config> local = List.of(
+                config(1, 1, "https://cdn.example/catbox.json"), // LIVE，不同 url
+                config(4, 0, png),                               // 电视端 VOD 图片配置
+                config(5, 1, png));                              // 同 url 但 LIVE，必须跳过
+        Map<Integer, Integer> result = Backup.resolveCidsByUrl(urls, local);
+        assertEquals(1, result.size());
+        assertEquals(4, (int) result.get(7));
+    }
+
     @Test
     public void nullInputsReturnEmptyMap() {
         assertTrue(Backup.resolveCidsByUrl(null, List.of(config(1, "u"))).isEmpty());
