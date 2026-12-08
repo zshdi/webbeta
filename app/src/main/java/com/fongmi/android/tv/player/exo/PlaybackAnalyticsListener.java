@@ -75,10 +75,8 @@ public class PlaybackAnalyticsListener implements AnalyticsListener, VideoFrameM
     private static final ForwardBufferTrend BUFFER_TREND = new ForwardBufferTrend();
     private static final DebugEventLimiter LOADING_LOG_LIMITER = new DebugEventLimiter(1);
     /**
-     * 最近加载的媒体分片（HLS ts / fMP4）。始终记录但有界（固定容量循环队列），
-     * 这样随时打开播放参数都能看到当前画面所属分片：按需采集会导致打开面板时
-     * 历史分片已加载完、队列为空，只能回退显示 m3u8。
-     * 每个 HLS 分片每几秒才加载一次，开销仅为一次小对象分配加一次入队，可忽略。
+     * 最近加载的媒体分片（HLS ts / fMP4）。仅调试日志打开时记录，有界（固定容量循环队列），
+     * 平时零开销；用户先开日志再播放即可从开头抓到分片，面板随时能看到当前画面所属分片。
      */
     private static final int LOADED_SEGMENT_CAPACITY = 64;
     private static final ArrayDeque<LoadedSegment> LOADED_SEGMENTS = new ArrayDeque<>();
@@ -684,10 +682,12 @@ public class PlaybackAnalyticsListener implements AnalyticsListener, VideoFrameM
         long contentLength = PlaybackBytePositionDataSource.parseContentRangeTotal(loadEventInfo.responseHeaders);
         if (contentLength <= 0 && loadEventInfo.dataSpec.position == 0 && loadEventInfo.dataSpec.length != C.LENGTH_UNSET) contentLength = loadEventInfo.dataSpec.length;
         BITRATE_ESTIMATOR.updateContent(contentLength, C.TIME_UNSET);
-        // 记录视频分片加载。不做时间窗过滤：部分源的 HLS 分片 mediaStartTimeMs 为
-        // TIME_UNSET，若据此过滤会一个分片都收不到，面板只能回退显示 m3u8。
-        // 只需排除 playlist（m3u8/mpd）本身，其余媒体加载都当作分片记录下来。
-        if (loadEventInfo.dataSpec.uri != null
+        // 仅在调试日志打开时记录分片：平时零开销。用户先开日志再播放，
+        // 因此能从开头抓到分片，不会出现面板打开时队列为空的问题。
+        // 不做时间窗过滤：部分源的分片 mediaStartTimeMs 为 TIME_UNSET，据此过滤会一个都收不到。
+        // 只排除 playlist（m3u8/mpd）本身，其余媒体加载都当作分片记录。
+        if (SpiderDebug.isEnabled()
+                && loadEventInfo.dataSpec.uri != null
                 && mediaLoadData.trackType != C.TRACK_TYPE_UNKNOWN
                 && !isPlaylistUri(loadEventInfo.dataSpec.uri.toString())) {
             String url = loadEventInfo.dataSpec.uri.toString();
@@ -697,10 +697,8 @@ public class PlaybackAnalyticsListener implements AnalyticsListener, VideoFrameM
                 while (LOADED_SEGMENTS.size() > LOADED_SEGMENT_CAPACITY) LOADED_SEGMENTS.removeFirst();
             }
             lastMatchedSegment = segment;
-            if (SpiderDebug.isEnabled()) {
-                traceLog("video-segment track=%d start=%d end=%d url=%s",
-                        mediaLoadData.trackType, mediaLoadData.mediaStartTimeMs, mediaLoadData.mediaEndTimeMs, url);
-            }
+            traceLog("video-segment track=%d start=%d end=%d url=%s",
+                    mediaLoadData.trackType, mediaLoadData.mediaStartTimeMs, mediaLoadData.mediaEndTimeMs, url);
         }
     }
 
