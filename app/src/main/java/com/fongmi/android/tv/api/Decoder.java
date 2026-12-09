@@ -8,6 +8,8 @@ import com.github.catvod.utils.Json;
 import com.github.catvod.utils.Util;
 
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.util.Arrays;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -21,13 +23,24 @@ import okhttp3.Response;
 public class Decoder {
 
     private static final Pattern JS_URI = Pattern.compile("\"(\\.|\\.\\.)/(.?|.+?)\\.js\\?(.?|.+?)\"");
+    private static final Pattern PK_SUFFIX = Pattern.compile(";pk;([^;]+)$");
+    private static final byte[] PK_MAGIC = {'W', 'H', 'P', 'K', '1', 0};
+    private static final String PK_SALT = "webhtv-pk-config-v1";
 
     public static String getJson(String url, String tag) throws Exception {
+        String pk = null;
+        Matcher pkMatcher = PK_SUFFIX.matcher(url);
+        if (pkMatcher.find()) {
+            pk = pkMatcher.group(1);
+            url = url.substring(0, pkMatcher.start());
+        }
         try (Response res = OkHttp.newCall(url, tag).execute()) {
             HttpUrl httpUrl = res.request().url();
             int size = HttpUrl.parse(url).querySize();
             if (httpUrl.querySize() == size) url = httpUrl.toString();
-            return verify(url, res.body().string());
+            String data = res.body().string();
+            if (pk != null) data = pkDecrypt(data, pk);
+            return verify(url, data);
         }
     }
 
@@ -82,5 +95,22 @@ public class Decoder {
 
     private static String padEnd(String key) {
         return key + "0000000000000000".substring(key.length());
+    }
+
+    private static String pkDecrypt(String data, String pk) throws Exception {
+        byte[] raw = Base64.decode(data.trim(), Base64.DEFAULT);
+        if (raw.length < PK_MAGIC.length + 16 || !Arrays.equals(Arrays.copyOfRange(raw, 0, PK_MAGIC.length), PK_MAGIC))
+            throw new IllegalArgumentException("pk: bad magic or truncated");
+        byte[] iv = Arrays.copyOfRange(raw, PK_MAGIC.length, PK_MAGIC.length + 16);
+        byte[] body = Arrays.copyOfRange(raw, PK_MAGIC.length + 16, raw.length);
+        byte[] key = pkDerive(pk);
+        Cipher cipher = Cipher.getInstance("AES/CBC/PKCS5Padding");
+        cipher.init(Cipher.DECRYPT_MODE, new SecretKeySpec(key, "AES"), new IvParameterSpec(iv));
+        return new String(cipher.doFinal(body), StandardCharsets.UTF_8);
+    }
+
+    private static byte[] pkDerive(String pk) throws Exception {
+        MessageDigest md = MessageDigest.getInstance("MD5");
+        return md.digest((PK_SALT + ":" + pk).getBytes(StandardCharsets.UTF_8));
     }
 }
