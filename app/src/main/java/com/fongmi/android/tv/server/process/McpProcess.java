@@ -44,6 +44,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -202,10 +203,13 @@ public class McpProcess implements Process {
         tools.add(tool("spider_site_list",
                 "列出当前订阅配置的所有站源，含 key/name/api/ext/jar/type/playerType/timeout/searchable/changeable/categories/header/homePage，用于确认站点配置是否正确、jar 是否加载。", new String[0]));
         tools.add(tool("site_list", "列出当前所有站点(key/name/api/type/是否本地脚本源)。MCP 接管源的第一步，确认当前有哪些源。", new String[0]));
-        tools.add(tool("site_add", "添加一个本地 .js/.py 脚本源(path 为绝对路径或 file:// 开头)，默认立即刷新站点列表使其生效。参数 path、refresh(默认true)。配合 site_test 测试、site_remove 删除，全程 MCP 闭环。", new String[]{"path"}));
+        tools.add(tool("site_add", "添加一个本地 .js/.py 脚本源(path 为绝对路径或 file:// 开头)，默认立即生效。参数 path、refresh(默认true)、persistent(可选，是否常驻，默认跟随 App 当前『加入常驻列表』设置；false 为临时加载，重启失效)。配合 site_test 测试、site_remove 删除，全程 MCP 闭环。", new String[]{"path"}));
         tools.add(tool("site_remove", "删除一个本地脚本源(path 与添加时一致)，默认立即刷新。参数 path、refresh(默认true)。", new String[]{"path"}));
         tools.add(tool("local_source_registry", "本地脚本源注册表：action=list 列出常驻源，add/remove 同 site_add/site_remove。参数 action，path，refresh。", new String[0]));
         tools.add(tool("playback_control", "复用播放服务控制播放：action=play/pause/stop/prev/next/replay/repeat。对原生播放内核有效；webview:// 壳请用 player_shell_control。", new String[]{"action"}));
+        tools.add(tool("playback_start",
+                "从零启播一个地址：url 必填，支持 m3u8/mp4/直链（走播放内核，可带 headers/片名/进度）与 webview://（走播放页 WebViewPlayer 壳，自动全屏）。可选 title(片名)、headers(请求头对象)、startPositionMs(起播进度)。",
+                new String[]{"url"}));
         tools.add(tool("playback_switch_line",
                 "点播换线（复用当前源解析线路并起播，不走直播）：action=list 列出当前影片所有线路(flag)及当前线路；action=next/prev/index:N/flag:名称 切换线路——用当前源 siteKey 重新 detailContent 拿线路，选新 flag 后按当前集匹配 episode，playerContent 解析出真实地址并立即起播。全程基于当前正在播放的源，等同于『用源测试线路』。参数 action、index(0起)、flag(线路名)。",
                 new String[]{"action"}));
@@ -320,6 +324,7 @@ public class McpProcess implements Process {
         switch (name) {
             case "site_add":
                 a.add(new String[]{"path", "string", "脚本绝对路径或 file:// 开头"});
+                a.add(new String[]{"persistent", "boolean", "是否常驻（重启保留）。默认跟随 App 当前『加入常驻列表』设置"});
                 a.add(new String[]{"refresh", "boolean", "是否立即刷新站点列表，默认true"});
                 break;
             case "site_remove":
@@ -333,6 +338,12 @@ public class McpProcess implements Process {
                 break;
             case "playback_control":
                 a.add(new String[]{"action", "string", "play/pause/stop/prev/next/replay/repeat"});
+                break;
+            case "playback_start":
+                a.add(new String[]{"url", "string", "必填。m3u8/mp4/直链或 webview:// 地址"});
+                a.add(new String[]{"title", "string", "可选片名"});
+                a.add(new String[]{"headers", "object", "可选请求头，如 {\"User-Agent\":\"...\",\"Referer\":\"...\"}"});
+                a.add(new String[]{"startPositionMs", "number", "可选起播进度(毫秒)"});
                 break;
             case "playback_switch_line":
                 a.add(new String[]{"action", "string", "list/next/prev/index:N/flag:线路名"});
@@ -491,6 +502,7 @@ public class McpProcess implements Process {
                 case "site_remove": data = siteRemove(args); break;
                 case "local_source_registry": data = localSourceRegistry(args); break;
                 case "playback_control": data = playbackControl(args); break;
+                case "playback_start": data = playbackStart(args); break;
                 case "playback_switch_line": data = playbackSwitchLine(args); break;
                 case "spider_site_list": data = spiderSiteList(); break;
                 case "spider_call": data = spiderCall(args); break;
@@ -1934,18 +1946,29 @@ public class McpProcess implements Process {
     private JsonObject siteAdd(JsonObject args) {
         String raw = str(args, "path");
         if (TextUtils.isEmpty(raw)) throw new IllegalArgumentException("path 不能为空");
-        com.fongmi.android.tv.setting.LocalSpiderSetting.setPersistentEnabled(true);
-        com.fongmi.android.tv.setting.LocalSpiderSetting.add(raw);
+        // 常驻与否跟随用户当前设置，可用 persistent 显式覆盖；MCP 不再擅自打开常驻总开关。
+        boolean persistent = "true".equalsIgnoreCase(str(args, "persistent",
+                com.fongmi.android.tv.setting.LocalSpiderSetting.isPersistentEnabled() ? "true" : "false"));
         String abs = new java.io.File(raw.startsWith("file://") ? raw.substring(7) : raw).getAbsolutePath();
         boolean refresh = "true".equalsIgnoreCase(str(args, "refresh", "true"));
-        if (refresh) reloadVodSites("mcp-site-add");
+        if (persistent) {
+            com.fongmi.android.tv.setting.LocalSpiderSetting.setPersistentEnabled(true);
+            com.fongmi.android.tv.setting.LocalSpiderSetting.add(raw);
+            if (refresh) reloadVodSites("mcp-site-add");
+        } else {
+            // 临时加载：不写注册表、不动常驻总开关，仅挂到当前内存并设为首页（重启即失效）。
+            com.fongmi.android.tv.setting.LocalSpiderSetting.remove(raw);
+            Site site = com.fongmi.android.tv.setting.LocalSpiderSetting.buildSite(raw);
+            if (site != null && !site.isEmpty()) VodConfig.get().setHomeEphemeral(site);
+        }
         JsonObject data = new JsonObject();
         data.addProperty("ok", true);
         data.addProperty("path", abs);
         data.addProperty("key", com.fongmi.android.tv.setting.LocalSpiderSetting.key(abs));
+        data.addProperty("persistent", persistent);
         data.addProperty("registered", com.fongmi.android.tv.setting.LocalSpiderSetting.contains(raw));
-        data.addProperty("refreshed", refresh);
-        data.addProperty("message", "已添加本地脚本源" + (refresh ? "并刷新站点列表" : "（下次配置加载生效）"));
+        data.addProperty("refreshed", persistent && refresh);
+        data.addProperty("message", "已添加本地脚本源（" + (persistent ? "常驻" : "临时，重启失效") + "）");
         return data;
     }
 
@@ -2014,6 +2037,60 @@ public class McpProcess implements Process {
             default: throw new IllegalArgumentException("未知 action: " + action + "（play/pause/stop/prev/next/replay/repeat）");
         }
         return ok("播放控制已执行: " + action);
+    }
+
+    /**
+     * 从零启播一个地址。普通媒体地址走播放服务（支持 headers/片名/进度）；
+     * webview:// 必须走播放页入口才能命中 {@code PlaybackActivity.startPlayer} 里的 WebViewPlayer 拦截。
+     */
+    private JsonObject playbackStart(JsonObject args) {
+        String url = str(args, "url").trim();
+        if (TextUtils.isEmpty(url)) throw new IllegalArgumentException("url 不能为空");
+        String title = str(args, "title").trim();
+        long positionMs = parseLong(str(args, "startPositionMs", "0"), 0L);
+        if (positionMs < 0) positionMs = 0;
+        final HashMap<String, String> headers = new HashMap<>();
+        if (args.has("headers") && args.get("headers").isJsonObject()) {
+            JsonObject h = args.getAsJsonObject("headers");
+            for (Map.Entry<String, JsonElement> e : h.entrySet()) {
+                if (e.getValue().isJsonNull()) continue;
+                headers.put(e.getKey(), e.getValue().getAsString());
+            }
+        }
+        boolean web = com.fongmi.android.tv.ui.custom.WebViewPlayer.isWebViewUrl(url);
+        final String finalUrl = url;
+        final String finalTitle = title;
+        final long finalPosition = positionMs;
+        return onMain(() -> {
+            Activity activity = App.activity();
+            JsonObject data = new JsonObject();
+            data.addProperty("url", finalUrl);
+            data.addProperty("title", finalTitle);
+            data.addProperty("mode", web ? "webview" : "native");
+            if (web) {
+                if (activity == null) throw new IllegalStateException("当前没有前台 Activity，无法打开 webview:// 播放页");
+                // 走官方推送播放入口：PushParser 原样保留 webview://，最终在 PlaybackActivity
+                // 的 startPlayer 里命中 WebViewPlayer 拦截并自动全屏。标题用 push 的 |标题 约定传递。
+                String input = TextUtils.isEmpty(finalTitle) ? finalUrl : finalUrl + "|" + finalTitle;
+                com.fongmi.android.tv.ui.activity.VideoActivity.start(activity, input);
+                data.addProperty("ok", true);
+                data.addProperty("message", "已打开 webview:// 播放页（WebViewPlayer 壳）");
+                if (!headers.isEmpty()) data.addProperty("note", "webview:// 模式不接收 headers 参数，请在页面/URL 内携带 UA/Cookie");
+                return data;
+            }
+            com.fongmi.android.tv.server.Server server = com.fongmi.android.tv.server.Server.get();
+            if (server == null || server.getService() == null) throw new IllegalStateException("播放服务未启动");
+            androidx.media3.common.MediaMetadata metadata = new androidx.media3.common.MediaMetadata.Builder()
+                    .setTitle(TextUtils.isEmpty(finalTitle) ? finalUrl : finalTitle).build();
+            com.fongmi.android.tv.player.engine.PlaySpec spec = com.fongmi.android.tv.player.engine.PlaySpec.from(
+                    "mcp://start", finalUrl, headers, metadata);
+            server.getService().player().start(
+                    spec, 0L, true, finalPosition > 0 ? finalPosition : androidx.media3.common.C.TIME_UNSET);
+            data.addProperty("ok", true);
+            data.addProperty("startPositionMs", finalPosition);
+            data.addProperty("message", "已用播放内核启播");
+            return data;
+        });
     }
 
     /** 读取指定 WebView 内所有 video/iframe 的真实状态，专治 webview:// 全屏黑屏。 */
