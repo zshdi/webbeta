@@ -677,13 +677,13 @@ public class Setting {
         return DebugLogStore.isEnabled();
     }
 
-    /** 开发模式 MCP 开关，仅内存态，重启 App 默认关闭。仅开发调试时开启，调试完务必关闭。 */
-    private static volatile boolean devMcpEnabled = false;
+    /** 开发模式 MCP 开关，默认关闭。仅开发调试时开启，调试完务必关闭。 */
     public static boolean isDevMcp() {
-        return devMcpEnabled;
+        return Prefers.getBoolean("dev_mcp", false);
     }
+
     public static void putDevMcp(boolean enabled) {
-        devMcpEnabled = enabled;
+        Prefers.put("dev_mcp", enabled);
     }
 
     public static void putDebugLog(boolean debugLog) {
