@@ -40,7 +40,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginEnd="16dp"
-                    android:text="@string/lab_dev_mcp_title"
+                    android:text="@string/lab_dev_mcp_entry_title"
                     android:textColor="?attr/webhtvColorOnWallpaper"
                     android:textSize="16sp" />
                 <com.google.android.material.textview.MaterialTextView
