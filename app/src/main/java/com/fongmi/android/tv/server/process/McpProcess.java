@@ -68,7 +68,7 @@ public class McpProcess implements Process {
 
     private static final String PROTOCOL = "2025-06-18";
     private static final String SERVER_NAME = "webhtv-dev-mcp";
-    private static final String SERVER_VERSION = "2.3.0";
+    private static final String SERVER_VERSION = "2.4.0";
     private static final String SESSION_HEADER = "Mcp-Session-Id";
     private static final String JSON = "application/json; charset=utf-8";
     private static final Gson GSON = new Gson();
@@ -276,6 +276,9 @@ public class McpProcess implements Process {
         tools.add(tool("screenshot_view",
                 "截取当前 Activity 界面(绕开被禁用的 screencap)：用 View.draw 绘制根视图并 PNG base64 返回。参数 index=只截某个 WebView(可选)，maxWidth=缩放宽度(默认720)，format=base64/path(默认 base64，path 存 VodPlus 沙箱返回路径)。注意：SurfaceView 视频画面可能为空，WebView 内容可正常截取。",
                 new String[0]));
+        tools.add(tool("capture_pixels",
+                "抓取当前 Window 真实合成像素(含视频/SurfaceView 层)：用 PixelCopy 从 Activity 窗口拷贝，专治 screenshot_view 抓不到视频画面的场景。返回 base64 PNG + 像素统计(mean/std/非黑比例)，用于判定『有声音没画面』是真黑屏还是截图工具的局限。参数 maxWidth=缩放宽度(默认360)，sample=是否返回像素统计(默认true)，format=base64/path(默认 base64)。需要 Android 8.0+(API26)。",
+                new String[0]));
 
         tools.add(tool("restore_settings", "提示如何打开/关闭开发模式 MCP 设置面板", new String[0]));
         return tools;
@@ -436,6 +439,11 @@ public class McpProcess implements Process {
                 a.add(new String[]{"maxWidth", "number", "缩放宽度，默认720"});
                 a.add(new String[]{"format", "string", "base64/path，默认 base64"});
                 break;
+            case "capture_pixels":
+                a.add(new String[]{"maxWidth", "number", "缩放宽度，默认360"});
+                a.add(new String[]{"sample", "boolean", "是否返回像素统计，默认true"});
+                a.add(new String[]{"format", "string", "base64/path，默认 base64"});
+                break;
             default:
                 break;
         }
@@ -505,6 +513,7 @@ public class McpProcess implements Process {
                 case "webview_video_info": data = webviewVideoInfo(args); break;
                 case "player_shell_control": data = playerShellControl(args); break;
                 case "screenshot_view": data = screenshotView(args); break;
+                case "capture_pixels": data = capturePixels(args); break;
                 case "restore_settings": data = ok("请在 App 设置 → 实验室/开发模式中开启或关闭 MCP 开关"); break;
                 default: return toolError("Unknown tool: " + name + "（先调用 tools/list 查看可用工具）");
             }
@@ -1922,10 +1931,12 @@ public class McpProcess implements Process {
                 + "tag:window.__fongmiPlaybackTarget.element?window.__fongmiPlaybackTarget.element.tagName:null,"
                 + "connected:window.__fongmiPlaybackTarget.element?window.__fongmiPlaybackTarget.element.isConnected:false}:null;"
                 + "return JSON.stringify(out);})()";
-        JsonObject js = evalOnWebView(web, script, 6000);
+        final JsonObject js = evalOnWebView(web, script, 6000);
+        // WebView.getUrl() 必须在主线程调用，否则 Android 抛 "A WebView method was called on thread NanoHttpd..."
+        final String url = onMain(() -> web.getUrl() == null ? "" : web.getUrl());
         JsonObject data = new JsonObject();
         data.addProperty("index", index);
-        data.addProperty("url", web.getUrl() == null ? "" : web.getUrl());
+        data.addProperty("url", url);
         data.add("result", js);
         return data;
     }
@@ -2108,6 +2119,103 @@ public class McpProcess implements Process {
             bitmap.recycle();
             return data;
         });
+    }
+
+    /** 用 PixelCopy 抓取当前 Window 真实合成像素（含 SurfaceView/视频层），并给出像素统计。 */
+    private JsonObject capturePixels(JsonObject args) {
+        int maxWidth = parseInt(str(args, "maxWidth", "360"), 360);
+        if (maxWidth < 64) maxWidth = 360;
+        boolean sample = !args.has("sample") || args.get("sample").isJsonNull() || Boolean.parseBoolean(str(args, "sample", "true"));
+        String format = str(args, "format", "base64");
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+            JsonObject d = new JsonObject();
+            d.addProperty("ok", false);
+            d.addProperty("error", "PixelCopy 需要 Android 8.0+(API26)，当前 API=" + Build.VERSION.SDK_INT);
+            return d;
+        }
+        final int outW = maxWidth;
+        final CountDownLatch latch = new CountDownLatch(1);
+        final int[] status = { -1 }; // PixelCopy.SUCCESS == 0
+        final android.graphics.Bitmap[] holder = new android.graphics.Bitmap[1];
+        // 在主线程拿 Activity/Window 并发起 PixelCopy（request 必须在主线程调用）。
+        App.post(() -> {
+            try {
+                Activity a = App.activity();
+                if (a == null || a.isFinishing()) { latch.countDown(); return; }
+                android.view.Window window = a.getWindow();
+                android.view.View root = window.getDecorView().getRootView();
+                int w = root.getWidth(), h = root.getHeight();
+                if (w <= 0 || h <= 0) { status[0] = -2; latch.countDown(); return; }
+                float scale = w > outW ? (float) outW / w : 1f;
+                int bw = Math.max(1, Math.round(w * scale)), bh = Math.max(1, Math.round(h * scale));
+                holder[0] = android.graphics.Bitmap.createBitmap(bw, bh, android.graphics.Bitmap.Config.ARGB_8888);
+                android.os.Handler main = new android.os.Handler(Looper.getMainLooper());
+                android.view.PixelCopy.request(window, holder[0], result -> {
+                    status[0] = result;
+                    latch.countDown();
+                }, main);
+            } catch (Throwable t) {
+                status[0] = -3;
+                latch.countDown();
+            }
+        });
+        try {
+            if (!latch.await(8, TimeUnit.SECONDS)) {
+                JsonObject d = new JsonObject();
+                d.addProperty("ok", false);
+                d.addProperty("error", "PixelCopy 超时");
+                return d;
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new RuntimeException("等待 PixelCopy 被中断", e);
+        }
+        if (status[0] != android.view.PixelCopy.SUCCESS || holder[0] == null) {
+            JsonObject d = new JsonObject();
+            d.addProperty("ok", false);
+            d.addProperty("error", "PixelCopy 失败，code=" + status[0] + "（SurfaceView 可能尚未绘制，或窗口不可见）");
+            return d;
+        }
+        android.graphics.Bitmap bitmap = holder[0];
+        JsonObject data = new JsonObject();
+        data.addProperty("ok", true);
+        data.addProperty("width", bitmap.getWidth());
+        data.addProperty("height", bitmap.getHeight());
+        data.addProperty("pixelCopyStatus", status[0]);
+        if (sample) {
+            int[] px = new int[bitmap.getWidth() * bitmap.getHeight()];
+            bitmap.getPixels(px, 0, bitmap.getWidth(), 0, 0, bitmap.getWidth(), bitmap.getHeight());
+            long sum = 0, sumSq = 0, nonBlack = 0;
+            int n = px.length;
+            for (int i = 0; i < n; i++) {
+                int c = px[i];
+                int g = ((c >> 16 & 0xFF) + (c >> 8 & 0xFF) + (c & 0xFF)) / 3;
+                sum += g; sumSq += (long) g * g;
+                if (g > 12) nonBlack++;
+            }
+            double mean = n > 0 ? (double) sum / n : 0;
+            double std = n > 0 ? Math.sqrt(Math.max(0, (double) sumSq / n - mean * mean)) : 0;
+            JsonObject st = new JsonObject();
+            st.addProperty("mean", Math.round(mean * 10) / 10.0);
+            st.addProperty("std", Math.round(std * 10) / 10.0);
+            st.addProperty("nonBlackRatio", n > 0 ? Math.round((double) nonBlack / n * 1000) / 10.0 : 0);
+            st.addProperty("black", mean < 8 && std < 6);
+            data.add("sample", st);
+        }
+        if ("path".equalsIgnoreCase(format)) {
+            java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
+            bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, bos);
+            File out = resolve("mcp_pixels.png");
+            try (java.io.FileOutputStream fos = new java.io.FileOutputStream(out)) { fos.write(bos.toByteArray()); }
+            catch (Exception e) { throw new RuntimeException("保存像素截图失败: " + e.getMessage(), e); }
+            data.addProperty("path", out.getAbsolutePath());
+        } else {
+            java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
+            bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, bos);
+            data.addProperty("base64", android.util.Base64.encodeToString(bos.toByteArray(), android.util.Base64.NO_WRAP));
+        }
+        bitmap.recycle();
+        return data;
     }
 
     // ---------------------------------------------------------------- helpers
