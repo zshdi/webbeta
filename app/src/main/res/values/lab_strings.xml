@@ -70,6 +70,9 @@
 <string name="lab_nav_entry_hint">开：底部导航显示实验室 关：仅从增强设置进入</string>
 <string name="lab_dev_mcp_title">开发调试 MCP</string>
 <string name="lab_dev_mcp_hint">开：启用 http://设备IP:服务端口/mcp 调试端点（AI 写源/排障）关：关闭并拒绝访问。调试完请及时关闭，勿暴露公网</string>
-
+<string name="lab_dev_mcp_address_placeholder">MCP 地址：未获取</string>
+<string name="lab_dev_mcp_address">MCP 地址：%1$s</string>
+<string name="lab_dev_mcp_copy">复制</string>
+<string name="lab_dev_mcp_copied">已复制 MCP 地址</string>
 </resources>
 

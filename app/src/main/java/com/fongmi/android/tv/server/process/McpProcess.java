@@ -3,6 +3,7 @@ package com.fongmi.android.tv.server.process;
 import android.app.Activity;
 import android.content.Context;
 import android.os.Build;
+import android.os.Looper;
 import android.text.TextUtils;
 import android.view.View;
 import android.view.ViewGroup;
@@ -66,7 +67,7 @@ public class McpProcess implements Process {
 
     private static final String PROTOCOL = "2025-06-18";
     private static final String SERVER_NAME = "webhtv-dev-mcp";
-    private static final String SERVER_VERSION = "2.0.0";
+    private static final String SERVER_VERSION = "2.1.0";
     private static final String SESSION_HEADER = "Mcp-Session-Id";
     private static final String JSON = "application/json; charset=utf-8";
     private static final Gson GSON = new Gson();
@@ -75,12 +76,14 @@ public class McpProcess implements Process {
 
     @Override
     public boolean isRequest(IHTTPSession session, String url) {
-        return "/mcp".equals(url) || "/mcp/sse".equals(url)
+        return "/mcp".equals(url) || "/mcp/".equals(url) || "/mcp/sse".equals(url)
                 || "/mcp/enable".equals(url) || "/mcp/disable".equals(url) || "/mcp/status".equals(url);
     }
 
     @Override
     public Response doResponse(IHTTPSession session, String url, Map<String, String> files) {
+        // 历史文档/客户端常用 /mcp/（带斜杠），归一到 /mcp 避免静默返回空 200。
+        if ("/mcp/".equals(url)) url = "/mcp";
         if ("/mcp/status".equals(url)) {
             JsonObject status = new JsonObject();
             status.addProperty("enabled", Setting.isDevMcp());
@@ -226,7 +229,10 @@ public class McpProcess implements Process {
                 new String[]{"key"}));
         tools.add(tool("setting_dump", "导出所有可安全读取的核心设置快照(调试/语言/播放/网络/主题/同步/广告等)", new String[0]));
         tools.add(tool("app_state", "查看 App 运行状态：前台状态/当前Activity/启动耗时/内存使用/WebView 数量", new String[0]));
-        tools.add(tool("crash_logs", "读取最近崩溃日志(CrashReport)。参数 lines=行数(默认120)，无崩溃返回提示", new String[0]));
+        tools.add(tool("playback_state", "查看当前播放器状态：内核/播放状态/缓冲/进度/时长/解码器/最后一次错误。播放不正常时先看这里。", new String[0]));
+        tools.add(tool("startup_timeline", "冷启动排障：进程启动至今耗时、配置加载状态、当前 Activity、启动阶段调试日志。", new String[0]));
+        tools.add(tool("thread_dump", "抓取所有线程栈，重点标记主线程状态，用于定位运行卡顿/ANR。", new String[]{"maxThreads"}));
+        tools.add(tool("crash_logs", "读取最近崩溃日志(CrashReport)，结构化返回时间/线程/异常/堆栈，或调试日志中的崩溃片段。参数 lines=行数(默认120)", new String[0]));
         tools.add(tool("http_probe",
                 "从 App 侧发起 HTTP GET 探测(走 OkHttp，与爬虫同网络栈)，验证接口连通性/状态码/响应头/前 N 字节。参数 url，可选 timeoutMs、maxBytes。判断是源站挂了还是本地解析问题。",
                 new String[]{"url"}));
@@ -265,32 +271,8 @@ public class McpProcess implements Process {
         JsonObject schema = new JsonObject();
         schema.addProperty("type", "object");
         JsonObject props = new JsonObject();
-        props.add("path", p("string", "文件路径(VodPlus 内相对路径或绝对路径)"));
-        props.add("from", p("string", "源路径/移动源"));
-        props.add("to", p("string", "目标路径/导航 URL"));
-        props.add("content", p("string", "写入内容/编辑行内容"));
-        props.add("edits", p("array", "行编辑列表 [{from,to,content}]"));
-        props.add("key", p("string", "站源 key"));
-        props.add("method", p("string", "爬虫方法名"));
-        props.add("params", p("object", "爬虫方法参数"));
-        props.add("url", p("string", "URL/待解析播放地址"));
-        props.add("script", p("string", "JavaScript 表达式"));
-        props.add("index", p("number", "WebView 序号，默认0"));
-        props.add("recursive", p("boolean", "是否递归/是否允许删目录"));
-        props.add("force", p("boolean", "删除目录强制确认"));
-        props.add("lines", p("number", "返回行数，默认200"));
-        props.add("afterSeq", p("number", "增量日志起始序号"));
-        props.add("category", p("string", "分类 playback/network/video/audio/subtitle/system"));
-        props.add("enabled", p("boolean", "开关状态"));
-        props.add("tag", p("string", "日志标签"));
-        props.add("message", p("string", "日志内容"));
-        props.add("name", p("string", "解析站名/设置键名/配置类型"));
-        props.add("flag", p("string", "播放标识"));
-        props.add("flags", p("array", "播放标识数组"));
-        props.add("wd", p("string", "搜索关键词"));
-        props.add("type", p("string", "配置类型 vod/live/wall/all"));
-        props.add("timeoutMs", p("number", "超时毫秒，默认8000"));
-        props.add("maxBytes", p("number", "最多返回字节数，默认2048"));
+        // 每个工具只暴露自己需要的参数，避免 AI 客户端照着全量字段误传无关参数。
+        for (String[] def : propDefs(name)) props.add(def[0], p(def[1], def[2]));
         schema.add("properties", props);
         if (required.length > 0) {
             JsonArray req = new JsonArray();
@@ -299,6 +281,108 @@ public class McpProcess implements Process {
         }
         t.add("inputSchema", schema);
         return t;
+    }
+
+    /** 各工具真实支持的参数：[名称, 类型, 说明]。 */
+    private List<String[]> propDefs(String name) {
+        List<String[]> a = new ArrayList<>();
+        switch (name) {
+            case "spider_call":
+                a.add(new String[]{"key", "string", "站源 key"});
+                a.add(new String[]{"method", "string", "homeContent/categoryContent/detailContent/searchContent/playerContent"});
+                a.add(new String[]{"params", "object", "方法参数：tid/t、pg、filter、extend、ids、wd、quick、flag、flags"});
+                break;
+            case "spider_parse":
+                a.add(new String[]{"url", "string", "待解析播放地址"});
+                a.add(new String[]{"name", "string", "解析站名，默认当前选中"});
+                a.add(new String[]{"flag", "string", "播放标识"});
+                break;
+            case "site_test":
+                a.add(new String[]{"key", "string", "站源 key"});
+                a.add(new String[]{"wd", "string", "搜索关键词，默认『测试』"});
+                break;
+            case "spider_get_debug_logs":
+                a.add(new String[]{"lines", "number", "返回行数，默认200"});
+                a.add(new String[]{"afterSeq", "number", "增量起始序号"});
+                a.add(new String[]{"category", "string", "分类过滤 playback/network/video/audio/subtitle/system"});
+                break;
+            case "debug_set_category":
+                a.add(new String[]{"category", "string", "分类 playback/network/video/audio/subtitle/system"});
+                a.add(new String[]{"enabled", "boolean", "开关状态"});
+                break;
+            case "debug_log_add":
+                a.add(new String[]{"tag", "string", "日志标签"});
+                a.add(new String[]{"message", "string", "日志内容"});
+                break;
+            case "config_dump":
+                a.add(new String[]{"type", "string", "配置类型 vod/live/wall/all，默认 all"});
+                break;
+            case "setting_get":
+                a.add(new String[]{"key", "string", "设置键名，支持模糊匹配"});
+                break;
+            case "crash_logs":
+                a.add(new String[]{"lines", "number", "行数，默认120"});
+                break;
+            case "thread_dump":
+                a.add(new String[]{"maxThreads", "number", "最多返回线程数，默认40"});
+                break;
+            case "http_probe":
+                a.add(new String[]{"url", "string", "探测地址"});
+                a.add(new String[]{"timeoutMs", "number", "超时毫秒，默认8000"});
+                a.add(new String[]{"maxBytes", "number", "最多返回字节数，默认2048"});
+                break;
+            case "list_files":
+                a.add(new String[]{"path", "string", "目录，默认 VodPlus 根"});
+                a.add(new String[]{"recursive", "boolean", "是否递归（深度≤8）"});
+                break;
+            case "read_file":
+            case "make_dir":
+            case "delete_path":
+                a.add(new String[]{"path", "string", "VodPlus 内相对路径或绝对路径"});
+                if ("delete_path".equals(name)) {
+                    a.add(new String[]{"recursive", "boolean", "是否删目录"});
+                    a.add(new String[]{"force", "boolean", "删目录强制确认"});
+                }
+                break;
+            case "read_lines":
+                a.add(new String[]{"path", "string", "文件路径"});
+                a.add(new String[]{"from", "string", "起始行，默认1"});
+                a.add(new String[]{"to", "string", "结束行"});
+                break;
+            case "write_file":
+            case "create_file":
+                a.add(new String[]{"path", "string", "文件路径"});
+                a.add(new String[]{"content", "string", "写入内容"});
+                break;
+            case "edit_file":
+                a.add(new String[]{"path", "string", "文件路径"});
+                a.add(new String[]{"edits", "array", "行编辑列表 [{from,to,content}]"});
+                break;
+            case "move_path":
+            case "rename_path":
+                a.add(new String[]{"from", "string", "源路径"});
+                a.add(new String[]{"to", "string", "目标路径"});
+                break;
+            case "webview_open":
+                a.add(new String[]{"url", "string", "要打开的 URL"});
+                break;
+            case "webview_run_js":
+                a.add(new String[]{"script", "string", "JS 表达式"});
+                a.add(new String[]{"index", "number", "WebView 序号，默认0"});
+                a.add(new String[]{"timeoutMs", "number", "超时毫秒，默认5000"});
+                break;
+            case "get_page_source":
+                a.add(new String[]{"index", "number", "WebView 序号，默认0"});
+                a.add(new String[]{"timeoutMs", "number", "超时毫秒，默认5000"});
+                break;
+            case "webview_navigate":
+                a.add(new String[]{"url", "string", "导航 URL"});
+                a.add(new String[]{"index", "number", "WebView 序号，默认0"});
+                break;
+            default:
+                break;
+        }
+        return a;
     }
 
     private JsonObject p(String type, String desc) {
@@ -334,6 +418,9 @@ public class McpProcess implements Process {
                 case "setting_get": data = settingGet(args); break;
                 case "setting_dump": data = settingDump(); break;
                 case "app_state": data = appState(); break;
+                case "playback_state": data = playbackState(); break;
+                case "startup_timeline": data = startupTimeline(); break;
+                case "thread_dump": data = threadDump(args); break;
                 case "crash_logs": data = crashLogs(args); break;
                 case "http_probe": data = httpProbe(args); break;
                 case "list_files": data = listFiles(args); break;
@@ -585,15 +672,28 @@ public class McpProcess implements Process {
         r.addProperty("method", method);
         try {
             String raw = invokeSpider(spider, method, merged);
-            r.addProperty("ok", true);
             r.addProperty("costMs", System.currentTimeMillis() - start);
             r.addProperty("rawLength", raw == null ? 0 : raw.length());
+            if (TextUtils.isEmpty(raw)) {
+                r.addProperty("ok", false);
+                r.addProperty("error", "空返回（站点不可用或爬虫实现异常）");
+                return r;
+            }
             try {
                 JsonObject obj = JsonParser.parseString(raw).getAsJsonObject();
                 if (obj.has("list")) r.addProperty("itemCount", obj.getAsJsonArray("list").size());
                 else if (obj.has("class")) r.addProperty("classCount", obj.getAsJsonArray("class").size());
-            } catch (Exception ignored) {
+                else if (!obj.has("url") && obj.entrySet().isEmpty()) {
+                    r.addProperty("ok", false);
+                    r.addProperty("error", "返回空 JSON 对象");
+                    return r;
+                }
+            } catch (Exception e) {
+                r.addProperty("ok", false);
+                r.addProperty("error", "返回不是合法 JSON: " + e.getMessage());
+                return r;
             }
+            r.addProperty("ok", true);
         } catch (Throwable t) {
             r.addProperty("ok", false);
             r.addProperty("costMs", System.currentTimeMillis() - start);
@@ -686,6 +786,30 @@ public class McpProcess implements Process {
         data.addProperty("ip", Util.getIp());
         data.addProperty("foreground", App.isForeground());
         data.addProperty("currentActivity", App.activity() == null ? "" : App.activity().getClass().getName());
+        // 主线程响应延迟：卡顿/ANR 的第一手证据
+        try {
+            final long[] latency = new long[1];
+            final CountDownLatch latch = new CountDownLatch(1);
+            long t = System.currentTimeMillis();
+            App.post(() -> { latency[0] = System.currentTimeMillis() - t; latch.countDown(); });
+            latch.await(2, TimeUnit.SECONDS);
+            data.addProperty("mainThreadLatencyMs", latency[0] == 0 && latch.getCount() > 0 ? -1 : latency[0]);
+        } catch (Throwable e) {
+            data.addProperty("mainThreadLatencyMs", -1);
+        }
+        try {
+            File fd = new File("/proc/self/fd");
+            String[] list = fd.list();
+            data.addProperty("openFdCount", list == null ? -1 : list.length);
+        } catch (Throwable e) {
+            data.addProperty("openFdCount", -1);
+        }
+        try {
+            File cache = App.get().getCacheDir();
+            data.addProperty("cacheFreeMb", cache.getFreeSpace() / 1024 / 1024);
+        } catch (Throwable e) {
+            data.addProperty("cacheFreeMb", -1);
+        }
 
         VodConfig vod = VodConfig.get();
         JsonObject config = new JsonObject();
@@ -876,6 +1000,136 @@ public class McpProcess implements Process {
         return data;
     }
 
+    private JsonObject playbackState() {
+        JsonObject data = new JsonObject();
+        return onMain(() -> {
+            com.fongmi.android.tv.player.PlayerManager pm = com.fongmi.android.tv.playback.PlaybackRuntime.currentPlayer();
+            if (pm == null) {
+                data.addProperty("active", false);
+                data.addProperty("message", "当前没有活跃播放器（未在播放或未创建播放服务）");
+                return data;
+            }
+            data.addProperty("active", true);
+            data.addProperty("kernel", safeGet(pm::getPlayerText));
+            data.addProperty("traceId", safeGet(pm::getPlaybackTraceId));
+            data.addProperty("url", safeGet(pm::getUrl));
+            int state = pm.getPlaybackState();
+            data.addProperty("state", state);
+            data.addProperty("stateText", playbackStateText(state));
+            data.addProperty("playing", pm.isPlaying());
+            data.addProperty("positionMs", pm.getPosition());
+            data.addProperty("durationMs", pm.getDuration());
+            data.addProperty("bufferedPercent", pm.getBufferedPercentage());
+            data.addProperty("videoWidth", pm.getVideoWidth());
+            data.addProperty("videoHeight", pm.getVideoHeight());
+            data.addProperty("decode", safeGet(pm::getDecodeText));
+            data.addProperty("startupSummary", safeGet(pm::getStartupSummary));
+            data.addProperty("slowestStartupStage", safeGet(pm::getSlowestStartupStage));
+            data.addProperty("droppedFrames", pm.getDroppedFrames());
+            data.addProperty("rebufferCount", pm.getRebufferCount());
+            data.addProperty("rebufferTotalMs", pm.getRebufferTotalMs());
+            data.addProperty("renderDiagnostics", safeGet(pm::getRenderDiagnostics));
+            try {
+                // 不同 media3 版本 API 不一致，用反射只读获取最后一次播放错误。
+                androidx.media3.common.Player player = pm.getPlayer();
+                if (player != null) {
+                    java.lang.reflect.Method m = player.getClass().getMethod("getPlaybackException");
+                    Object err = m.invoke(player);
+                    if (err != null) data.addProperty("error", String.valueOf(err));
+                }
+            } catch (Throwable ignored) {
+            }
+            return data;
+        });
+    }
+
+    private String playbackStateText(int state) {
+        switch (state) {
+            case 1: return "IDLE";
+            case 2: return "BUFFERING";
+            case 3: return "READY";
+            case 4: return "ENDED";
+            default: return "UNKNOWN(" + state + ")";
+        }
+    }
+
+    private String safeGet(java.util.function.Supplier<String> supplier) {
+        try {
+            String v = supplier.get();
+            return v == null ? "" : v;
+        } catch (Throwable t) {
+            return "";
+        }
+    }
+
+    private JsonObject startupTimeline() {
+        JsonObject data = new JsonObject();
+        long uptime = System.currentTimeMillis() - App.time();
+        data.addProperty("processUptimeMs", uptime);
+        data.addProperty("appVersion", BuildConfig.VERSION_NAME);
+        data.addProperty("versionCode", BuildConfig.VERSION_CODE);
+        data.addProperty("foreground", App.isForeground());
+        data.addProperty("currentActivity", App.activity() == null ? "" : App.activity().getClass().getName());
+        data.addProperty("configReady", VodConfig.get().isHomeReady());
+        data.addProperty("siteCount", VodConfig.get().getSites().size());
+        data.addProperty("debugLogEnabled", DebugLogStore.isEnabled());
+        // 从 debug 日志里摘出启动阶段记录，作为冷启动里程碑的证据
+        try {
+            List<String> startup = new ArrayList<>();
+            for (String line : DebugLogStore.snapshot()) {
+                if (line.contains("startup") || line.contains("playback-flow")) startup.add(line);
+            }
+            int from = Math.max(0, startup.size() - 60);
+            data.addProperty("startupLog", String.join("\n", startup.subList(from, startup.size())));
+            data.addProperty("startupLogLines", startup.size() - from);
+        } catch (Throwable e) {
+            data.addProperty("startupLogError", String.valueOf(e));
+        }
+        return data;
+    }
+
+    private JsonObject threadDump(JsonObject args) {
+        int max = parseInt(str(args, "maxThreads", "40"), 40);
+        if (max <= 0) max = 40;
+        JsonObject data = new JsonObject();
+        Map<Thread, StackTraceElement[]> all = Thread.getAllStackTraces();
+        data.addProperty("totalThreads", all.size());
+        JsonArray arr = new JsonArray();
+        Thread main = null;
+        for (Thread t : all.keySet()) if (t != null && "main".equals(t.getName())) { main = t; break; }
+        if (main != null) {
+            JsonObject o = threadInfo(main, all.get(main), max);
+            o.addProperty("main", true);
+            arr.add(o);
+        }
+        for (Map.Entry<Thread, StackTraceElement[]> e : all.entrySet()) {
+            if (arr.size() >= max) break;
+            Thread t = e.getKey();
+            if (t == null || (main != null && t == main)) continue;
+            arr.add(threadInfo(t, e.getValue(), 12));
+        }
+        data.add("threads", arr);
+        data.addProperty("truncated", all.size() + 1 > max + 1);
+        return data;
+    }
+
+    private JsonObject threadInfo(Thread t, StackTraceElement[] stack, int maxFrames) {
+        JsonObject o = new JsonObject();
+        o.addProperty("name", t.getName());
+        o.addProperty("id", t.getId());
+        o.addProperty("priority", t.getPriority());
+        o.addProperty("state", t.getState().name());
+        o.addProperty("daemon", t.isDaemon());
+        StringBuilder sb = new StringBuilder();
+        if (stack != null) {
+            int n = Math.min(maxFrames, stack.length);
+            for (int i = 0; i < n; i++) sb.append("  at ").append(stack[i]).append('\n');
+            if (n < stack.length) sb.append("  ... ").append(stack.length - n).append(" more");
+        }
+        o.addProperty("stack", sb.toString());
+        return o;
+    }
+
     private JsonObject crashLogs(JsonObject args) {
         int lines = parseInt(str(args, "lines", "120"), 120);
         JsonObject data = new JsonObject();
@@ -888,6 +1142,19 @@ public class McpProcess implements Process {
         }
         data.addProperty("found", true);
         String[] all = crash.split("\\r?\\n");
+        // 结构化解析 CrashLogText 的 key=value 头
+        for (String line : all) {
+            int eq = line.indexOf('=');
+            if (eq <= 0 || line.startsWith("---")) continue;
+            String key = line.substring(0, eq);
+            String value = line.substring(eq + 1);
+            if ("appVersion".equals(key) || "wallTime".equals(key) || "elapsedMs".equals(key)
+                    || "process".equals(key) || "pid".equals(key) || "thread".equals(key)
+                    || "javaClass".equals(key) || "message".equals(key) || "device".equals(key)
+                    || "system".equals(key)) {
+                data.addProperty(key, value);
+            }
+        }
         int from = Math.max(0, all.length - lines);
         data.addProperty("lines", all.length - from);
         data.addProperty("text", String.join("\n", Arrays.copyOfRange(all, from, all.length)));
@@ -929,14 +1196,54 @@ public class McpProcess implements Process {
         CatWebview.open(url);
         return ok("已打开: " + url);
     }
+    /**
+     * WebView 及其所在 View 树只能在主线程访问。MCP 请求跑在 NanoHttpd 工作线程，
+     * 这里统一 post 到主线程执行并等待结果，避免 "A WebView method was called on thread ..." 崩溃。
+     */
+    private <T> T onMain(java.util.concurrent.Callable<T> task) {
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            try {
+                return task.call();
+            } catch (RuntimeException e) {
+                throw e;
+            } catch (Exception e) {
+                throw new RuntimeException(e);
+            }
+        }
+        final AtomicReference<T> value = new AtomicReference<>();
+        final AtomicReference<Throwable> error = new AtomicReference<>();
+        final CountDownLatch latch = new CountDownLatch(1);
+        App.post(() -> {
+            try {
+                value.set(task.call());
+            } catch (Throwable t) {
+                error.set(t);
+            } finally {
+                latch.countDown();
+            }
+        });
+        try {
+            if (!latch.await(5, TimeUnit.SECONDS)) throw new RuntimeException("等待主线程 WebView 操作超时");
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new RuntimeException("等待主线程 WebView 操作被中断", e);
+        }
+        if (error.get() != null) {
+            if (error.get() instanceof RuntimeException) throw (RuntimeException) error.get();
+            throw new RuntimeException(error.get());
+        }
+        return value.get();
+    }
 
     private List<WebView> findWebViews() {
-        List<WebView> result = new ArrayList<>();
-        Activity a = App.activity();
-        if (a == null) return result;
-        View root = a.getWindow().getDecorView().getRootView();
-        collectWebViews(root, result);
-        return result;
+        return onMain(() -> {
+            List<WebView> result = new ArrayList<>();
+            Activity a = App.activity();
+            if (a == null) return result;
+            View root = a.getWindow().getDecorView().getRootView();
+            collectWebViews(root, result);
+            return result;
+        });
     }
 
     private void collectWebViews(View view, List<WebView> out) {
@@ -955,24 +1262,28 @@ public class McpProcess implements Process {
     }
 
     private JsonObject webviewList(JsonObject args) {
-        List<WebView> views = findWebViews();
-        JsonArray arr = new JsonArray();
-        for (int i = 0; i < views.size(); i++) {
-            WebView w = views.get(i);
-            JsonObject o = new JsonObject();
-            o.addProperty("index", i);
-            o.addProperty("url", w.getUrl() == null ? "" : w.getUrl());
-            o.addProperty("title", w.getTitle() == null ? "" : w.getTitle());
-            o.addProperty("visible", w.getVisibility() == View.VISIBLE);
-            o.addProperty("canGoBack", w.canGoBack());
-            arr.add(o);
-        }
-        JsonObject data = new JsonObject();
-        data.addProperty("activity", App.activity() == null ? "" : App.activity().getClass().getName());
-        data.addProperty("count", views.size());
-        data.add("webviews", arr);
-        return data;
+        return onMain(() -> {
+            List<WebView> views = findWebViews();
+            JsonArray arr = new JsonArray();
+            for (int i = 0; i < views.size(); i++) {
+                WebView w = views.get(i);
+                JsonObject o = new JsonObject();
+                o.addProperty("index", i);
+                o.addProperty("url", w.getUrl() == null ? "" : w.getUrl());
+                o.addProperty("title", w.getTitle() == null ? "" : w.getTitle());
+                o.addProperty("visible", w.getVisibility() == View.VISIBLE);
+                o.addProperty("canGoBack", w.canGoBack());
+                arr.add(o);
+            }
+            JsonObject data = new JsonObject();
+            Activity a = App.activity();
+            data.addProperty("activity", a == null ? "" : a.getClass().getName());
+            data.addProperty("count", views.size());
+            data.add("webviews", arr);
+            return data;
+        });
     }
+
 
     private JsonObject webviewRunJs(JsonObject args) {
         String script = str(args, "script");
@@ -1040,7 +1351,7 @@ public class McpProcess implements Process {
             throw new RuntimeException("等待页面源码被中断", e);
         }
         JsonObject data = new JsonObject();
-        data.addProperty("url", web.getUrl() == null ? "" : web.getUrl());
+        data.addProperty("url", onMain(() -> web.getUrl() == null ? "" : web.getUrl()));
         data.addProperty("html", html.get());
         data.addProperty("length", html.get().length());
         return data;

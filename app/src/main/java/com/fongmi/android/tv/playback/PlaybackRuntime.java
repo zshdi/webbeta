@@ -49,6 +49,12 @@ public final class PlaybackRuntime {
         return history;
     }
 
+    /** 只读暴露当前播放器，供 MCP playback_state 等诊断工具使用；不改变播放状态。 */
+    public static PlayerManager currentPlayer() {
+        PlayerManager player = currentPlayer.get();
+        return player != null && !player.isReleased() ? player : null;
+    }
+
     public static SiteIdentity currentSiteIdentity(String fallbackDomain) {
         History history = currentHistory();
         if (history != null) {
