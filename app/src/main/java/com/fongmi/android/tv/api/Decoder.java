@@ -39,16 +39,16 @@ public class Decoder {
             int size = HttpUrl.parse(url).querySize();
             if (httpUrl.querySize() == size) url = httpUrl.toString();
             String data = res.body().string();
-            if (pk != null) data = pkDecrypt(data, pk);
-            return verify(url, data);
+            return verify(url, data, pk);
         }
     }
 
-    private static String verify(String url, String data) throws Exception {
+    private static String verify(String url, String data, String pk) throws Exception {
         if (data.isEmpty()) throw new Exception();
         if (Json.isObj(data)) return fix(url, data);
         if (data.contains("**")) data = base64(data);
         if (data.startsWith("2423")) data = cbc(data.replaceAll("\\s+", ""));
+        if (pk != null) data = pkDecrypt(data, pk);
         return fix(url, data);
     }
 
