@@ -79,42 +79,50 @@ public final class AboutDialog {
     }
 
     /**
-     * 开发调试 MCP 面板（长按版本号进入）。开关即时写入偏好并刷新服务，无需再点确定，
+     * 开发调试 MCP 面板。开关即时写入偏好并刷新服务，无需再点确定，
      * 也不经过实验室配置源弹窗，避免那个弹窗“未选择文件”的无关提示干扰。
+     * 入口：关于页长按版本号、AI 服务页 MCP 条目。
      */
-    private static void showMcpPanel(FragmentActivity activity) {
-        Context context = new androidx.appcompat.view.ContextThemeWrapper(activity, R.style.Theme_WebHTV_Dialog);
-        DialogAboutMcpBinding binding = DialogAboutMcpBinding.inflate(LayoutInflater.from(context));
-        binding.mcpSwitch.setChecked(Setting.isDevMcp());
-        int mcpPort = Proxy.getPort() > 0 ? Proxy.getPort() : 9978;
-        String mcpIp = com.github.catvod.utils.Util.getIp();
-        String mcpUrl = "http://" + (TextUtils.isEmpty(mcpIp) ? "设备IP" : mcpIp) + ":" + mcpPort + "/mcp";
-        binding.mcpAddress.setText(activity.getString(R.string.lab_dev_mcp_address, mcpUrl));
-        final String mcpUrlToCopy = mcpUrl;
-        binding.mcpSwitch.setOnCheckedChangeListener((button, checked) -> {
-            Setting.putDevMcp(checked);
-            com.fongmi.android.tv.lab.LabProcManager.updateService();
-        });
-        binding.mcpCopy.setOnClickListener(v -> {
-            ClipboardManager cm = (ClipboardManager) activity.getSystemService(Context.CLIPBOARD_SERVICE);
-            if (cm != null) cm.setPrimaryClip(ClipData.newPlainText("mcp", mcpUrlToCopy));
-            Notify.show(R.string.lab_dev_mcp_copied);
-        });
-        Dialog dialog = new android.app.Dialog(context);
-        dialog.setContentView(binding.getRoot());
-        dialog.setCanceledOnTouchOutside(true);
-        dialog.show();
-        Window window = dialog.getWindow();
-        if (window != null) {
-            WindowManager.LayoutParams params = window.getAttributes();
-            params.width = (int) (ResUtil.getScreenWidth(activity) * (ResUtil.isLand(activity) ? 0.56f : 0.9f));
-            params.height = WindowManager.LayoutParams.WRAP_CONTENT;
-            params.dimAmount = 0.58f;
-            window.setAttributes(params);
-            window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
-            window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+    public static void showMcpPanel(FragmentActivity activity) {
+        try {
+            DialogAboutMcpBinding binding = DialogAboutMcpBinding.inflate(LayoutInflater.from(activity));
+            binding.mcpSwitch.setChecked(Setting.isDevMcp());
+            int mcpPort = Proxy.getPort() > 0 ? Proxy.getPort() : 9978;
+            String mcpIp = com.github.catvod.utils.Util.getIp();
+            String mcpUrl = "http://" + (TextUtils.isEmpty(mcpIp) ? "设备IP" : mcpIp) + ":" + mcpPort + "/mcp";
+            binding.mcpAddress.setText(activity.getString(R.string.lab_dev_mcp_address, mcpUrl));
+            final String mcpUrlToCopy = mcpUrl;
+            binding.mcpSwitch.setOnCheckedChangeListener((button, checked) -> {
+                try {
+                    Setting.putDevMcp(checked);
+                    com.fongmi.android.tv.lab.LabProcManager.updateService();
+                } catch (Exception e) {
+                    Notify.show("MCP 开关保存失败：" + e.getMessage());
+                }
+            });
+            binding.mcpCopy.setOnClickListener(v -> {
+                ClipboardManager cm = (ClipboardManager) activity.getSystemService(Context.CLIPBOARD_SERVICE);
+                if (cm != null) cm.setPrimaryClip(ClipData.newPlainText("mcp", mcpUrlToCopy));
+                Notify.show(R.string.lab_dev_mcp_copied);
+            });
+            Dialog dialog = new Dialog(activity, R.style.Theme_WebHTV_Dialog);
+            dialog.setContentView(binding.getRoot());
+            dialog.setCanceledOnTouchOutside(true);
+            dialog.show();
+            Window window = dialog.getWindow();
+            if (window != null) {
+                WindowManager.LayoutParams params = window.getAttributes();
+                params.width = (int) (ResUtil.getScreenWidth(activity) * (ResUtil.isLand(activity) ? 0.56f : 0.9f));
+                params.height = WindowManager.LayoutParams.WRAP_CONTENT;
+                params.dimAmount = 0.58f;
+                window.setAttributes(params);
+                window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+                window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+            }
+            binding.mcpSwitch.requestFocus();
+        } catch (Exception e) {
+            Notify.show("MCP 面板打开失败：" + e.getMessage());
         }
-        binding.mcpSwitch.requestFocus();
     }
 
     private static void showGithubProxy(FragmentActivity activity) {
