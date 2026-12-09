@@ -53,11 +53,6 @@ public final class AboutDialog {
     public static void show(FragmentActivity activity, Runnable updateAction) {
         DialogAboutBinding binding = DialogAboutBinding.inflate(LayoutInflater.from(activity));
         binding.version.setText(activity.getString(R.string.about_version, AppVersion.fullName(), BuildConfig.FLAVOR_mode, BuildConfig.FLAVOR_abi));
-        // 开发调试 MCP 入口：长按版本号进入，避免放在实验室配置源弹窗里被误开。
-        binding.version.setOnLongClickListener(v -> {
-            showMcpPanel(activity);
-            return true;
-        });
 
         Dialog dialog = new Dialog(activity);
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
@@ -81,7 +76,7 @@ public final class AboutDialog {
     /**
      * 开发调试 MCP 面板。开关即时写入偏好并刷新服务，无需再点确定，
      * 也不经过实验室配置源弹窗，避免那个弹窗“未选择文件”的无关提示干扰。
-     * 入口：关于页长按版本号、AI 服务页 MCP 条目。
+     * 入口：AI 服务页 MCP 条目。
      */
     public static void showMcpPanel(FragmentActivity activity) {
         try {
