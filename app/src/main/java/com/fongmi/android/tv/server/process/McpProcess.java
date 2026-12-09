@@ -68,7 +68,7 @@ public class McpProcess implements Process {
 
     private static final String PROTOCOL = "2025-06-18";
     private static final String SERVER_NAME = "webhtv-dev-mcp";
-    private static final String SERVER_VERSION = "2.2.0";
+    private static final String SERVER_VERSION = "2.3.0";
     private static final String SESSION_HEADER = "Mcp-Session-Id";
     private static final String JSON = "application/json; charset=utf-8";
     private static final Gson GSON = new Gson();
@@ -146,7 +146,7 @@ public class McpProcess implements Process {
             info.addProperty("version", SERVER_VERSION);
             info.addProperty("description", "webhtv 写源/调试/排障 MCP，工具详见 tools/list");
             result.add("serverInfo", info);
-            result.addProperty("instructions", "先 tools/list 查看工具及参数。完全接管链：site_list → site_add(本地.js/.py源) → site_test 测试播放 → 播放控制 playback_control / webview 壳 player_shell_control → site_remove 删除，全程 MCP 闭环。写源链：spider_site_list → spider_call → spider_get_debug_logs。排障链：debug_set_enabled(先开总开关) → diagnose / config_dump / crash_logs / http_probe；webview:// 黑屏用 webview_video_info + screenshot_view + player_shell_control(reapply_fullscreen)。");
+            result.addProperty("instructions", "先 tools/list 查看工具及参数。完全接管链：site_list → site_add(本地.js/.py源) → site_test 测试播放 → 播放控制 playback_control / webview 壳 player_shell_control → site_remove 删除，全程 MCP 闭环。写源链：spider_site_list → spider_call → spider_get_debug_logs。点播换线：playback_switch_line(list/next/prev/index:N/flag:名)——基于当前源解析线路并起播。排障链：debug_set_enabled(先开总开关) → diagnose / config_dump / crash_logs / http_probe；webview:// 黑屏用 webview_video_info + screenshot_view + player_shell_control(reapply_fullscreen)。");
             String sid = UUID.randomUUID().toString();
             SESSIONS.put(sid, Boolean.TRUE);
             Response response = rpcResult(id, result);
@@ -206,6 +206,9 @@ public class McpProcess implements Process {
         tools.add(tool("site_remove", "删除一个本地脚本源(path 与添加时一致)，默认立即刷新。参数 path、refresh(默认true)。", new String[]{"path"}));
         tools.add(tool("local_source_registry", "本地脚本源注册表：action=list 列出常驻源，add/remove 同 site_add/site_remove。参数 action，path，refresh。", new String[0]));
         tools.add(tool("playback_control", "复用播放服务控制播放：action=play/pause/stop/prev/next/replay/repeat。对原生播放内核有效；webview:// 壳请用 player_shell_control。", new String[]{"action"}));
+        tools.add(tool("playback_switch_line",
+                "点播换线（复用当前源解析线路并起播，不走直播）：action=list 列出当前影片所有线路(flag)及当前线路；action=next/prev/index:N/flag:名称 切换线路——用当前源 siteKey 重新 detailContent 拿线路，选新 flag 后按当前集匹配 episode，playerContent 解析出真实地址并立即起播。全程基于当前正在播放的源，等同于『用源测试线路』。参数 action、index(0起)、flag(线路名)。",
+                new String[]{"action"}));
         tools.add(tool("spider_call",
                 "直接调用某站的爬虫方法并拿到原始返回+耗时+异常堆栈。method: homeContent/categoryContent/detailContent/searchContent/playerContent。params: homeContent 用 filter(0/1)；categoryContent 用 tid/t、pg、filter、extend(对象)；detailContent 用 ids(字符串或数组)；searchContent 用 wd、quick(0/1)；playerContent 用 flag、id、flags(数组)。写源验证核心工具。",
                 new String[]{"key", "method"}));
@@ -320,6 +323,11 @@ public class McpProcess implements Process {
                 break;
             case "playback_control":
                 a.add(new String[]{"action", "string", "play/pause/stop/prev/next/replay/repeat"});
+                break;
+            case "playback_switch_line":
+                a.add(new String[]{"action", "string", "list/next/prev/index:N/flag:线路名"});
+                a.add(new String[]{"index", "number", "目标线路序号(0起)，action=index 时使用"});
+                a.add(new String[]{"flag", "string", "目标线路名，action=flag 时使用"});
                 break;
             case "spider_call":
                 a.add(new String[]{"key", "string", "站源 key"});
@@ -459,6 +467,7 @@ public class McpProcess implements Process {
                 case "site_remove": data = siteRemove(args); break;
                 case "local_source_registry": data = localSourceRegistry(args); break;
                 case "playback_control": data = playbackControl(args); break;
+                case "playback_switch_line": data = playbackSwitchLine(args); break;
                 case "spider_site_list": data = spiderSiteList(); break;
                 case "spider_call": data = spiderCall(args); break;
                 case "spider_parse": data = spiderParse(args); break;
@@ -1629,6 +1638,147 @@ public class McpProcess implements Process {
     }
 
     // ================================================================ MCP 接管增强（源管理/播放/壳/WebView 诊断/截图）
+    /**
+     * 点播换线：完全基于当前正在播放的源解析线路并起播。
+     *
+     * <p>不访问 Activity 内部的 flag 状态；用 {@code PlayerManager.getKey()} 找到当前播放历史，
+     * 拿到 siteKey/vodId/当前集；再用 {@code SiteApi.detailContent} 取该片源的全部线路(flag)，
+     * 选定目标线路后按当前集名匹配 episode，{@code SiteApi.playerContent} 解析真实播放地址，
+     * 最后 {@code PlayerManager.start(PlaySpec)} 起播。等同"用当前源测试另一条线路"。
+     */
+    private JsonObject playbackSwitchLine(JsonObject args) {
+        String action = str(args, "action", "list");
+        return onMain(() -> {
+            com.fongmi.android.tv.player.PlayerManager pm = com.fongmi.android.tv.playback.PlaybackRuntime.currentPlayer();
+            if (pm == null || pm.isReleased()) throw new IllegalStateException("当前没有活跃播放器，无法换线");
+            String key = pm.getKey();
+            if (TextUtils.isEmpty(key)) throw new IllegalStateException("当前播放器没有 history key");
+            com.fongmi.android.tv.bean.History history = com.fongmi.android.tv.bean.History.find(key);
+            if (history == null || TextUtils.isEmpty(history.getKey())) throw new IllegalStateException("找不到当前播放历史: " + key);
+            String siteKey = history.getSiteKey();
+            String vodId = history.getVodId();
+            if (TextUtils.isEmpty(siteKey) || TextUtils.isEmpty(vodId)) {
+                throw new IllegalStateException("当前历史缺少 siteKey/vodId（siteKey=" + siteKey + " vodId=" + vodId + "）");
+            }
+
+            // 用当前源重新拉详情，拿到全部线路(flag)。
+            com.fongmi.android.tv.bean.Result detail;
+            try {
+                detail = com.fongmi.android.tv.api.SiteApi.detailContent(siteKey, vodId);
+            } catch (Throwable t) {
+                throw new RuntimeException("detailContent 失败: " + t.getMessage(), t);
+            }
+            if (detail == null || detail.hasMsg()) throw new IllegalStateException("详情解析失败: " + (detail == null ? "null" : detail.getMsg()));
+            com.fongmi.android.tv.bean.Vod vod = !detail.getList().isEmpty() ? detail.getList().get(0) : detail.getVod();
+            if (vod == null) throw new IllegalStateException("详情中没有影片数据");
+            java.util.List<com.fongmi.android.tv.bean.Flag> flags = vod.getFlags();
+            java.util.List<String> names = new java.util.ArrayList<>();
+            for (com.fongmi.android.tv.bean.Flag f : flags) names.add(f == null ? "" : f.getFlag());
+
+            String currentFlag = history.getVodFlag();
+            JsonObject data = new JsonObject();
+            data.addProperty("siteKey", siteKey);
+            data.addProperty("vodId", vodId);
+            data.addProperty("vodName", history.getVodName());
+            data.addProperty("currentFlag", currentFlag);
+            data.addProperty("episodeName", history.getVodRemarks());
+            data.addProperty("lineCount", names.size());
+            data.add("lines", toJsonArray(names));
+
+            if ("list".equalsIgnoreCase(action)) {
+                data.addProperty("action", "list");
+                return data;
+            }
+
+            int target = -1;
+            String lower = action.toLowerCase(java.util.Locale.ROOT);
+            if (lower.startsWith("index:")) {
+                target = parseInt(lower.substring("index:".length()).trim(), -1);
+            } else if (lower.startsWith("flag:")) {
+                String wanted = action.substring("flag:".length()).trim();
+                for (int i = 0; i < names.size(); i++) if (names.get(i).equalsIgnoreCase(wanted)) { target = i; break; }
+                if (target < 0) throw new IllegalArgumentException("线路名不存在: " + wanted + "，可选=" + names);
+            } else if ("next".equals(lower)) {
+                target = (indexOfIgnoreCase(names, currentFlag) + 1) % Math.max(1, names.size());
+            } else if ("prev".equals(lower)) {
+                int cur = indexOfIgnoreCase(names, currentFlag);
+                target = (cur - 1 + names.size()) % Math.max(1, names.size());
+            } else {
+                throw new IllegalArgumentException("未知 action: " + action + "（list/next/prev/index:N/flag:线路名）");
+            }
+            if (names.isEmpty() || target < 0 || target >= names.size()) throw new IllegalStateException("没有可切换的线路");
+            String newFlag = names.get(target);
+            if (newFlag.equalsIgnoreCase(currentFlag) && names.size() > 1 && !lower.startsWith("index:") && !lower.startsWith("flag:")) {
+                // next/prev 至少前进一格：同名时再挪一步，避免"点了没反应"。
+                target = (target + 1) % names.size();
+                newFlag = names.get(target);
+            }
+
+            // 在当前源的同一线路里按集名/序号定位对应 episode，保持"同一集换线"。
+            com.fongmi.android.tv.bean.Flag selected = flags.get(target);
+            String episodeUrl = history.getEpisodeUrl();
+            String episodeName = history.getVodRemarks();
+            java.util.List<com.fongmi.android.tv.bean.Episode> episodes = selected == null ? null : selected.getEpisodes();
+            String playId = episodeUrl;
+            if (episodes != null && !episodes.isEmpty()) {
+                com.fongmi.android.tv.bean.Episode match = null;
+                for (com.fongmi.android.tv.bean.Episode e : episodes) {
+                    if (e == null) continue;
+                    if (!TextUtils.isEmpty(episodeName) && episodeName.equals(e.getName())) { match = e; break; }
+                }
+                if (match == null && !TextUtils.isEmpty(episodeUrl)) {
+                    for (com.fongmi.android.tv.bean.Episode e : episodes) {
+                        if (e != null && episodeUrl.equals(e.getUrl())) { match = e; break; }
+                    }
+                }
+                if (match != null && !TextUtils.isEmpty(match.getUrl())) playId = match.getUrl();
+            }
+            if (TextUtils.isEmpty(playId)) throw new IllegalStateException("无法确定当前集在新线路下的播放地址（episodeUrl=" + episodeUrl + " episodeName=" + episodeName + "）");
+
+            // 用源解析新线路真实播放地址。
+            com.fongmi.android.tv.bean.Result result;
+            try {
+                result = com.fongmi.android.tv.api.SiteApi.playerContent(siteKey, newFlag, playId);
+            } catch (Throwable t) {
+                throw new RuntimeException("playerContent 失败(flag=" + newFlag + "): " + t.getMessage(), t);
+            }
+            if (result == null || result.hasMsg()) throw new IllegalStateException("线路解析失败: " + (result == null ? "null" : result.getMsg()));
+            if (TextUtils.isEmpty(result.getRealUrl())) throw new IllegalStateException("线路 " + newFlag + " 没有返回播放地址");
+
+            // 立即起播：保留进度与倍速。
+            com.fongmi.android.tv.player.engine.PlaySpec spec = com.fongmi.android.tv.player.engine.PlaySpec.from(
+                    result, key, androidx.media3.common.MediaMetadata.EMPTY);
+            long position = history.getPosition();
+            float speed = history.getSpeed();
+            pm.start(spec, 0L, true, position > 0 ? position : androidx.media3.common.C.TIME_UNSET);
+            if (speed > 0 && speed != 1f) {
+                try { pm.setSpeed(speed); } catch (Throwable ignored) { }
+            }
+
+            data.addProperty("action", action);
+            data.addProperty("switchedToFlag", newFlag);
+            data.addProperty("switchedToIndex", target);
+            data.addProperty("playId", playId.length() > 200 ? playId.substring(0, 200) + "…" : playId);
+            data.addProperty("playUrl", result.getRealUrl().length() > 200 ? result.getRealUrl().substring(0, 200) + "…" : result.getRealUrl());
+            data.addProperty("resumePositionMs", Math.max(0, position));
+            data.addProperty("ok", true);
+            return data;
+        });
+    }
+
+    private static int indexOfIgnoreCase(java.util.List<String> list, String value) {
+        if (TextUtils.isEmpty(value)) return 0;
+        for (int i = 0; i < list.size(); i++) if (value.equalsIgnoreCase(list.get(i))) return i;
+        return 0;
+    }
+
+    private static JsonArray toJsonArray(java.util.List<String> list) {
+        JsonArray arr = new JsonArray();
+        for (String s : list) arr.add(s == null ? "" : s);
+        return arr;
+    }
+
+
     /** 调试日志总开关：只开分类不打开总开关时不会记录任何日志，排障第一步。 */
     private JsonObject debugSetEnabled(JsonObject args) {
         boolean enabled = "true".equalsIgnoreCase(str(args, "enabled", "true"));
