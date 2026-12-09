@@ -1,77 +1,115 @@
-# 开发模式调试 MCP（webhtv-dev-mcp）
+# 开发模式调试 MCP（webhtv-dev-mcp）v2.0
 
 ## 目标
 
-在 webhtv-beta 已有的 9978 NanoHTTPD 服务上，提供一套与影视+ `ys-dev-mcp` 等价的 MCP 端点，
-让 AI 客户端能直接调用爬虫、读取调试日志、操作沙箱文件、控制 WebView，从而把"看日志猜问题"
-变成"AI 直接拿运行时现场数据"。
+在 9978 NanoHTTPD 服务上提供一套面向 **写源 / 调试源 / 定位软件问题** 的 MCP 端点，
+让 AI 客户端直接拿到运行时现场数据（爬虫原始返回、调试日志、配置状态、崩溃日志、
+WebView DOM），把"看日志猜问题"变成"AI 直接调工具取现场"。
 
 ## 端点与安全
 
 | 端点 | 方法 | 说明 |
 |---|---|---|
 | `/mcp` | POST | MCP 主端点，JSON-RPC 2.0（Streamable HTTP） |
-| `/mcp` | GET | SSE 流（当前无主动推送事件，保持连接语义） |
+| `/mcp` | GET | SSE 流（保持连接语义，无主动推送） |
 | `/mcp` | DELETE | 关闭会话（带 `Mcp-Session-Id`） |
-| `/mcp/sse` | GET | Legacy SSE 兼容端点 |
+| `/mcp/sse` | GET | Legacy SSE 兼容 |
 | `/mcp/status` | GET | 查看开关状态（不受开关保护） |
-| `/mcp/enable` | GET | 打开 MCP 开关（不受开关保护） |
-| `/mcp/disable` | GET | 关闭 MCP 开关并清空会话（不受开关保护） |
+| `/mcp/enable` | GET | 打开开关（不受保护） |
+| `/mcp/disable` | GET | 关闭开关并清会话（不受保护） |
 
 - 默认关闭：`Setting.isDevMcp()` 读 `Prefers["dev_mcp"]`，默认 false。
-- 打开：`curl http://<设备IP>:9978/mcp/enable`；关闭：`/mcp/disable`。
-- 文件工具沙箱：默认限制在 `/storage/emulated/0/VodPlus`，越界路径直接拒绝。
-- 9978 无鉴权，MCP 打开期间不要暴露到公网/不可信局域网，调试完务必 `/mcp/disable`。
+- 文件工具沙箱：限制在 `/storage/emulated/0/VodPlus`，越界拒绝。
+- 9978 无鉴权，调试完务必 `/mcp/disable`，不要暴露公网。
 
 ## 协议
 
-- JSON-RPC 2.0，`protocolVersion: 2025-06-18`，serverInfo = `webhtv-dev-mcp/1.0.0`。
-- capabilities 声明 `tools`/`resources`/`prompts`，`listChanged: true`。
-- 握手：`initialize` → 服务端返回 `Mcp-Session-Id` header → 后续请求必须带该 header。
-- 工具调用：`tools/call` → `{ name, arguments }` → 返回 `{ content:[{type:"text",text}], isError }`。
+- JSON-RPC 2.0，`protocolVersion: 2025-06-18`，serverInfo = `webhtv-dev-mcp/2.0.0`。
+- `initialize` → 返回 `Mcp-Session-Id` header → 后续请求必须带该 header。
+- `tools/call` → `{name, arguments}` → `{content:[{type:"text",text}], isError}`。
+- `inputSchema` 带公共宽松属性 + 每工具 `required`；**参数说明以 description 为准**。
 
-## 工具集（20 个）
+## 工具集（32 个，四类）
 
-| 分类 | 工具 | 说明 |
-|---|---|---|
-| 连通 | `ping` | 返回 ok/running |
-| 文件 | `list_files` / `read_file` / `read_lines` / `write_file` / `create_file` / `edit_file` / `make_dir` / `move_path` / `rename_path` / `delete_path` | VodPlus 沙箱内文件操作；`delete_path` 删目录需 `recursive=true&force=true` |
-| 爬虫 | `spider_site_list` | 列出当前站点 key/name |
-| 爬虫 | `spider_call` | 直接调用 `homeContent/categoryContent/detailContent/searchContent/playerContent`，参数走 `key/method/params` |
-| 日志 | `spider_get_debug_logs` / `spider_clear_debug_logs` | 读/清 `DebugLogStore` |
-| WebView | `webview_open` | 用应用内 `CatWebview` 打开 URL |
-| WebView | `webview_run_js` / `get_page_source` | 占位，需要 Activity 主线程 WebView 实例（见限制） |
-| 诊断 | `diagnose` / `restore_settings` | 运行概览 / 开关提示 |
+### A. 爬虫 / 写源（核心）
+| 工具 | 说明 |
+|---|---|
+| `spider_site_list` | 列出所有站点 key/name/api/ext/jar/type/playerType/timeout/searchable/changeable/categories/header/homePage/isHome |
+| `spider_call` | 直接调 home/category/detail/search/play 任一方法，返回**原始返回+耗时+异常堆栈+JSON 合法性**；写源验证核心 |
+| `spider_parse` | 调解析站解析播放地址（url/name/flag），返回解析结果或错误 |
+| `site_test` | 一键冒烟：home→category(首分类)→search，每步 ok/耗时/条目数/错误，快速定位哪一环坏 |
+| `spider_get_debug_logs` | 读调试日志：lines/afterSeq 增量/category 分类过滤；返回 version/generation/seq/health |
+| `spider_clear_debug_logs` | 清空日志缓冲区 |
+| `debug_set_category` | 开/关分类采集（playback/network/video/audio/subtitle/system），减少噪音 |
+| `debug_log_add` | 手动打点写日志 |
+
+`spider_call` 的 params 依方法：
+- `homeContent`: `filter`(0/1)
+- `categoryContent`: `tid`(或 `t`)、`pg`、`filter`、`extend`(对象)
+- `detailContent`: `ids`(字符串或数组) 或 `id`
+- `searchContent`: `wd`、`quick`(0/1)
+- `playerContent`: `flag`、`id`、`flags`(数组)
+
+### B. 软件诊断（定位问题）
+| 工具 | 说明 |
+|---|---|
+| `diagnose` | 综合诊断：版本/设备/网络/IP/前后台/当前Activity/配置(订阅URL/站点数/解析数/首页站)/日志版本/代理端口/缓存路径/最近崩溃摘要 |
+| `config_dump` | 导出 VOD/Live/Wall 配置摘要：URL、站点、解析接口(name/type/url/flag)、flags、广告规则数 |
+| `setting_get` | 读单个核心设置项（支持模糊匹配 key） |
+| `setting_dump` | 读全部核心设置快照 |
+| `app_state` | 前台状态/当前Activity/启动耗时/内存/WebView 数量 |
+| `crash_logs` | 读最近崩溃日志（CrashReport），定位闪退 |
+| `http_probe` | 从 App 侧发 HTTP GET（同爬虫网络栈），返回状态码/响应头/响应体样本；判断源站挂了还是本地解析问题。参数 url、timeoutMs、maxBytes |
+
+### C. 文件沙箱
+`list_files`(可递归) / `read_file` / `read_lines` / `write_file` / `create_file` /
+`edit_file` / `make_dir` / `move_path` / `rename_path` / `delete_path`
+
+### D. WebView（写源页面验证）
+| 工具 | 说明 |
+|---|---|
+| `webview_open` | 应用内 CatWebActivity 打开 URL |
+| `webview_list` | 列出当前屏幕 WebView 的 url/title/可见性 |
+| `webview_run_js` | **真实执行** JS（主线程 evaluateJavascript，带超时），返回表达式结果 |
+| `get_page_source` | **真实读取**当前 WebView 完整 HTML（document.documentElement.outerHTML） |
+| `webview_navigate` | 当前 WebView 导航到指定 URL |
+
+> WebView 工具通过 `App.activity()` 取当前 Activity，递归遍历 view hierarchy 找 WebView，
+> 用 `App.post()` 切主线程执行 `evaluateJavascript`，CountDownLatch 等待回调（默认 5s 超时）。
 
 ## 典型排障链（AI 自主串联）
 
-1. 某站搜不到片 → `spider_call{key,method:"searchContent",params:{wd:"..."}}`，看原始返回。
-2. 列表为空 → `spider_call{key,method:"homeContent"}` / `categoryContent`。
-3. 播放失败 → `spider_call{key,method:"playerContent",params:{flag,id}}`。
-4. 解析异常 → `spider_get_debug_logs{lines:300}`。
-5. 文件/缓存问题 → `list_files` / `read_file` / `read_lines`。
+**写源验证**：
+1. `spider_site_list` 确认站点 key / api / jar 是否正确
+2. `spider_call{key, method:"homeContent"}` 看原始 JSON 与耗时
+3. `spider_call{key, method:"searchContent", params:{wd:"..."}}` 验证搜索
+4. `spider_call{key, method:"playerContent", params:{flag,id}}` 验证播放
+5. `spider_get_debug_logs{lines:300}` 看爬虫链路日志
+6. 若站点用网页抓取：`webview_open` → `webview_run_js{script:"document.title"}` / `get_page_source`
+
+**一键体检**：`site_test{key}` 一次跑完 home/category/search，结果带每步耗时和错误。
+
+**播放/解析问题**：
+1. `diagnose` 看整体状态（首页站、当前解析、日志版本、最近崩溃）
+2. `spider_call playerContent` 拿播放地址；`spider_parse{url}` 验证解析站
+3. `http_probe{url}` 判断源站是否可达
+4. `debug_set_category{category:"network",enabled:true}` 只开网络日志
+5. `spider_get_debug_logs{afterSeq:<上次newestSeq>}` 增量拉新日志
+
+**闪退问题**：`crash_logs{lines:200}` → `diagnose` 看版本/设备/配置。
 
 ## 实现落点
 
-- `app/src/main/java/com/fongmi/android/tv/server/process/McpProcess.java`：协议 + 工具分发 + 文件沙箱。
-- `app/src/main/java/com/fongmi/android/tv/server/Nano.java`：注册 `McpProcess` 到路由表。
-- `app/src/main/java/com/fongmi/android/tv/setting/Setting.java`：`isDevMcp/putDevMcp` 开关。
+- `app/src/main/java/com/fongmi/android/tv/server/process/McpProcess.java`：协议 + 32 工具 + 文件沙箱 + WebView 注入。
+- `app/src/main/java/com/fongmi/android/tv/server/Nano.java`：注册路由（未变）。
+- `app/src/main/java/com/fongmi/android/tv/setting/Setting.java`：`isDevMcp/putDevMcp` 开关（未变）。
 
-底层复用：`SpiderApi` 的 `site.recent().spider()` 调用模型、`DebugLogStore.text()/clear()`、
-`CatWebview.open()`、`VodConfig.get().getSites()`。无新增第三方依赖（Gson + NanoHTTPD 已存在）。
-
-## 已知限制
-
-- `webview_run_js` / `get_page_source` 目前是占位：webhtv 的 WebView 实例由各 Activity 持有，
-  MCP 运行在 Nano 工作线程，跨线程执行 `evaluateJavascript` 需要主线程 Handler + Activity 引用。
-  后续可在 `App` 或一个全局单例中注册"当前活跃 WebView"，再让这两个工具真正生效。
-- `spider_call` 是同步调用，慢站源会阻塞 Nano 工作线程；NanoHTTPD 多线程模型下影响有限，
-  但极端情况建议加超时。
-- 工具 schema 是宽松的统一 schema（与影视+ 一致），AI 主要靠 description 理解参数；
-  如需更严格，可按工具拆分 `inputSchema.required`。
+底层复用：`SpiderApi` 的 `site.recent().spider()`、`DebugLogStore` 诊断缓冲、
+`CrashReport.readRecent()`、`OkHttp`/`okhttp3.Call`、`CatWebview.open()`、`App.activity()/post()`。
+无新增第三方依赖。
 
 ## 验证
 
 - 编译：`bash gradlew :app:compileLeanbackArm64_v8aDebugJavaWithJavac :app:compileMobileArm64_v8aDebugJavaWithJavac --offline`
-  —— 已通过（2026-12-09）。
-- 运行时握手：安装后 `curl /mcp/enable` → POST `/mcp` initialize 拿 session → `tools/list` 应返回 20 个工具。
+  —— 两 flavor 均 BUILD SUCCESSFUL（v2.0, 2026-12-09）。
+- 运行时握手：`curl /mcp/enable` → POST `/mcp` initialize 拿 session → `tools/list` 应返回 32 个工具。
