@@ -249,7 +249,7 @@ public class McpProcess implements Process {
                 "从 App 侧发起 HTTP GET 探测(走 OkHttp，与爬虫同网络栈)，验证接口连通性/状态码/响应头/前 N 字节。参数 url，可选 timeoutMs、maxBytes。判断是源站挂了还是本地解析问题。",
                 new String[]{"url"}));
 
-        tools.add(tool("list_files", "列出目录，默认限制在 VodPlus 数据目录内。参数 path，recursive=true 可递归(深度≤8)"));
+        tools.add(tool("list_files", "列出目录。相对路径以 VodPlus 为基准，绝对路径可访问设备任意可达目录。参数 path，recursive=true 可递归(深度≤8)"));
         tools.add(tool("read_file", "读取文本文件内容。参数 path"));
         tools.add(tool("read_lines", "按行范围读取文件。参数 path、from(默认1)、to"));
         tools.add(tool("write_file", "写入文本文件(覆盖)。参数 path、content"));
@@ -387,13 +387,13 @@ public class McpProcess implements Process {
                 a.add(new String[]{"maxBytes", "number", "最多返回字节数，默认2048"});
                 break;
             case "list_files":
-                a.add(new String[]{"path", "string", "目录，默认 VodPlus 根"});
+                a.add(new String[]{"path", "string", "目录，相对路径以 VodPlus 为基准，绝对路径可访问任意可达目录"});
                 a.add(new String[]{"recursive", "boolean", "是否递归（深度≤8）"});
                 break;
             case "read_file":
             case "make_dir":
             case "delete_path":
-                a.add(new String[]{"path", "string", "VodPlus 内相对路径或绝对路径"});
+                a.add(new String[]{"path", "string", "相对路径以 VodPlus 为基准，绝对路径可访问任意可达路径"});
                 if ("delete_path".equals(name)) {
                     a.add(new String[]{"recursive", "boolean", "是否删目录"});
                     a.add(new String[]{"force", "boolean", "删目录强制确认"});
@@ -1482,13 +1482,11 @@ public class McpProcess implements Process {
     private File resolve(String path) {
         if (TextUtils.isEmpty(path)) path = "";
         File file = new File(path);
+        // 相对路径仍以 VodPlus 为基准（截图/像素落点不变）；绝对路径不再限制沙箱，
+        // 允许读写设备任意可达路径（如 /storage/emulated/0/WebHTV/tmp 下的脚本）。
+        // MCP 默认关闭且仅供开发调试，调用方需自行确认目标路径。
         if (!file.isAbsolute()) file = new File(root(), path);
-        File canonicalRoot = absolute(root());
-        File canonical = absolute(file);
-        if (!canonical.getPath().startsWith(canonicalRoot.getPath())) {
-            throw new IllegalArgumentException("路径超出 VodPlus 沙箱: " + path);
-        }
-        return canonical;
+        return absolute(file);
     }
 
     private File absolute(File file) {
