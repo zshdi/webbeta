@@ -532,7 +532,7 @@ public class McpProcess implements Process {
                 case "capture_pixels": data = capturePixels(args); break;
                 case "history_list": data = historyList(args); break;
                 case "history_open": data = historyOpen(args); break;
-                case "restore_settings": data = ok("请在 App 设置 → 实验室/开发模式中开启或关闭 MCP 开关"); break;
+                case "restore_settings": data = ok("请在 App 设置 → 关于 → 长按版本号，打开“开发调试 MCP”面板开启或关闭 MCP 开关"); break;
                 default: return toolError("Unknown tool: " + name + "（先调用 tools/list 查看可用工具）");
             }
             JsonObject result = new JsonObject();

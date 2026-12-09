@@ -1,6 +1,8 @@
 package com.fongmi.android.tv.ui.dialog;
 
 import android.app.Dialog;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.Context;
 import android.graphics.Color;
 import android.graphics.drawable.ColorDrawable;
@@ -11,6 +13,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
 import android.view.WindowManager;
+import android.text.TextUtils;
 
 import androidx.appcompat.app.AlertDialog;
 import androidx.fragment.app.FragmentActivity;
@@ -19,6 +22,7 @@ import com.fongmi.android.tv.App;
 import com.fongmi.android.tv.BuildConfig;
 import com.fongmi.android.tv.R;
 import com.fongmi.android.tv.databinding.DialogAboutBinding;
+import com.fongmi.android.tv.databinding.DialogAboutMcpBinding;
 import com.fongmi.android.tv.databinding.DialogGithubProxyBinding;
 import com.fongmi.android.tv.setting.Setting;
 import com.fongmi.android.tv.theme.WebHtvAlertDialogBuilder;
@@ -30,6 +34,7 @@ import com.fongmi.android.tv.utils.ResUtil;
 import com.fongmi.android.tv.utils.Task;
 import com.fongmi.android.tv.utils.Util;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+import com.github.catvod.Proxy;
 import com.github.catvod.net.OkHttp;
 
 import java.util.List;
@@ -48,6 +53,11 @@ public final class AboutDialog {
     public static void show(FragmentActivity activity, Runnable updateAction) {
         DialogAboutBinding binding = DialogAboutBinding.inflate(LayoutInflater.from(activity));
         binding.version.setText(activity.getString(R.string.about_version, AppVersion.fullName(), BuildConfig.FLAVOR_mode, BuildConfig.FLAVOR_abi));
+        // 开发调试 MCP 入口：长按版本号进入，避免放在实验室配置源弹窗里被误开。
+        binding.version.setOnLongClickListener(v -> {
+            showMcpPanel(activity);
+            return true;
+        });
 
         Dialog dialog = new Dialog(activity);
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
@@ -66,6 +76,45 @@ public final class AboutDialog {
         dialog.show();
         configureWindow(activity, dialog, binding);
         binding.confirm.requestFocus();
+    }
+
+    /**
+     * 开发调试 MCP 面板（长按版本号进入）。开关即时写入偏好并刷新服务，无需再点确定，
+     * 也不经过实验室配置源弹窗，避免那个弹窗“未选择文件”的无关提示干扰。
+     */
+    private static void showMcpPanel(FragmentActivity activity) {
+        Context context = new androidx.appcompat.view.ContextThemeWrapper(activity, R.style.Theme_WebHTV_Dialog);
+        DialogAboutMcpBinding binding = DialogAboutMcpBinding.inflate(LayoutInflater.from(context));
+        binding.mcpSwitch.setChecked(Setting.isDevMcp());
+        int mcpPort = Proxy.getPort() > 0 ? Proxy.getPort() : 9978;
+        String mcpIp = com.github.catvod.utils.Util.getIp();
+        String mcpUrl = "http://" + (TextUtils.isEmpty(mcpIp) ? "设备IP" : mcpIp) + ":" + mcpPort + "/mcp";
+        binding.mcpAddress.setText(activity.getString(R.string.lab_dev_mcp_address, mcpUrl));
+        final String mcpUrlToCopy = mcpUrl;
+        binding.mcpSwitch.setOnCheckedChangeListener((button, checked) -> {
+            Setting.putDevMcp(checked);
+            com.fongmi.android.tv.lab.LabProcManager.updateService();
+        });
+        binding.mcpCopy.setOnClickListener(v -> {
+            ClipboardManager cm = (ClipboardManager) activity.getSystemService(Context.CLIPBOARD_SERVICE);
+            if (cm != null) cm.setPrimaryClip(ClipData.newPlainText("mcp", mcpUrlToCopy));
+            Notify.show(R.string.lab_dev_mcp_copied);
+        });
+        Dialog dialog = new android.app.Dialog(context);
+        dialog.setContentView(binding.getRoot());
+        dialog.setCanceledOnTouchOutside(true);
+        dialog.show();
+        Window window = dialog.getWindow();
+        if (window != null) {
+            WindowManager.LayoutParams params = window.getAttributes();
+            params.width = (int) (ResUtil.getScreenWidth(activity) * (ResUtil.isLand(activity) ? 0.56f : 0.9f));
+            params.height = WindowManager.LayoutParams.WRAP_CONTENT;
+            params.dimAmount = 0.58f;
+            window.setAttributes(params);
+            window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+            window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+        }
+        binding.mcpSwitch.requestFocus();
     }
 
     private static void showGithubProxy(FragmentActivity activity) {

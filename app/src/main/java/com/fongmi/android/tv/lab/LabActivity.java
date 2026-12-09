@@ -416,9 +416,6 @@ public class LabActivity extends AppCompatActivity implements LabPackageAdapter.
         MaterialSwitch proxy = root.findViewById(R.id.proxySwitch);
         EditText proxyPort = root.findViewById(R.id.proxyPort);
         EditText proxyNoProxy = root.findViewById(R.id.proxyNoProxy);
-        MaterialSwitch devMcp = root.findViewById(R.id.mcpSwitch);
-        TextView mcpAddress = root.findViewById(R.id.mcpAddress);
-        MaterialButton mcpCopy = root.findViewById(R.id.mcpCopy);
         View navEntryRow = root.findViewById(R.id.navEntryRow);
         MaterialSwitch navEntry = root.findViewById(R.id.navEntrySwitch);
         View ubuntuRow = root.findViewById(R.id.ubuntuRow);
@@ -448,17 +445,6 @@ public class LabActivity extends AppCompatActivity implements LabPackageAdapter.
         proxy.setChecked(LabConfig.get().getGlobalProxy());
         proxyPort.setText(String.valueOf(LabConfig.get().getGlobalProxyPort()));
         proxyNoProxy.setText(LabConfig.get().getGlobalProxyNoProxy());
-        devMcp.setChecked(Setting.isDevMcp());
-        int mcpPort = Proxy.getPort() > 0 ? Proxy.getPort() : 9978;
-        String mcpIp = com.github.catvod.utils.Util.getIp();
-        String mcpUrl = "http://" + (TextUtils.isEmpty(mcpIp) ? "设备IP" : mcpIp) + ":" + mcpPort + "/mcp";
-        mcpAddress.setText(getString(R.string.lab_dev_mcp_address, mcpUrl));
-        final String mcpUrlToCopy = mcpUrl;
-        mcpCopy.setOnClickListener(v -> {
-            ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
-            if (cm != null) cm.setPrimaryClip(ClipData.newPlainText("mcp", mcpUrlToCopy));
-            Toast.makeText(this, R.string.lab_dev_mcp_copied, Toast.LENGTH_SHORT).show();
-        });
         settingsDialog = new WebHtvAlertDialogBuilder(this, R.style.Theme_App_Lab_DayNight_Dialog)
                 .setTitle(R.string.lab_source_title)
                 .setView(root)
@@ -494,7 +480,6 @@ public class LabActivity extends AppCompatActivity implements LabPackageAdapter.
                     }
                     LabConfig.get().setGlobalProxyPort(port > 0 ? port : 7890);
                     LabConfig.get().setGlobalProxyNoProxy(proxyNoProxy.getText() == null ? "" : proxyNoProxy.getText().toString().trim());
-                    Setting.putDevMcp(devMcp.isChecked());
                     if (foreground.isChecked()) requestNotifyPermission();
                     if (battery.isChecked()) {
                         try {
