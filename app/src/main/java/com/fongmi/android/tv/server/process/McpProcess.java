@@ -68,7 +68,7 @@ public class McpProcess implements Process {
 
     private static final String PROTOCOL = "2025-06-18";
     private static final String SERVER_NAME = "webhtv-dev-mcp";
-    private static final String SERVER_VERSION = "2.4.0";
+    private static final String SERVER_VERSION = "2.5.0";
     private static final String SESSION_HEADER = "Mcp-Session-Id";
     private static final String JSON = "application/json; charset=utf-8";
     private static final Gson GSON = new Gson();
@@ -146,7 +146,7 @@ public class McpProcess implements Process {
             info.addProperty("version", SERVER_VERSION);
             info.addProperty("description", "webhtv 写源/调试/排障 MCP，工具详见 tools/list");
             result.add("serverInfo", info);
-            result.addProperty("instructions", "先 tools/list 查看工具及参数。完全接管链：site_list → site_add(本地.js/.py源) → site_test 测试播放 → 播放控制 playback_control / webview 壳 player_shell_control → site_remove 删除，全程 MCP 闭环。写源链：spider_site_list → spider_call → spider_get_debug_logs。点播换线：playback_switch_line(list/next/prev/index:N/flag:名)——基于当前源解析线路并起播。排障链：debug_set_enabled(先开总开关) → diagnose / config_dump / crash_logs / http_probe；webview:// 黑屏用 webview_video_info + screenshot_view + player_shell_control(reapply_fullscreen)。");
+            result.addProperty("instructions", "先 tools/list 查看工具及参数。完全接管链：site_list → site_add(本地.js/.py源) → site_test 测试播放 → 播放控制 playback_control / webview 壳 player_shell_control → site_remove 删除，全程 MCP 闭环。写源链：spider_site_list → spider_call → spider_get_debug_logs。点播换线：playback_switch_line(list/next/prev/index:N/flag:名)——基于当前源解析线路并起播。排障链：debug_set_enabled(先开总开关) → diagnose / config_dump / crash_logs / http_probe；webview:// 黑屏用 webview_video_info + screenshot_view + player_shell_control(reapply_fullscreen)。历史链：history_list 列出观看历史(可按关键词/cid过滤) → history_open 按 key/name 从原源续播。");
             String sid = UUID.randomUUID().toString();
             SESSIONS.put(sid, Boolean.TRUE);
             Response response = rpcResult(id, result);
@@ -278,6 +278,13 @@ public class McpProcess implements Process {
                 new String[0]));
         tools.add(tool("capture_pixels",
                 "抓取当前 Window 真实合成像素(含视频/SurfaceView 层)：用 PixelCopy 从 Activity 窗口拷贝，专治 screenshot_view 抓不到视频画面的场景。返回 base64 PNG + 像素统计(mean/std/非黑比例)，用于判定『有声音没画面』是真黑屏还是截图工具的局限。参数 maxWidth=缩放宽度(默认360)，sample=是否返回像素统计(默认true)，format=base64/path(默认 base64)。需要 Android 8.0+(API26)。",
+                new String[0]));
+
+        tools.add(tool("history_list",
+                "列出观看历史：字段 key/vodName/episodeName/siteKey/siteName/vodId/cid/position/updateTime，用于核对历史 cid 同步是否正确。参数 limit(默认50,上限200)、keyword(按片名模糊过滤)、cid(只看某个配置的历史，缺省当前配置)。",
+                new String[0]));
+        tools.add(tool("history_open",
+                "从观看历史续播：复用 App 历史点击的同一入口(HistoryResumeCoordinator.open)，按原源/全局历史设置续播。参数 key(历史 key，优先) 或 name(按片名匹配，多条时返回候选列表)。",
                 new String[0]));
 
         tools.add(tool("restore_settings", "提示如何打开/关闭开发模式 MCP 设置面板", new String[0]));
@@ -444,6 +451,15 @@ public class McpProcess implements Process {
                 a.add(new String[]{"sample", "boolean", "是否返回像素统计，默认true"});
                 a.add(new String[]{"format", "string", "base64/path，默认 base64"});
                 break;
+            case "history_list":
+                a.add(new String[]{"limit", "number", "最多返回条数，默认50，上限200"});
+                a.add(new String[]{"keyword", "string", "按片名模糊过滤，可选"});
+                a.add(new String[]{"cid", "number", "只看某个配置的 History.cid，缺省当前配置"});
+                break;
+            case "history_open":
+                a.add(new String[]{"key", "string", "历史 key，优先匹配"});
+                a.add(new String[]{"name", "string", "按片名匹配，多条时返回候选列表"});
+                break;
             default:
                 break;
         }
@@ -514,6 +530,8 @@ public class McpProcess implements Process {
                 case "player_shell_control": data = playerShellControl(args); break;
                 case "screenshot_view": data = screenshotView(args); break;
                 case "capture_pixels": data = capturePixels(args); break;
+                case "history_list": data = historyList(args); break;
+                case "history_open": data = historyOpen(args); break;
                 case "restore_settings": data = ok("请在 App 设置 → 实验室/开发模式中开启或关闭 MCP 开关"); break;
                 default: return toolError("Unknown tool: " + name + "（先调用 tools/list 查看可用工具）");
             }
@@ -1647,6 +1665,95 @@ public class McpProcess implements Process {
     }
 
     // ================================================================ MCP 接管增强（源管理/播放/壳/WebView 诊断/截图）
+/** 列出观看历史，用于核对历史 cid/siteKey/vodId 是否正确。 */
+    private JsonObject historyList(JsonObject args) {
+        int limitRaw = parseInt(str(args, "limit", "50"), 50);
+        final int limit = (limitRaw <= 0 || limitRaw > 200) ? 50 : limitRaw;
+        String keyword = str(args, "keyword", "").trim();
+        boolean cidGiven = args.has("cid") && !args.get("cid").isJsonNull();
+        int cid = cidGiven ? parseInt(str(args, "cid", ""), -1) : com.fongmi.android.tv.api.config.VodConfig.getCid();
+        return onMain(() -> {
+            java.util.List<com.fongmi.android.tv.bean.History> all = cidGiven
+                    ? com.fongmi.android.tv.bean.History.get(cid)
+                    : com.fongmi.android.tv.bean.History.getForDisplay();
+            JsonArray items = new JsonArray();
+            int matched = 0;
+            if (all != null) {
+                for (com.fongmi.android.tv.bean.History h : all) {
+                    if (h == null) continue;
+                    String name = h.getVodName() == null ? "" : h.getVodName();
+                    if (!keyword.isEmpty() && !name.toLowerCase(java.util.Locale.ROOT).contains(keyword.toLowerCase(java.util.Locale.ROOT))) continue;
+                    if (items.size() >= limit) { matched++; continue; }
+                    JsonObject o = new JsonObject();
+                    o.addProperty("key", h.getKey() == null ? "" : h.getKey());
+                    o.addProperty("vodName", name);
+                    o.addProperty("episodeName", h.getVodRemarks() == null ? "" : h.getVodRemarks());
+                    o.addProperty("siteKey", h.getSiteKey() == null ? "" : h.getSiteKey());
+                    o.addProperty("siteName", h.getSiteName() == null ? "" : h.getSiteName());
+                    o.addProperty("vodId", h.getVodId() == null ? "" : h.getVodId());
+                    o.addProperty("cid", h.getCid());
+                    o.addProperty("position", h.getPosition());
+                    o.addProperty("updateTime", h.getUpdateTime());
+                    items.add(o);
+                    matched++;
+                }
+            }
+            JsonObject data = new JsonObject();
+            data.addProperty("cid", cid);
+            data.addProperty("keyword", keyword);
+            data.addProperty("limit", limit);
+            data.addProperty("count", items.size());
+            data.addProperty("matched", matched);
+            data.add("items", items);
+            return data;
+        });
+    }
+
+    /** 从观看历史续播，复用历史页点击的同一入口。 */
+    private JsonObject historyOpen(JsonObject args) {
+        String key = str(args, "key", "").trim();
+        String name = str(args, "name", "").trim();
+        if (key.isEmpty() && name.isEmpty()) throw new IllegalStateException("需要提供 key 或 name");
+        return onMain(() -> {
+            com.fongmi.android.tv.bean.History target = null;
+            if (!key.isEmpty()) {
+                target = com.fongmi.android.tv.bean.History.find(key);
+                if (target == null) throw new IllegalStateException("找不到历史 key: " + key);
+            } else {
+                java.util.List<com.fongmi.android.tv.bean.History> hits = com.fongmi.android.tv.bean.History.findByName(name);
+                if (hits == null || hits.isEmpty()) throw new IllegalStateException("找不到片名匹配的历史: " + name);
+                if (hits.size() > 1) {
+                    JsonArray items = new JsonArray();
+                    for (com.fongmi.android.tv.bean.History h : hits) {
+                        if (h == null) continue;
+                        JsonObject o = new JsonObject();
+                        o.addProperty("key", h.getKey() == null ? "" : h.getKey());
+                        o.addProperty("vodName", h.getVodName() == null ? "" : h.getVodName());
+                        o.addProperty("episodeName", h.getVodRemarks() == null ? "" : h.getVodRemarks());
+                        o.addProperty("cid", h.getCid());
+                        items.add(o);
+                    }
+                    JsonObject data = new JsonObject();
+                    data.addProperty("ambiguous", true);
+                    data.addProperty("message", "片名匹配到多条历史，请用 key 精确定位");
+                    data.add("candidates", items);
+                    return data;
+                }
+                target = hits.get(0);
+            }
+            android.app.Activity activity = App.activity();
+            if (activity == null) throw new IllegalStateException("当前没有前台 Activity，无法续播");
+            com.fongmi.android.tv.ui.activity.HistoryResumeCoordinator.open(activity, target);
+            JsonObject data = new JsonObject();
+            data.addProperty("ok", true);
+            data.addProperty("key", target.getKey() == null ? "" : target.getKey());
+            data.addProperty("vodName", target.getVodName() == null ? "" : target.getVodName());
+            data.addProperty("cid", target.getCid());
+            data.addProperty("message", "已从历史续播");
+            return data;
+        });
+    }
+
     /**
      * 点播换线：完全基于当前正在播放的源解析线路并起播。
      *
