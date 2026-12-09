@@ -680,6 +680,7 @@ public class Setting {
     /** 开发模式 MCP 开关，仅内存态，重启 App 默认关闭。仅开发调试时开启，调试完务必关闭。 */
     private static volatile boolean devMcpEnabled = false;
     public static boolean isDevMcp() {
+        if (Prefers.contains("dev_mcp")) Prefers.remove("dev_mcp");
         return devMcpEnabled;
     }
     public static void putDevMcp(boolean enabled) {
