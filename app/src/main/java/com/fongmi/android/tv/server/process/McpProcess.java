@@ -249,7 +249,7 @@ public class McpProcess implements Process {
                 "从 App 侧发起 HTTP GET 探测(走 OkHttp，与爬虫同网络栈)，验证接口连通性/状态码/响应头/前 N 字节。参数 url，可选 timeoutMs、maxBytes。判断是源站挂了还是本地解析问题。",
                 new String[]{"url"}));
 
-        tools.add(tool("list_files", "列出目录。相对路径以 VodPlus 为基准，绝对路径可访问设备任意可达目录。参数 path，recursive=true 可递归(深度≤8)"));
+        tools.add(tool("list_files", "列出目录。相对路径以 WebHTV 为基准，绝对路径可访问设备任意可达目录。参数 path，recursive=true 可递归(深度≤8)"));
         tools.add(tool("read_file", "读取文本文件内容。参数 path"));
         tools.add(tool("read_lines", "按行范围读取文件。参数 path、from(默认1)、to"));
         tools.add(tool("write_file", "写入文本文件(覆盖)。参数 path、content"));
@@ -274,7 +274,7 @@ public class McpProcess implements Process {
                 "接管 webview:// 播放壳(WebViewPlayer：整页 WebView 自动全屏)。action=list 列出当前壳状态；play/pause/toggle 播放控制；reload 重新加载当前 URL；reapply_fullscreen 重新注入全屏脚本(清 __wvpOn 幂等标记)；dismiss 关闭壳恢复底层播放器。参数 index 可选(默认自动定位播放壳)。",
                 new String[]{"action"}));
         tools.add(tool("screenshot_view",
-                "截取当前 Activity 界面(绕开被禁用的 screencap)：用 View.draw 绘制根视图并 PNG base64 返回。参数 index=只截某个 WebView(可选)，maxWidth=缩放宽度(默认720)，format=base64/path(默认 base64，path 存 VodPlus 沙箱返回路径)。注意：SurfaceView 视频画面可能为空，WebView 内容可正常截取。",
+                "截取当前 Activity 界面(绕开被禁用的 screencap)：用 View.draw 绘制根视图并 PNG base64 返回。参数 index=只截某个 WebView(可选)，maxWidth=缩放宽度(默认720)，format=base64/path(默认 base64，path 存 WebHTV 目录返回路径)。注意：SurfaceView 视频画面可能为空，WebView 内容可正常截取。",
                 new String[0]));
         tools.add(tool("capture_pixels",
                 "抓取当前 Window 真实合成像素(含视频/SurfaceView 层)：用 PixelCopy 从 Activity 窗口拷贝，专治 screenshot_view 抓不到视频画面的场景。返回 base64 PNG + 像素统计(mean/std/非黑比例)，用于判定『有声音没画面』是真黑屏还是截图工具的局限。参数 maxWidth=缩放宽度(默认360)，sample=是否返回像素统计(默认true)，format=base64/path(默认 base64)。需要 Android 8.0+(API26)。",
@@ -387,13 +387,13 @@ public class McpProcess implements Process {
                 a.add(new String[]{"maxBytes", "number", "最多返回字节数，默认2048"});
                 break;
             case "list_files":
-                a.add(new String[]{"path", "string", "目录，相对路径以 VodPlus 为基准，绝对路径可访问任意可达目录"});
+                a.add(new String[]{"path", "string", "目录，相对路径以 WebHTV 为基准，绝对路径可访问任意可达目录"});
                 a.add(new String[]{"recursive", "boolean", "是否递归（深度≤8）"});
                 break;
             case "read_file":
             case "make_dir":
             case "delete_path":
-                a.add(new String[]{"path", "string", "相对路径以 VodPlus 为基准，绝对路径可访问任意可达路径"});
+                a.add(new String[]{"path", "string", "相对路径以 WebHTV 为基准，绝对路径可访问任意可达路径"});
                 if ("delete_path".equals(name)) {
                     a.add(new String[]{"recursive", "boolean", "是否删目录"});
                     a.add(new String[]{"force", "boolean", "删目录强制确认"});
@@ -1476,13 +1476,13 @@ public class McpProcess implements Process {
     // ================================================================ 文件沙箱
 
     private File root() {
-        return new File("/storage/emulated/0/VodPlus");
+        return new File("/storage/emulated/0/WebHTV");
     }
 
     private File resolve(String path) {
         if (TextUtils.isEmpty(path)) path = "";
         File file = new File(path);
-        // 相对路径仍以 VodPlus 为基准（截图/像素落点不变）；绝对路径不再限制沙箱，
+        // 相对路径以 WebHTV 为基准（截图/像素落点）；绝对路径不再限制沙箱，
         // 允许读写设备任意可达路径（如 /storage/emulated/0/WebHTV/tmp 下的脚本）。
         // MCP 默认关闭且仅供开发调试，调用方需自行确认目标路径。
         if (!file.isAbsolute()) file = new File(root(), path);
