@@ -28,6 +28,7 @@ import com.github.catvod.utils.Util;
 import com.google.gson.Gson;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
+import com.google.gson.JsonNull;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.google.gson.JsonPrimitive;
@@ -67,7 +68,7 @@ public class McpProcess implements Process {
 
     private static final String PROTOCOL = "2025-06-18";
     private static final String SERVER_NAME = "webhtv-dev-mcp";
-    private static final String SERVER_VERSION = "2.1.0";
+    private static final String SERVER_VERSION = "2.2.0";
     private static final String SESSION_HEADER = "Mcp-Session-Id";
     private static final String JSON = "application/json; charset=utf-8";
     private static final Gson GSON = new Gson();
@@ -145,7 +146,7 @@ public class McpProcess implements Process {
             info.addProperty("version", SERVER_VERSION);
             info.addProperty("description", "webhtv 写源/调试/排障 MCP，工具详见 tools/list");
             result.add("serverInfo", info);
-            result.addProperty("instructions", "先 tools/list 查看工具及参数。写源链：spider_site_list → spider_call → spider_get_debug_logs；排障链：diagnose / config_dump / crash_logs / http_probe。");
+            result.addProperty("instructions", "先 tools/list 查看工具及参数。完全接管链：site_list → site_add(本地.js/.py源) → site_test 测试播放 → 播放控制 playback_control / webview 壳 player_shell_control → site_remove 删除，全程 MCP 闭环。写源链：spider_site_list → spider_call → spider_get_debug_logs。排障链：debug_set_enabled(先开总开关) → diagnose / config_dump / crash_logs / http_probe；webview:// 黑屏用 webview_video_info + screenshot_view + player_shell_control(reapply_fullscreen)。");
             String sid = UUID.randomUUID().toString();
             SESSIONS.put(sid, Boolean.TRUE);
             Response response = rpcResult(id, result);
@@ -200,6 +201,11 @@ public class McpProcess implements Process {
 
         tools.add(tool("spider_site_list",
                 "列出当前订阅配置的所有站源，含 key/name/api/ext/jar/type/playerType/timeout/searchable/changeable/categories/header/homePage，用于确认站点配置是否正确、jar 是否加载。", new String[0]));
+        tools.add(tool("site_list", "列出当前所有站点(key/name/api/type/是否本地脚本源)。MCP 接管源的第一步，确认当前有哪些源。", new String[0]));
+        tools.add(tool("site_add", "添加一个本地 .js/.py 脚本源(path 为绝对路径或 file:// 开头)，默认立即刷新站点列表使其生效。参数 path、refresh(默认true)。配合 site_test 测试、site_remove 删除，全程 MCP 闭环。", new String[]{"path"}));
+        tools.add(tool("site_remove", "删除一个本地脚本源(path 与添加时一致)，默认立即刷新。参数 path、refresh(默认true)。", new String[]{"path"}));
+        tools.add(tool("local_source_registry", "本地脚本源注册表：action=list 列出常驻源，add/remove 同 site_add/site_remove。参数 action，path，refresh。", new String[0]));
+        tools.add(tool("playback_control", "复用播放服务控制播放：action=play/pause/stop/prev/next/replay/repeat。对原生播放内核有效；webview:// 壳请用 player_shell_control。", new String[]{"action"}));
         tools.add(tool("spider_call",
                 "直接调用某站的爬虫方法并拿到原始返回+耗时+异常堆栈。method: homeContent/categoryContent/detailContent/searchContent/playerContent。params: homeContent 用 filter(0/1)；categoryContent 用 tid/t、pg、filter、extend(对象)；detailContent 用 ids(字符串或数组)；searchContent 用 wd、quick(0/1)；playerContent 用 flag、id、flags(数组)。写源验证核心工具。",
                 new String[]{"key", "method"}));
@@ -213,8 +219,11 @@ public class McpProcess implements Process {
                 "读取调试日志(DebugLogStore)。参数 lines=最近 N 行(默认200)，afterSeq=增量起始序号(配合 diagnose 的 logGeneration 轮询)，category=分类过滤(playback/network/video/audio/subtitle/system)。返回 text/lines/version/generation/oldestSeq/newestSeq/health。",
                 new String[0]));
         tools.add(tool("spider_clear_debug_logs", "清空调试日志缓冲区", new String[0]));
+        tools.add(tool("debug_set_enabled",
+                "开/关调试日志总开关(等同设置里的『调试日志』)。参数 enabled=true/false。注意：只开分类不够，总开关关闭时任何日志都不会记录——排障第一步先开这个。",
+                new String[]{"enabled"}));
         tools.add(tool("debug_set_category",
-                "开/关某类调试日志采集。参数 category=playback/network/video/audio/subtitle/system，enabled=true/false。排障时只开相关分类减少噪音。",
+                "开/关某类调试日志采集。参数 category=playback/network/video/audio/subtitle/system，enabled=true/false。排障时只开相关分类减少噪音。若总开关未开，会提示先用 debug_set_enabled 打开。",
                 new String[]{"category", "enabled"}));
         tools.add(tool("debug_log_add",
                 "手动写一条调试日志标记关键节点。参数 tag=标签，message=内容。",
@@ -255,6 +264,15 @@ public class McpProcess implements Process {
                 new String[]{"script"}));
         tools.add(tool("get_page_source", "读取当前活跃 WebView 完整 HTML 源码。参数 index=第几个 WebView(默认0)"));
         tools.add(tool("webview_navigate", "让当前活跃 WebView 加载指定 URL。参数 url、index"));
+        tools.add(tool("webview_video_info",
+                "读取指定 WebView 内所有 video/iframe 的真实状态：src、readyState、networkState、paused、videoWidth/Height、CSS 尺寸与位置、error。专治 webview:// 播放壳『全屏黑屏』——区分是流没加载(readyState=0)还是容器尺寸为0。参数 index=第几个 WebView(默认0)。",
+                new String[]{"index"}));
+        tools.add(tool("player_shell_control",
+                "接管 webview:// 播放壳(WebViewPlayer：整页 WebView 自动全屏)。action=list 列出当前壳状态；play/pause/toggle 播放控制；reload 重新加载当前 URL；reapply_fullscreen 重新注入全屏脚本(清 __wvpOn 幂等标记)；dismiss 关闭壳恢复底层播放器。参数 index 可选(默认自动定位播放壳)。",
+                new String[]{"action"}));
+        tools.add(tool("screenshot_view",
+                "截取当前 Activity 界面(绕开被禁用的 screencap)：用 View.draw 绘制根视图并 PNG base64 返回。参数 index=只截某个 WebView(可选)，maxWidth=缩放宽度(默认720)，format=base64/path(默认 base64，path 存 VodPlus 沙箱返回路径)。注意：SurfaceView 视频画面可能为空，WebView 内容可正常截取。",
+                new String[0]));
 
         tools.add(tool("restore_settings", "提示如何打开/关闭开发模式 MCP 设置面板", new String[0]));
         return tools;
@@ -287,6 +305,22 @@ public class McpProcess implements Process {
     private List<String[]> propDefs(String name) {
         List<String[]> a = new ArrayList<>();
         switch (name) {
+            case "site_add":
+                a.add(new String[]{"path", "string", "脚本绝对路径或 file:// 开头"});
+                a.add(new String[]{"refresh", "boolean", "是否立即刷新站点列表，默认true"});
+                break;
+            case "site_remove":
+                a.add(new String[]{"path", "string", "脚本绝对路径或 file:// 开头"});
+                a.add(new String[]{"refresh", "boolean", "是否立即刷新站点列表，默认true"});
+                break;
+            case "local_source_registry":
+                a.add(new String[]{"action", "string", "list/add/remove，默认list"});
+                a.add(new String[]{"path", "string", "脚本路径(add/remove 时必填)"});
+                a.add(new String[]{"refresh", "boolean", "是否立即刷新，默认true"});
+                break;
+            case "playback_control":
+                a.add(new String[]{"action", "string", "play/pause/stop/prev/next/replay/repeat"});
+                break;
             case "spider_call":
                 a.add(new String[]{"key", "string", "站源 key"});
                 a.add(new String[]{"method", "string", "homeContent/categoryContent/detailContent/searchContent/playerContent"});
@@ -305,6 +339,9 @@ public class McpProcess implements Process {
                 a.add(new String[]{"lines", "number", "返回行数，默认200"});
                 a.add(new String[]{"afterSeq", "number", "增量起始序号"});
                 a.add(new String[]{"category", "string", "分类过滤 playback/network/video/audio/subtitle/system"});
+                break;
+            case "debug_set_enabled":
+                a.add(new String[]{"enabled", "boolean", "总开关状态 true/false"});
                 break;
             case "debug_set_category":
                 a.add(new String[]{"category", "string", "分类 playback/network/video/audio/subtitle/system"});
@@ -379,6 +416,18 @@ public class McpProcess implements Process {
                 a.add(new String[]{"url", "string", "导航 URL"});
                 a.add(new String[]{"index", "number", "WebView 序号，默认0"});
                 break;
+            case "webview_video_info":
+                a.add(new String[]{"index", "number", "WebView 序号，默认0"});
+                break;
+            case "player_shell_control":
+                a.add(new String[]{"action", "string", "list/play/pause/toggle/reload/reapply_fullscreen/dismiss"});
+                a.add(new String[]{"index", "number", "WebView 序号，可选，默认自动定位播放壳"});
+                break;
+            case "screenshot_view":
+                a.add(new String[]{"index", "number", "只截某个 WebView 的序号，可选"});
+                a.add(new String[]{"maxWidth", "number", "缩放宽度，默认720"});
+                a.add(new String[]{"format", "string", "base64/path，默认 base64"});
+                break;
             default:
                 break;
         }
@@ -405,12 +454,18 @@ public class McpProcess implements Process {
                     data.addProperty("server", SERVER_NAME + "/" + SERVER_VERSION);
                     data.addProperty("uptimeMs", System.currentTimeMillis() - App.time());
                     break;
+                case "site_list": data = siteListMcp(args); break;
+                case "site_add": data = siteAdd(args); break;
+                case "site_remove": data = siteRemove(args); break;
+                case "local_source_registry": data = localSourceRegistry(args); break;
+                case "playback_control": data = playbackControl(args); break;
                 case "spider_site_list": data = spiderSiteList(); break;
                 case "spider_call": data = spiderCall(args); break;
                 case "spider_parse": data = spiderParse(args); break;
                 case "site_test": data = siteTest(args); break;
                 case "spider_get_debug_logs": data = debugLogs(args); break;
                 case "spider_clear_debug_logs": DebugLogStore.clear(); data = ok("已清空调试日志"); break;
+                case "debug_set_enabled": data = debugSetEnabled(args); break;
                 case "debug_set_category": data = debugSetCategory(args); break;
                 case "debug_log_add": data = debugLogAdd(args); break;
                 case "diagnose": data = diagnose(); break;
@@ -438,6 +493,9 @@ public class McpProcess implements Process {
                 case "webview_run_js": data = webviewRunJs(args); break;
                 case "get_page_source": data = getPageSource(args); break;
                 case "webview_navigate": data = webviewNavigate(args); break;
+                case "webview_video_info": data = webviewVideoInfo(args); break;
+                case "player_shell_control": data = playerShellControl(args); break;
+                case "screenshot_view": data = screenshotView(args); break;
                 case "restore_settings": data = ok("请在 App 设置 → 实验室/开发模式中开启或关闭 MCP 开关"); break;
                 default: return toolError("Unknown tool: " + name + "（先调用 tools/list 查看可用工具）");
             }
@@ -1568,6 +1626,338 @@ public class McpProcess implements Process {
         File[] children = file.listFiles();
         if (children != null) for (File child : children) deleteRecursive(child);
         if (!file.delete()) throw new RuntimeException("删除失败: " + file);
+    }
+
+    // ================================================================ MCP 接管增强（源管理/播放/壳/WebView 诊断/截图）
+    /** 调试日志总开关：只开分类不打开总开关时不会记录任何日志，排障第一步。 */
+    private JsonObject debugSetEnabled(JsonObject args) {
+        boolean enabled = "true".equalsIgnoreCase(str(args, "enabled", "true"));
+        Setting.putDebugLog(enabled);
+        JsonObject data = new JsonObject();
+        data.addProperty("ok", true);
+        data.addProperty("enabled", DebugLogStore.isEnabled());
+        data.addProperty("message", "调试日志总开关已" + (enabled ? "开启" : "关闭") + "，当前分类=" + DiagnosticCategories.summary(DebugLogStore.categories()));
+        return data;
+    }
+
+    /** 列出当前所有站点(key/name/api/type)，含本地脚本源标注。 */
+    private JsonObject siteListMcp(JsonObject args) {
+        JsonArray arr = new JsonArray();
+        try {
+            List<Site> sites = VodConfig.get().getSites();
+            for (Site site : sites) {
+                JsonObject o = new JsonObject();
+                o.addProperty("key", site.getKey());
+                o.addProperty("name", site.getName());
+                o.addProperty("displayName", site.getDisplayName());
+                o.addProperty("api", site.getApi() == null ? "" : site.getApi());
+                o.addProperty("type", site.getType());
+                o.addProperty("searchable", site.getSearchable());
+                o.addProperty("changeable", site.getChangeable());
+                o.addProperty("localScript", com.fongmi.android.tv.setting.LocalSpiderSetting.isLocalSite(site));
+                arr.add(o);
+            }
+        } catch (Throwable t) {
+            throw new RuntimeException("读取站点列表失败: " + t.getMessage(), t);
+        }
+        JsonObject data = new JsonObject();
+        data.addProperty("count", arr.size());
+        data.add("sites", arr);
+        return data;
+    }
+
+    /** 添加一个本地 .js/.py 脚本源到注册表，并可立即刷新站点列表使其生效。 */
+    private JsonObject siteAdd(JsonObject args) {
+        String raw = str(args, "path");
+        if (TextUtils.isEmpty(raw)) throw new IllegalArgumentException("path 不能为空");
+        com.fongmi.android.tv.setting.LocalSpiderSetting.setPersistentEnabled(true);
+        com.fongmi.android.tv.setting.LocalSpiderSetting.add(raw);
+        String abs = new java.io.File(raw.startsWith("file://") ? raw.substring(7) : raw).getAbsolutePath();
+        boolean refresh = "true".equalsIgnoreCase(str(args, "refresh", "true"));
+        if (refresh) reloadVodSites("mcp-site-add");
+        JsonObject data = new JsonObject();
+        data.addProperty("ok", true);
+        data.addProperty("path", abs);
+        data.addProperty("key", com.fongmi.android.tv.setting.LocalSpiderSetting.key(abs));
+        data.addProperty("registered", com.fongmi.android.tv.setting.LocalSpiderSetting.contains(raw));
+        data.addProperty("refreshed", refresh);
+        data.addProperty("message", "已添加本地脚本源" + (refresh ? "并刷新站点列表" : "（下次配置加载生效）"));
+        return data;
+    }
+
+    /** 删除一个本地脚本源。 */
+    private JsonObject siteRemove(JsonObject args) {
+        String raw = str(args, "path");
+        if (TextUtils.isEmpty(raw)) throw new IllegalArgumentException("path 不能为空");
+        boolean refresh = "true".equalsIgnoreCase(str(args, "refresh", "true"));
+        com.fongmi.android.tv.setting.LocalSpiderSetting.remove(raw);
+        if (refresh) reloadVodSites("mcp-site-remove");
+        JsonObject data = new JsonObject();
+        data.addProperty("ok", true);
+        data.addProperty("registered", com.fongmi.android.tv.setting.LocalSpiderSetting.contains(raw));
+        data.addProperty("refreshed", refresh);
+        data.addProperty("message", "已删除本地脚本源" + (refresh ? "并刷新站点列表" : "（下次配置加载生效）"));
+        return data;
+    }
+
+    /** 列出/添加/删除本地脚本源注册表条目。 */
+    private JsonObject localSourceRegistry(JsonObject args) {
+        String action = str(args, "action", "list");
+        if ("add".equalsIgnoreCase(action)) return siteAdd(args);
+        if ("remove".equalsIgnoreCase(action) || "delete".equalsIgnoreCase(action)) return siteRemove(args);
+        JsonArray arr = new JsonArray();
+        for (com.fongmi.android.tv.setting.LocalSpiderSetting.Entry e : com.fongmi.android.tv.setting.LocalSpiderSetting.entries()) {
+            JsonObject o = new JsonObject();
+            o.addProperty("path", e.getPath());
+            o.addProperty("name", e.getName());
+            o.addProperty("key", com.fongmi.android.tv.setting.LocalSpiderSetting.key(e.getPath()));
+            o.addProperty("supported", com.fongmi.android.tv.setting.LocalSpiderSetting.isSupported(e.getPath()));
+            arr.add(o);
+        }
+        JsonObject data = new JsonObject();
+        data.addProperty("count", arr.size());
+        data.add("entries", arr);
+        return data;
+    }
+
+    /** 让本地脚本源改动立即生效：清空并重解析当前配置（等同 Manage.reloadConfigs）。 */
+    private void reloadVodSites(String reason) {
+        App.post(() -> VodConfig.get().clear(reason).config(VodConfig.get().getConfig()).load(new com.fongmi.android.tv.impl.Callback() {
+            @Override public void success() {
+                com.fongmi.android.tv.event.RefreshEvent.home();
+            }
+            @Override public void error(String msg) {
+                DebugLogStore.add("mcp", "reloadVodSites error=" + msg);
+            }
+        }));
+    }
+
+    /** 复用 PlaybackService 控制播放：play/pause/stop/prev/next/replay/repeat。 */
+    private JsonObject playbackControl(JsonObject args) {
+        String action = str(args, "action");
+        if (TextUtils.isEmpty(action)) throw new IllegalArgumentException("action 不能为空");
+        com.fongmi.android.tv.server.Server server = com.fongmi.android.tv.server.Server.get();
+        if (server == null || server.getService() == null) throw new IllegalStateException("播放服务未启动");
+        final com.fongmi.android.tv.service.PlaybackService service = server.getService();
+        switch (action.toLowerCase(Locale.ROOT)) {
+            case "play": App.post(() -> service.player().play()); break;
+            case "pause": App.post(() -> service.player().pause()); break;
+            case "stop": App.post(service::dispatchStop); break;
+            case "prev": App.post(service::dispatchPrev); break;
+            case "next": App.post(service::dispatchNext); break;
+            case "replay": App.post(service::dispatchReplay); break;
+            case "repeat": App.post(service::dispatchRepeat); break;
+            default: throw new IllegalArgumentException("未知 action: " + action + "（play/pause/stop/prev/next/replay/repeat）");
+        }
+        return ok("播放控制已执行: " + action);
+    }
+
+    /** 读取指定 WebView 内所有 video/iframe 的真实状态，专治 webview:// 全屏黑屏。 */
+    private JsonObject webviewVideoInfo(JsonObject args) {
+        int index = parseInt(str(args, "index", "0"), 0);
+        final WebView web = pickWebView(index);
+        String script = "(function(){"
+                + "function info(v){var r=v.getBoundingClientRect(),s=getComputedStyle(v);return {"
+                + "src:(v.currentSrc||v.src||'').slice(0,300),readyState:v.readyState,networkState:v.networkState,"
+                + "paused:v.paused,ended:v.ended,vw:v.videoWidth,vh:v.videoHeight,"
+                + "w:Math.round(r.width),h:Math.round(r.height),x:Math.round(r.left),y:Math.round(r.top),"
+                + "display:s.display,vis:s.visibility,err:v.error?v.error.code:null};}"
+                + "var out={url:location.href,title:document.title,videos:[],iframes:[]};"
+                + "var vs=document.querySelectorAll('video');for(var i=0;i<vs.length;i++)out.videos.push(info(vs[i]));"
+                + "var fs=document.querySelectorAll('iframe');for(var j=0;j<fs.length;j++){var f=fs[j],r=f.getBoundingClientRect();"
+                + "out.iframes.push({src:(f.src||'').slice(0,300),w:Math.round(r.width),h:Math.round(r.height)});}"
+                + "var b=document.body.getBoundingClientRect();out.body={w:Math.round(b.width),h:Math.round(b.height)};"
+                + "out.screen={w:screen.width,h:screen.height};"
+                + "out.target=window.__fongmiPlaybackTarget?{kind:window.__fongmiPlaybackTarget.kind,"
+                + "tag:window.__fongmiPlaybackTarget.element?window.__fongmiPlaybackTarget.element.tagName:null,"
+                + "connected:window.__fongmiPlaybackTarget.element?window.__fongmiPlaybackTarget.element.isConnected:false}:null;"
+                + "return JSON.stringify(out);})()";
+        JsonObject js = evalOnWebView(web, script, 6000);
+        JsonObject data = new JsonObject();
+        data.addProperty("index", index);
+        data.addProperty("url", web.getUrl() == null ? "" : web.getUrl());
+        data.add("result", js);
+        return data;
+    }
+
+    /** 在指定 WebView 主线程执行 JS 并等待结果。 */
+    private JsonObject evalOnWebView(WebView web, String script, long timeout) {
+        final CountDownLatch latch = new CountDownLatch(1);
+        final AtomicReference<String> result = new AtomicReference<>("");
+        final AtomicReference<Throwable> error = new AtomicReference<>();
+        Runnable evaluate = () -> {
+            try {
+                web.evaluateJavascript(script, value -> { result.set(value); latch.countDown(); });
+            } catch (Throwable t) { error.set(t); latch.countDown(); }
+        };
+        if (Looper.myLooper() == Looper.getMainLooper()) evaluate.run();
+        else App.post(evaluate);
+        try {
+            if (!latch.await(timeout, TimeUnit.MILLISECONDS)) {
+                JsonObject d = new JsonObject();
+                d.addProperty("ok", false);
+                d.addProperty("error", "evaluateJavascript 超时");
+                return d;
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new RuntimeException("等待 JS 结果被中断", e);
+        }
+        JsonObject d = new JsonObject();
+        if (error.get() != null) { d.addProperty("ok", false); d.addProperty("error", String.valueOf(error.get())); }
+        else { d.addProperty("ok", true); d.add("value", parseMaybeJson(result.get())); }
+        return d;
+    }
+
+    /** JS 结果常是带引号的 JSON 字符串，尽量解析成结构化对象。 */
+    private JsonElement parseMaybeJson(String raw) {
+        if (raw == null || raw.isEmpty()) return JsonNull.INSTANCE;
+        try {
+            JsonElement el = JsonParser.parseString(raw);
+            if (el.isJsonPrimitive() && el.getAsJsonPrimitive().isString()) {
+                try { return JsonParser.parseString(el.getAsString()); } catch (Exception ignored) { return el; }
+            }
+            return el;
+        } catch (Exception e) {
+            return new JsonPrimitive(raw);
+        }
+    }
+
+    /** 接管 webview:// 播放壳（WebViewPlayer）：定位/播放控制/重新加载/重注入全屏/关闭。 */
+    private JsonObject playerShellControl(JsonObject args) {
+        String action = str(args, "action");
+        if (TextUtils.isEmpty(action)) throw new IllegalArgumentException("action 不能为空");
+        return onMain(() -> {
+            WebViewPlayerRef ref = findPlayerShell(args);
+            WebView wv = ref == null ? null : ref.web;
+            if ("list".equalsIgnoreCase(action)) {
+                JsonArray arr = new JsonArray();
+                List<WebView> all = findWebViews();
+                for (int i = 0; i < all.size(); i++) {
+                    WebView w = all.get(i);
+                    JsonObject o = new JsonObject();
+                    o.addProperty("index", i);
+                    o.addProperty("url", w.getUrl() == null ? "" : w.getUrl());
+                    o.addProperty("isPlayerShell", w.getTag() != null && String.valueOf(w.getTag()).equals("WebViewPlayerHolder"));
+                    o.addProperty("visible", w.getVisibility() == View.VISIBLE);
+                    arr.add(o);
+                }
+                JsonObject data = new JsonObject();
+                data.addProperty("count", all.size());
+                data.addProperty("shellFound", wv != null);
+                data.add("webviews", arr);
+                return data;
+            }
+            if (wv == null) throw new IllegalStateException("当前没有 webview:// 播放壳（请先用 webview:// 起播或检查是否处于播放页）");
+            switch (action.toLowerCase(Locale.ROOT)) {
+                case "play":
+                    if (ref.player != null && !ref.player.isPlaying()) ref.player.togglePlay();
+                    else wv.evaluateJavascript("(function(){var t=window.__fongmiPlaybackTarget;if(t&&t.element&&t.element.paused){var p=t.element.play();if(p&&p.catch)p.catch(function(){});}})()", null);
+                    break;
+                case "pause":
+                    if (ref.player != null && ref.player.isPlaying()) ref.player.togglePlay();
+                    else wv.evaluateJavascript("(function(){var t=window.__fongmiPlaybackTarget;if(t&&t.element&&!t.element.paused)t.element.pause();})()", null);
+                    break;
+                case "toggle":
+                    if (ref.player != null) ref.player.togglePlay();
+                    else wv.evaluateJavascript("(function(){var t=window.__fongmiPlaybackTarget;if(!t||!t.element)return;if(t.element.paused){var p=t.element.play();if(p&&p.catch)p.catch(function(){});}else{t.element.pause();}})()", null);
+                    break;
+                case "reload":
+                    String url = wv.getUrl();
+                    if (TextUtils.isEmpty(url)) throw new IllegalStateException("壳 WebView 当前无 URL");
+                    wv.reload();
+                    break;
+                case "reapply_fullscreen":
+                    // FULLSCREEN_JS 在 onPageFinished 注入且有 window.__wvpOn 幂等保护：清标记 + reload 即可重新-applied。
+                    // 不等待回调（已在主线程，evaluateJavascript 回调也投递主线程，等待会死锁）。
+                    wv.evaluateJavascript("(function(){try{delete window.__wvpOn;}catch(e){}window.location.reload();})()", null);
+                    break;
+                case "dismiss":
+                    if (ref.player != null) ref.player.dismiss();
+                    else throw new IllegalStateException("未能取得 WebViewPlayer 实例");
+                    JsonObject dismissed = new JsonObject();
+                    dismissed.addProperty("ok", true);
+                    dismissed.addProperty("action", "dismiss");
+                    return dismissed;
+                default:
+                    throw new IllegalArgumentException("未知 action: " + action + "（list/play/pause/toggle/reload/reapply_fullscreen/dismiss）");
+            }
+            JsonObject data = new JsonObject();
+            data.addProperty("ok", true);
+            data.addProperty("action", action);
+            data.addProperty("url", wv.getUrl() == null ? "" : wv.getUrl());
+            return data;
+        });
+    }
+
+    /** 定位播放壳 WebView + 其 WebViewPlayer 实例。 */
+    private WebViewPlayerRef findPlayerShell(JsonObject args) {
+        int explicit = args.has("index") && !args.get("index").isJsonNull() ? parseInt(str(args, "index", "-1"), -1) : -1;
+        List<WebView> all = findWebViews();
+        WebView chosen = null;
+        if (explicit >= 0 && explicit < all.size()) chosen = all.get(explicit);
+        else {
+            for (WebView w : all) {
+                if (w.getTag() != null && "WebViewPlayerHolder".equals(String.valueOf(w.getTag()))) { chosen = w; break; }
+            }
+        }
+        if (chosen == null) return null;
+        com.fongmi.android.tv.ui.custom.WebViewPlayer player = null;
+        Activity a = App.activity();
+        if (a != null) {
+            View v = a.getWindow().getDecorView().findViewWithTag("WebViewPlayerHolder");
+            if (v instanceof com.fongmi.android.tv.ui.custom.WebViewPlayer) player = (com.fongmi.android.tv.ui.custom.WebViewPlayer) v;
+        }
+        return new WebViewPlayerRef(chosen, player);
+    }
+    private static final class WebViewPlayerRef {
+        final WebView web;
+        final com.fongmi.android.tv.ui.custom.WebViewPlayer player;
+        WebViewPlayerRef(WebView web, com.fongmi.android.tv.ui.custom.WebViewPlayer player) { this.web = web; this.player = player; }
+    }
+
+    /** 截取当前 Activity 或指定 WebView：View.draw 到 Bitmap，PNG base64 或落沙箱文件。 */
+    private JsonObject screenshotView(JsonObject args) {
+        return onMain(() -> {
+            View target;
+            boolean onlyWeb = args.has("index") && !args.get("index").isJsonNull();
+            if (onlyWeb) {
+                int index = parseInt(str(args, "index", "0"), 0);
+                target = pickWebView(index);
+            } else {
+                Activity a = App.activity();
+                if (a == null) throw new IllegalStateException("无前台 Activity");
+                target = a.getWindow().getDecorView().getRootView();
+            }
+            int maxWidth = parseInt(str(args, "maxWidth", "720"), 720);
+            if (maxWidth < 64) maxWidth = 720;
+            int w = target.getWidth(), h = target.getHeight();
+            if (w <= 0 || h <= 0) throw new IllegalStateException("目标视图尺寸为 0，可能尚未布局");
+            float scale = w > maxWidth ? (float) maxWidth / w : 1f;
+            int outW = Math.max(1, Math.round(w * scale)), outH = Math.max(1, Math.round(h * scale));
+            android.graphics.Bitmap bitmap = android.graphics.Bitmap.createBitmap(outW, outH, android.graphics.Bitmap.Config.ARGB_8888);
+            android.graphics.Canvas canvas = new android.graphics.Canvas(bitmap);
+            if (scale != 1f) canvas.scale(scale, scale);
+            target.draw(canvas);
+            java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
+            if (!bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, bos)) throw new RuntimeException("PNG 压缩失败");
+            byte[] bytes = bos.toByteArray();
+            JsonObject data = new JsonObject();
+            data.addProperty("ok", true);
+            data.addProperty("width", outW);
+            data.addProperty("height", outH);
+            String format = str(args, "format", "base64");
+            if ("path".equalsIgnoreCase(format)) {
+                File out = resolve("mcp_screenshot.png");
+                try (java.io.FileOutputStream fos = new java.io.FileOutputStream(out)) { fos.write(bytes); }
+                catch (Exception e) { throw new RuntimeException("保存截图失败: " + e.getMessage(), e); }
+                data.addProperty("path", out.getAbsolutePath());
+            } else {
+                data.addProperty("base64", android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP));
+            }
+            bitmap.recycle();
+            return data;
+        });
     }
 
     // ---------------------------------------------------------------- helpers
