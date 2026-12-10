@@ -66,9 +66,17 @@
 				},
 				{
 					"id": "deps",
-					"name": "iPTV安装依赖",
+					"name": "iPTV安装依赖(在线)",
 					"description": "重装 node_modules。",
 					"command": "php {sdcard}/WebHTV/wwwroot/iptvA.php",
+					"auto_execute": false,
+					"show_output": true
+				},
+				{
+					"id": "iptv_deps",
+					"name": "IPTV安装依赖(本地)",
+					"description": "重装依赖 node_modules，安装结束自动清理npm缓存目录",
+					"command": "sh -c 'cd /storage/emulated/0/WebHTV/iptv && mkdir -p .npm_cache/_logs .npm_cache/tmp && N=$(dirname \"$NODE_BIN\")/../lib/npm-cli/bin/npm-cli.js && PUPPETEER_SKIP_DOWNLOAD=true && export npm_config_registry=https://registry.npmmirror.com && export npm_config_cache=$(pwd)/.npm_cache && export npm_config_prefix=$(pwd)/.npm_cache && node \"$N\" install --omit=dev --bin-links=false --no-audit --no-fund && rm -rf .npm_cache'",
 					"auto_execute": false,
 					"show_output": true
 				},
@@ -145,6 +153,14 @@
 							"value": "http://127.0.0.1:7789/health"
 						}
 					]
+				},
+				{
+					"id": "ocr_deps",
+					"name": "安装ocr依赖",
+					"description": "重装依赖 node_modules，安装结束自动清理npm缓存目录",
+					"command": "sh -c 'cd /storage/emulated/0/WebHTV/ocr-node && mkdir -p .npm_cache/_logs .npm_cache/tmp && N=$(dirname \"$NODE_BIN\")/../lib/npm-cli/bin/npm-cli.js && PUPPETEER_SKIP_DOWNLOAD=true && export npm_config_registry=https://registry.npmmirror.com && export npm_config_cache=$(pwd)/.npm_cache && export npm_config_prefix=$(pwd)/.npm_cache && node \"$N\" install --omit=dev --bin-links=false --no-audit --no-fund && rm -rf .npm_cache'",
+					"auto_execute": false,
+					"show_output": true
 				},
 				{
 					"auto_execute": false,
@@ -368,14 +384,6 @@
 							"type": "text"
 						}
 					]
-				},
-				{
-					"id": "server1",
-					"name": "启动 央视频js",
-					"description": "央视频备用",
-					"command": "cd {sdcard}/WebHTV/py && node ysp.js",
-					"auto_execute": false,
-					"show_output": false
 				},
 				{
 					"id": "server",
