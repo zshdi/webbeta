@@ -398,10 +398,7 @@ public final class LabCommandSheet implements LabRunner.OutputListener {
         LabRunner.run(activity, item, command, vars, this);
         running = true;
         syncRunning();
-        if (!command.isShowOutput()) {
-            // 后台命令照样有自己的终端窗，这里只提示一句日志去哪看
-            Toast.makeText(activity, "已在终端窗口运行: " + command.name, Toast.LENGTH_SHORT).show();
-        }
+        // 已打开该命令的终端窗，无需再 toast 提示
         if (dialog != null && dialog.isShowing()) dialog.dismiss();
         if (callback != null) callback.onChanged();
     }
