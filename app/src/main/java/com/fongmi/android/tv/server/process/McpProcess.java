@@ -214,7 +214,7 @@ public class McpProcess implements Process {
         tools.add(tool("local_source_registry", "本地脚本源注册表：action=list 列出常驻源，add/remove 同 site_add/site_remove。参数 action，path，refresh。", new String[0]));
         tools.add(tool("playback_control", "复用播放服务控制播放：action=play/pause/stop/prev/next/replay/repeat。对原生播放内核有效；webview:// 壳请用 player_shell_control。", new String[]{"action"}));
         tools.add(tool("playback_start",
-                "从零启播一个地址：url 必填，支持 m3u8/mp4/直链（走播放内核，可带 headers/片名/进度，冷启动自动初始化服务）与 webview://（走播放页 WebViewPlayer 壳，自动全屏）。可选 title(片名)、headers(请求头对象)、startPositionMs(起播进度)。",
+                "从零启播一个地址：url 必填。统一走官方推送入口打开播放页（有画面）并建立播放历史，webview:// 自动全屏。可选 title(片名)。注意：此模式为保证画面与历史，忽略 headers/startPositionMs，UA/Cookie 请写进 URL 或站点配置。",
                 new String[]{"url"}));
         tools.add(tool("player_service_init",
                 "显式初始化/校验播放服务，幂等。冷启动第一调用可避免首次起播报错。返回 ready、serviceRunning、playerState。无参数。",
@@ -262,6 +262,9 @@ public class McpProcess implements Process {
                 "读取核心设置项当前值。参数 key=键名(debugLog/devMcp/language/siteMode/playerType/ua/doh/adblock/themeMode/syncMode 等，支持模糊匹配)。用于确认开关是否被误设。",
                 new String[]{"key"}));
         tools.add(tool("setting_dump", "导出所有可安全读取的核心设置快照(调试/语言/播放/网络/主题/同步/广告等)", new String[0]));
+        tools.add(tool("setting_set",
+                "修改一个核心设置项并立即生效。key 白名单：debugLog/devMcp/adblock/incognito/cspWarmup/webHomeExtension/compactEpisodeTitle/playbackArtworkWall(布尔,value=true/false)；siteMode/syncMode/themeMode(整数,value=0/1/2...)；ua/doh(字符串)。返回变更前后值。用 setting_get/dump 查看当前值。",
+                new String[]{"key", "value"}));
         tools.add(tool("app_state", "查看 App 运行状态：前台状态/当前Activity/启动耗时/内存使用/WebView 数量", new String[0]));
         tools.add(tool("playback_state", "查看当前播放器状态：内核/播放状态/缓冲/进度/时长/解码器/最后一次错误。播放不正常时先看这里。", new String[0]));
         tools.add(tool("startup_timeline", "冷启动排障：进程启动至今耗时、配置加载状态、当前 Activity、启动阶段调试日志。", new String[0]));
@@ -360,13 +363,13 @@ public class McpProcess implements Process {
             case "playback_start":
                 a.add(new String[]{"url", "string", "必填。m3u8/mp4/直链或 webview:// 地址"});
                 a.add(new String[]{"title", "string", "可选片名"});
-                a.add(new String[]{"headers", "object", "可选请求头，如 {\"User-Agent\":\"...\",\"Referer\":\"...\"}"});
-                a.add(new String[]{"startPositionMs", "number", "可选起播进度(毫秒)"});
+                a.add(new String[]{"headers", "object", "兼容参数，当前推送链路忽略；UA/Cookie 请写进 URL 或站点配置"});
+                a.add(new String[]{"startPositionMs", "number", "兼容参数，当前推送链路忽略；进度用播放器控件调整"});
                 break;
             case "player_service_init":
                 break;
             case "push_play_url":
-                a.add(new String[]{"url", "string", "必填。要后台起播的 URL"});
+                a.add(new String[]{"url", "string", "必填。要推送到前台播放页起播的 URL"});
                 break;
             case "app_activity_launch":
                 a.add(new String[]{"className", "string", "完整类名或简写(如 VideoActivity)"});
@@ -422,6 +425,10 @@ public class McpProcess implements Process {
                 break;
             case "setting_get":
                 a.add(new String[]{"key", "string", "设置键名，支持模糊匹配"});
+                break;
+            case "setting_set":
+                a.add(new String[]{"key", "string", "设置键名（白名单，见工具描述）"});
+                a.add(new String[]{"value", "string/boolean/number", "新值；布尔传 true/false，枚举传整数，字符串传文本"});
                 break;
             case "crash_logs":
                 a.add(new String[]{"lines", "number", "行数，默认120"});
@@ -558,6 +565,7 @@ public class McpProcess implements Process {
                 case "config_dump": data = configDump(args); break;
                 case "setting_get": data = settingGet(args); break;
                 case "setting_dump": data = settingDump(); break;
+                case "setting_set": data = settingSet(args); break;
                 case "app_state": data = appState(); break;
                 case "playback_state": data = playbackState(); break;
                 case "startup_timeline": data = startupTimeline(); break;
@@ -1197,6 +1205,50 @@ public class McpProcess implements Process {
 
     private JsonObject settingDump() {
         return settingValues();
+    }
+
+    /** 修改一个白名单设置项并立即生效，返回变更前后值。 */
+    private JsonObject settingSet(JsonObject args) {
+        String key = str(args, "key", str(args, "name")).trim();
+        if (TextUtils.isEmpty(key)) throw new IllegalArgumentException("key 不能为空");
+        if (!args.has("value") || args.get("value").isJsonNull()) throw new IllegalArgumentException("value 不能为空");
+        JsonElement value = args.get("value");
+        JsonObject before = settingValues();
+        if (!before.has(key)) throw new IllegalArgumentException("不支持的设置项: " + key + "（可写的键见 setting_set 工具描述）");
+        String raw = value.isJsonPrimitive() ? value.getAsString() : "";
+        switch (key) {
+            case "debugLog": Setting.putDebugLog(boolArg(raw)); break;
+            case "devMcp": Setting.putDevMcp(boolArg(raw)); break;
+            case "adblock": Setting.putAdblock(boolArg(raw)); break;
+            case "incognito": Setting.putIncognito(boolArg(raw)); break;
+            case "cspWarmup": Setting.putCspWarmup(boolArg(raw)); break;
+            case "webHomeExtension": Setting.putWebHomeExtension(boolArg(raw)); break;
+            case "compactEpisodeTitle": Setting.putCompactEpisodeTitle(boolArg(raw)); break;
+            case "playbackArtworkWall": Setting.putPlaybackArtworkWall(boolArg(raw)); break;
+            case "siteMode": Setting.putSiteMode(intArg(raw)); break;
+            case "syncMode": Setting.putSyncMode(intArg(raw)); break;
+            case "themeMode": Setting.putThemeMode(intArg(raw)); break;
+            case "ua": Setting.putUa(raw); break;
+            case "doh": Setting.putDoh(raw); break;
+            default: throw new IllegalArgumentException("不支持的设置项: " + key + "（可写的键见 setting_set 工具描述）");
+        }
+        JsonObject afterAll = settingValues();
+        JsonObject data = new JsonObject();
+        data.addProperty("ok", true);
+        data.addProperty("key", key);
+        data.add("before", before.get(key));
+        data.add("after", afterAll.get(key));
+        if ("devMcp".equals(key) && !boolArg(raw)) data.addProperty("note", "已关闭 MCP 开关，后续 MCP 请求将返回 403；可用 /mcp/enable 或本工具重新开启");
+        return data;
+    }
+
+    private boolean boolArg(String raw) {
+        return "true".equalsIgnoreCase(raw) || "1".equals(raw);
+    }
+
+    private int intArg(String raw) {
+        try { return Integer.parseInt(raw.trim()); }
+        catch (Exception e) { throw new IllegalArgumentException("value 需要整数，实际=" + raw); }
     }
 
     private JsonObject settingValues() {
@@ -2206,15 +2258,13 @@ public class McpProcess implements Process {
     }
 
     /**
-     * 从零启播一个地址。普通媒体地址走播放服务（支持 headers/片名/进度）；
-     * webview:// 必须走播放页入口才能命中 {@code PlaybackActivity.startPlayer} 里的 WebViewPlayer 拦截。
+     * 从零启播一个地址。统一走官方推送播放入口，打开播放页（有 Surface 才有画面），
+     * 并由 SiteApi.PUSH 建立播放历史；webview:// 在 PlaybackActivity 内命中 WebViewPlayer 拦截。
      */
     private JsonObject playbackStart(JsonObject args) {
         String url = str(args, "url").trim();
         if (TextUtils.isEmpty(url)) throw new IllegalArgumentException("url 不能为空");
         String title = str(args, "title").trim();
-        long positionMs = parseLong(str(args, "startPositionMs", "0"), 0L);
-        if (positionMs < 0) positionMs = 0;
         final HashMap<String, String> headers = new HashMap<>();
         if (args.has("headers") && args.get("headers").isJsonObject()) {
             JsonObject h = args.getAsJsonObject("headers");
@@ -2226,39 +2276,21 @@ public class McpProcess implements Process {
         boolean web = com.fongmi.android.tv.ui.custom.WebViewPlayer.isWebViewUrl(url);
         final String finalUrl = url;
         final String finalTitle = title;
-        final long finalPosition = positionMs;
-        // 原生内核依赖播放服务已创建；冷启动（用户没进过任何播放页）时服务尚未注册，
-        // 这里先在工作线程做一次幂等初始化并等待就绪，避免 onMain 内 startService 阻塞主线程死锁。
-        final boolean serviceReady = web || ensurePlaybackService();
+        // 统一走官方推送播放入口 VideoActivity.start：它会打开播放页（有 Surface 才有画面），
+        // 并由 SiteApi.PUSH 走完整 detail/player 链建立播放历史，换线等功能随之可用。
+        // webview:// 与普通 URL 都走这条链路，PlaybackActivity 内部按 URL 类型分流。
         return onMain(() -> {
             Activity activity = App.activity();
+            if (activity == null) throw new IllegalStateException("当前没有前台 Activity，无法打开播放页");
+            String input = TextUtils.isEmpty(finalTitle) ? finalUrl : finalUrl + "|" + finalTitle;
+            com.fongmi.android.tv.ui.activity.VideoActivity.start(activity, input);
             JsonObject data = new JsonObject();
             data.addProperty("url", finalUrl);
             data.addProperty("title", finalTitle);
             data.addProperty("mode", web ? "webview" : "native");
-            if (web) {
-                if (activity == null) throw new IllegalStateException("当前没有前台 Activity，无法打开 webview:// 播放页");
-                // 走官方推送播放入口：PushParser 原样保留 webview://，最终在 PlaybackActivity
-                // 的 startPlayer 里命中 WebViewPlayer 拦截并自动全屏。标题用 push 的 |标题 约定传递。
-                String input = TextUtils.isEmpty(finalTitle) ? finalUrl : finalUrl + "|" + finalTitle;
-                com.fongmi.android.tv.ui.activity.VideoActivity.start(activity, input);
-                data.addProperty("ok", true);
-                data.addProperty("message", "已打开 webview:// 播放页（WebViewPlayer 壳）");
-                if (!headers.isEmpty()) data.addProperty("note", "webview:// 模式不接收 headers 参数，请在页面/URL 内携带 UA/Cookie");
-                return data;
-            }
-            com.fongmi.android.tv.server.Server server = com.fongmi.android.tv.server.Server.get();
-            if (server == null || server.getService() == null) throw new IllegalStateException("播放服务初始化超时");
-            androidx.media3.common.MediaMetadata metadata = new androidx.media3.common.MediaMetadata.Builder()
-                    .setTitle(TextUtils.isEmpty(finalTitle) ? finalUrl : finalTitle).build();
-            com.fongmi.android.tv.player.engine.PlaySpec spec = com.fongmi.android.tv.player.engine.PlaySpec.from(
-                    "mcp://start", finalUrl, headers, metadata);
-            server.getService().player().start(
-                    spec, 0L, true, finalPosition > 0 ? finalPosition : androidx.media3.common.C.TIME_UNSET);
             data.addProperty("ok", true);
-            data.addProperty("startPositionMs", finalPosition);
-            data.addProperty("serviceInitialized", serviceReady);
-            data.addProperty("message", "已用播放内核启播");
+            data.addProperty("message", web ? "已打开 webview:// 播放页（WebViewPlayer 壳）" : "已推送到播放页起播");
+            if (!headers.isEmpty()) data.addProperty("note", "推送链路不接收 headers/startPositionMs，请在 URL 内携带 UA/Cookie；进度可用常规播放器控件调整");
             return data;
         });
     }
