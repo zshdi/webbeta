@@ -342,7 +342,7 @@ public class McpProcess implements Process {
         switch (name) {
             case "site_add":
                 a.add(new String[]{"path", "string", "脚本绝对路径或 file:// 开头"});
-                a.add(new String[]{"persistent", "boolean", "是否常驻（重启保留）。默认跟随 App 当前『加入常驻列表』设置"});
+                a.add(new String[]{"persistent", "boolean", "是否常驻（重启保留）。别名 persist 亦可。默认跟随 App 当前『加入常驻列表』设置"});
                 a.add(new String[]{"refresh", "boolean", "是否立即刷新站点列表，默认true"});
                 break;
             case "site_remove":
@@ -826,7 +826,7 @@ public class McpProcess implements Process {
         if (full) {
             // 用搜索首条走完整播放链：search → detailContent → 首线路首集 → playerContent。
             // 中间 id/flag/episode 都从原始返回解析，并记进 steps 便于定位断点。
-            String firstId = firstSearchId(spider, wd);
+            String firstId = firstSearchId(site, wd);
             JsonObject detailStep = new JsonObject();
             detailStep.addProperty("method", "detailContent");
             detailStep.addProperty("id", firstId == null ? "" : firstId);
@@ -907,13 +907,15 @@ public class McpProcess implements Process {
         return data;
     }
 
-    /** full 模式取搜索首条的 id，供 detailContent 使用。 */
-    private String firstSearchId(Spider spider, String wd) {
+    /** full 模式取搜索首条的 id，供 detailContent 使用。复用 play_vod 一致的 SiteApi 解析路径。 */
+    private String firstSearchId(Site site, String wd) {
         try {
-            String raw = spider.searchContent(wd, false);
-            if (TextUtils.isEmpty(raw)) return null;
-            com.fongmi.android.tv.bean.Result result = com.fongmi.android.tv.bean.Result.fromJson(raw);
-            if (result != null && !result.getList().isEmpty()) return result.getList().get(0).getId();
+            com.fongmi.android.tv.bean.Result result =
+                    com.fongmi.android.tv.api.SiteApi.searchContent(site, wd, false, "1");
+            if (result != null && result.getList() != null && !result.getList().isEmpty()) {
+                com.fongmi.android.tv.bean.Vod first = result.getList().get(0);
+                return first == null ? "" : first.getId();
+            }
         } catch (Throwable ignored) {
         }
         return null;
@@ -2109,8 +2111,9 @@ public class McpProcess implements Process {
     private JsonObject siteAdd(JsonObject args) {
         String raw = str(args, "path");
         if (TextUtils.isEmpty(raw)) throw new IllegalArgumentException("path 不能为空");
-        // 常驻与否跟随用户当前设置，可用 persistent 显式覆盖；MCP 不再擅自打开常驻总开关。
-        boolean persistent = "true".equalsIgnoreCase(str(args, "persistent",
+        // 常驻与否跟随用户当前设置，可用 persistent 显式覆盖（persist 为兼容别名）；MCP 不再擅自打开常驻总开关。
+        String persistArg = args.has("persistent") ? "persistent" : "persist";
+        boolean persistent = "true".equalsIgnoreCase(str(args, persistArg,
                 com.fongmi.android.tv.setting.LocalSpiderSetting.isPersistentEnabled() ? "true" : "false"));
         String abs = new java.io.File(raw.startsWith("file://") ? raw.substring(7) : raw).getAbsolutePath();
         boolean refresh = "true".equalsIgnoreCase(str(args, "refresh", "true"));
