@@ -262,6 +262,14 @@ public class McpProcess implements Process {
         tools.add(tool("lab_run",
                 "在实验室环境执行一条任意 shell 命令并同步返回输出。command=命令；可选 item=实验室条目名(如 node)，指定后复用该条目的 PATH/LD_LIBRARY_PATH/NODE_PATH 等环境(跑 node/python 强烈建议指定)；timeoutMs(默认15000,上限60000)、maxChars(默认12000)、killOnTimeout。常驻命令超时返回 stillRunning=true 且保留进程。这是开发模式下的命令执行能力。",
                 new String[]{"command"}));
+        tools.add(tool("lab_config_get",
+                "读取实验室当前生效的 lab.json 全文(等同实验室铅笔编辑器的读取)。返回 text/path/source；大配置可用 maxChars 截断(默认全文)。改配置前先 get 备份。", new String[0]));
+        tools.add(tool("lab_config_set",
+                "用完整 JSON 文本覆盖写入 lab.json 并立即 reload(等同铅笔编辑器保存)。text=完整配置文本。危险：会整份替换，务必先用 lab_config_get 取全文再改，或优先用 lab_config_patch 做局部修改。写入前自动备份到 lab.json.mcp.bak。",
+                new String[]{"text"}));
+        tools.add(tool("lab_config_patch",
+                "结构化局部修改 lab.json(免整份重写)：按 item 条目名定位，支持 action=set_field(改字段)/set_command(改指定命令的 command)/add_command/remove_command。item=条目名；字段类传 field+value；命令类传 commandId(可选)、command/name/description/commandJson。修改后自动写回并 reload，写入前备份。",
+                new String[]{"item", "action"}));
 
         tools.add(tool("diagnose",
                 "综合运行诊断：App版本/渠道、设备/Android版本、网络IP、前后台状态、当前Activity、配置状态(订阅URL/站点数/解析数/首页站)、调试日志开关与版本、代理端口、缓存路径、最近崩溃摘要。定位软件问题第一站。", new String[0]));
@@ -442,6 +450,22 @@ public class McpProcess implements Process {
                 a.add(new String[]{"maxChars", "number", "返回输出最大字符数，默认12000，超出截断尾部"});
                 a.add(new String[]{"killOnTimeout", "boolean", "超时是否杀掉进程，默认 false（保留常驻进程）"});
                 break;
+            case "lab_config_get":
+                a.add(new String[]{"maxChars", "number", "返回文本最大字符数，默认全量；仅用于快速预览"});
+                break;
+            case "lab_config_set":
+                a.add(new String[]{"text", "string", "完整 lab.json 文本"});
+                break;
+            case "lab_config_patch":
+                a.add(new String[]{"item", "string", "条目名(如 ocr/node)"});
+                a.add(new String[]{"action", "string", "set_field/set_command/add_command/remove_command"});
+                a.add(new String[]{"field", "string", "set_field 的字段名(如 info/version/binary_path)"});
+                a.add(new String[]{"value", "string", "set_field 的新值(字符串；布尔/数字按字段类型解析)"});
+                a.add(new String[]{"commandId", "string", "命令 id：set_command/remove_command 用"});
+                a.add(new String[]{"command", "string", "set_command/add_command 的 shell 命令"});
+                a.add(new String[]{"name", "string", "add_command 的命令显示名"});
+                a.add(new String[]{"commandJson", "string", "add_command 的完整命令对象 JSON(优先于逐字段)"});
+                break;
             case "config_dump":
                 a.add(new String[]{"type", "string", "配置类型 vod/live/wall/all，默认 all"});
                 break;
@@ -585,6 +609,9 @@ public class McpProcess implements Process {
                 case "debug_set_category": data = debugSetCategory(args); break;
                 case "debug_log_add": data = debugLogAdd(args); break;
                 case "lab_run": data = labRun(args); break;
+                case "lab_config_get": data = labConfigGet(args); break;
+                case "lab_config_set": data = labConfigSet(args); break;
+                case "lab_config_patch": data = labConfigPatch(args); break;
                 case "diagnose": data = diagnose(); break;
                 case "config_dump": data = configDump(args); break;
                 case "setting_get": data = settingGet(args); break;
@@ -1124,6 +1151,205 @@ public class McpProcess implements Process {
             if (item.name.equals(name) || item.name.equalsIgnoreCase(name)) return item;
         }
         return null;
+    }
+
+    // ---------------------------------------------------------------- 实验室配置编辑（等同铅笔编辑器）
+    /** MCP 视角的 lab.json 固定位置：沙箱 root()/lab.json，与 readFile/writeFile 工具一致。 */
+    private File labConfigFile() {
+        return new File(root(), "lab.json");
+    }
+
+    /** 读取沙箱 root()/lab.json 文本。 */
+    private String labConfigText() {
+        File file = labConfigFile();
+        if (!file.isFile()) throw new IllegalStateException("未找到 lab.json: " + file);
+        try {
+            return new String(java.nio.file.Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8);
+        } catch (Exception e) {
+            throw new RuntimeException("读取 lab.json 失败: " + e.getMessage(), e);
+        }
+    }
+
+    private JsonObject labConfigGet(JsonObject args) {
+        File file = labConfigFile();
+        String text = labConfigText();
+        int maxChars = parseInt(str(args, "maxChars", "0"), 0);
+        boolean truncated = maxChars > 0 && text.length() > maxChars;
+        JsonObject data = new JsonObject();
+        data.addProperty("path", file.getAbsolutePath());
+        data.addProperty("length", text.length());
+        data.addProperty("truncated", truncated);
+        data.addProperty("text", truncated ? text.substring(0, maxChars) : text);
+        return data;
+    }
+
+    /** 写入 lab.json（本地化）并 reload；写入前备份原文件。 */
+    private JsonObject labConfigWrite(String text) {
+        if (TextUtils.isEmpty(text)) throw new IllegalArgumentException("配置内容为空");
+        // 先验证 JSON 合法，避免写坏配置
+        try {
+            JsonParser.parseString(text).getAsJsonObject();
+        } catch (Exception e) {
+            throw new IllegalArgumentException("JSON 非法，拒绝写入: " + e.getMessage());
+        }
+        File target = labConfigFile();
+        File parent = target.getParentFile();
+        if (parent != null && !parent.exists() && !parent.mkdirs()) throw new RuntimeException("无法创建目录: " + parent);
+        if (target.isFile()) {
+            try {
+                java.nio.file.Files.copy(target.toPath(), new File(target.getAbsolutePath() + ".mcp.bak").toPath(),
+                        java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            } catch (Exception ignored) {
+            }
+        }
+        try (FileWriter out = new FileWriter(target, false)) {
+            out.write(text);
+            out.flush();
+        } catch (Exception e) {
+            throw new RuntimeException("写入 lab.json 失败: " + e.getMessage(), e);
+        }
+        LabConfig.get().setSource(LabConfig.SOURCE_LOCAL);
+        LabConfig.get().setLocalPath(target.getAbsolutePath());
+        LabConfig.get().reload(null);
+        JsonObject data = new JsonObject();
+        data.addProperty("ok", true);
+        data.addProperty("path", target.getAbsolutePath());
+        data.addProperty("backup", target.getAbsolutePath() + ".mcp.bak");
+        data.addProperty("length", text.length());
+        return data;
+    }
+
+    private JsonObject labConfigSet(JsonObject args) {
+        return labConfigWrite(str(args, "text"));
+    }
+
+    /** 结构化局部修改：按 item 名定位，改字段或命令，避免整份重写。 */
+    private JsonObject labConfigPatch(JsonObject args) {
+        String itemName = str(args, "item");
+        String action = str(args, "action", "").trim();
+        if (TextUtils.isEmpty(itemName)) throw new IllegalArgumentException("item 不能为空");
+
+        String text = labConfigText();
+        JsonObject root;
+        try {
+            root = JsonParser.parseString(text).getAsJsonObject();
+        } catch (Exception e) {
+            throw new IllegalStateException("当前 lab.json 非法，无法 patch: " + e.getMessage());
+        }
+        com.google.gson.JsonArray lists = root.getAsJsonArray("lists");
+        if (lists == null) throw new IllegalStateException("lab.json 缺少 lists 数组");
+
+        JsonObject target = null;
+        for (com.google.gson.JsonElement el : lists) {
+            if (!el.isJsonObject()) continue;
+            JsonObject obj = el.getAsJsonObject();
+            com.google.gson.JsonElement n = obj.get("name");
+            if (n != null && n.isJsonPrimitive() && itemName.equals(n.getAsString())) { target = obj; break; }
+        }
+        if (target == null) throw new IllegalArgumentException("未找到条目: " + itemName + "（可用 lab_config_get 查看条目名）");
+
+        StringBuilder change = new StringBuilder();
+        switch (action) {
+            case "set_field": {
+                String field = str(args, "field");
+                String value = str(args, "value");
+                if (TextUtils.isEmpty(field)) throw new IllegalArgumentException("set_field 需要 field");
+                com.google.gson.JsonElement old = target.get(field);
+                // 保持原字段类型：布尔/数字按原类型解析，其它一律字符串
+                if (old != null && old.isJsonPrimitive()) {
+                    com.google.gson.JsonPrimitive p = old.getAsJsonPrimitive();
+                    if (p.isBoolean()) target.addProperty(field, "true".equalsIgnoreCase(value));
+                    else if (p.isNumber()) target.addProperty(field, parseDouble(value, 0));
+                    else target.addProperty(field, value);
+                } else {
+                    target.addProperty(field, value);
+                }
+                change.append("字段 ").append(field).append("=").append(value);
+                break;
+            }
+            case "set_command": {
+                String cid = str(args, "commandId");
+                String cmd = str(args, "command");
+                String name = str(args, "name");
+                String desc = str(args, "description");
+                if (TextUtils.isEmpty(cmd) && TextUtils.isEmpty(name) && TextUtils.isEmpty(desc))
+                    throw new IllegalArgumentException("set_command 需要 command/name/description 至少一项");
+                JsonObject command = findLabCommand(target, cid);
+                if (command == null) throw new IllegalArgumentException("未找到命令 id=" + cid + "（可用 lab_config_get 查看）");
+                if (!TextUtils.isEmpty(cmd)) command.addProperty("command", cmd);
+                if (!TextUtils.isEmpty(name)) command.addProperty("name", name);
+                if (!TextUtils.isEmpty(desc)) command.addProperty("description", desc);
+                change.append("命令 ").append(cid).append(" 已更新");
+                break;
+            }
+            case "add_command": {
+                String commandJson = str(args, "commandJson");
+                JsonObject command;
+                if (!TextUtils.isEmpty(commandJson)) {
+                    try { command = JsonParser.parseString(commandJson).getAsJsonObject(); }
+                    catch (Exception e) { throw new IllegalArgumentException("commandJson 非法: " + e.getMessage()); }
+                } else {
+                    String cmd = str(args, "command");
+                    String name = str(args, "name");
+                    if (TextUtils.isEmpty(cmd) || TextUtils.isEmpty(name))
+                        throw new IllegalArgumentException("add_command 需要 name 和 command（或 commandJson）");
+                    command = new JsonObject();
+                    command.addProperty("id", str(args, "commandId", "mcp_" + System.currentTimeMillis()));
+                    command.addProperty("name", name);
+                    command.addProperty("command", cmd);
+                    String desc = str(args, "description");
+                    if (!TextUtils.isEmpty(desc)) command.addProperty("description", desc);
+                }
+                com.google.gson.JsonArray commands = target.getAsJsonArray("commands");
+                if (commands == null) { commands = new com.google.gson.JsonArray(); target.add("commands", commands); }
+                commands.add(command);
+                change.append("新增命令 ").append(command.get("id"));
+                break;
+            }
+            case "remove_command": {
+                String cid = str(args, "commandId");
+                if (TextUtils.isEmpty(cid)) throw new IllegalArgumentException("remove_command 需要 commandId");
+                com.google.gson.JsonArray commands = target.getAsJsonArray("commands");
+                if (commands == null) throw new IllegalArgumentException("条目无 commands");
+                boolean removed = false;
+                for (int i = commands.size() - 1; i >= 0; i--) {
+                    com.google.gson.JsonElement el = commands.get(i);
+                    if (el.isJsonObject() && el.getAsJsonObject().get("id") != null
+                            && cid.equals(el.getAsJsonObject().get("id").getAsString())) {
+                        commands.remove(i);
+                        removed = true;
+                    }
+                }
+                if (!removed) throw new IllegalArgumentException("未找到命令 id=" + cid);
+                change.append("删除命令 ").append(cid);
+                break;
+            }
+            default:
+                throw new IllegalArgumentException("未知 action: " + action + "（set_field/set_command/add_command/remove_command）");
+        }
+
+        JsonObject result = labConfigWrite(GSON.toJson(root));
+        result.addProperty("item", itemName);
+        result.addProperty("action", action);
+        result.addProperty("change", change.toString());
+        return result;
+    }
+
+    /** 在条目的 commands 数组里按 id 找命令对象。 */
+    private JsonObject findLabCommand(JsonObject item, String cid) {
+        com.google.gson.JsonArray commands = item.getAsJsonArray("commands");
+        if (commands == null || TextUtils.isEmpty(cid)) return null;
+        for (com.google.gson.JsonElement el : commands) {
+            if (!el.isJsonObject()) continue;
+            JsonObject obj = el.getAsJsonObject();
+            com.google.gson.JsonElement id = obj.get("id");
+            if (id != null && id.isJsonPrimitive() && cid.equals(id.getAsString())) return obj;
+        }
+        return null;
+    }
+
+    private double parseDouble(String value, double def) {
+        try { return Double.parseDouble(value); } catch (Exception e) { return def; }
     }
 
     private DiagnosticCategories.Category categoryCategory(String name) {
