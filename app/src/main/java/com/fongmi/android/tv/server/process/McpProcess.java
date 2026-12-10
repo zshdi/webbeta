@@ -16,6 +16,9 @@ import com.fongmi.android.tv.api.config.VodConfig;
 import com.fongmi.android.tv.api.loader.BaseLoader;
 import com.fongmi.android.tv.bean.Parse;
 import com.fongmi.android.tv.bean.Site;
+import com.fongmi.android.tv.lab.LabConfig;
+import com.fongmi.android.tv.lab.LabModels;
+import com.fongmi.android.tv.lab.LabRunner;
 import com.fongmi.android.tv.server.impl.Process;
 import com.fongmi.android.tv.setting.Setting;
 import com.fongmi.android.tv.utils.AppVersion;
@@ -256,6 +259,9 @@ public class McpProcess implements Process {
         tools.add(tool("debug_log_add",
                 "手动写一条调试日志标记关键节点。参数 tag=标签，message=内容。",
                 new String[]{"tag", "message"}));
+        tools.add(tool("lab_run",
+                "在实验室环境执行一条任意 shell 命令并同步返回输出。command=命令；可选 item=实验室条目名(如 node)，指定后复用该条目的 PATH/LD_LIBRARY_PATH/NODE_PATH 等环境(跑 node/python 强烈建议指定)；timeoutMs(默认15000,上限60000)、maxChars(默认12000)、killOnTimeout。常驻命令超时返回 stillRunning=true 且保留进程。这是开发模式下的命令执行能力。",
+                new String[]{"command"}));
 
         tools.add(tool("diagnose",
                 "综合运行诊断：App版本/渠道、设备/Android版本、网络IP、前后台状态、当前Activity、配置状态(订阅URL/站点数/解析数/首页站)、调试日志开关与版本、代理端口、缓存路径、最近崩溃摘要。定位软件问题第一站。", new String[0]));
@@ -429,6 +435,13 @@ public class McpProcess implements Process {
                 a.add(new String[]{"tag", "string", "日志标签"});
                 a.add(new String[]{"message", "string", "日志内容"});
                 break;
+            case "lab_run":
+                a.add(new String[]{"command", "string", "要执行的 shell 命令"});
+                a.add(new String[]{"item", "string", "实验室条目名(如 node)，复用其环境；缺省用最小环境"});
+                a.add(new String[]{"timeoutMs", "number", "等待毫秒，默认15000，上限60000；常驻命令超时返回 stillRunning"});
+                a.add(new String[]{"maxChars", "number", "返回输出最大字符数，默认12000，超出截断尾部"});
+                a.add(new String[]{"killOnTimeout", "boolean", "超时是否杀掉进程，默认 false（保留常驻进程）"});
+                break;
             case "config_dump":
                 a.add(new String[]{"type", "string", "配置类型 vod/live/wall/all，默认 all"});
                 break;
@@ -571,6 +584,7 @@ public class McpProcess implements Process {
                 case "debug_set_enabled": data = debugSetEnabled(args); break;
                 case "debug_set_category": data = debugSetCategory(args); break;
                 case "debug_log_add": data = debugLogAdd(args); break;
+                case "lab_run": data = labRun(args); break;
                 case "diagnose": data = diagnose(); break;
                 case "config_dump": data = configDump(args); break;
                 case "setting_get": data = settingGet(args); break;
@@ -1036,6 +1050,80 @@ public class McpProcess implements Process {
         String message = str(args, "message");
         DebugLogStore.addRaw(tag, message);
         return ok("已写入调试日志 [" + tag + "] " + message);
+    }
+
+    /** 在实验室环境执行任意命令并同步等待输出；常驻命令超时返回 stillRunning，不杀进程。 */
+    private JsonObject labRun(JsonObject args) {
+        String command = str(args, "command");
+        if (TextUtils.isEmpty(command)) throw new IllegalArgumentException("command 不能为空");
+        int timeoutMs = Math.max(1, Math.min(60000, parseInt(str(args, "timeoutMs", "15000"), 15000)));
+        int maxChars = Math.max(512, Math.min(120000, parseInt(str(args, "maxChars", "12000"), 12000)));
+        boolean killOnTimeout = "true".equalsIgnoreCase(str(args, "killOnTimeout", "false"));
+
+        String itemName = str(args, "item");
+        LabModels.Item item = findLabItem(itemName);
+        boolean usingConfiguredItem = item != null;
+        if (item == null) {
+            item = new LabModels.Item();
+            item.name = "mcp";
+            item.runtime = "android";
+        }
+        String key = "mcp/" + UUID.randomUUID().toString();
+        final CountDownLatch done = new CountDownLatch(1);
+        final AtomicReference<Integer> exitCode = new AtomicReference<>(null);
+        LabRunner.OutputListener listener = new LabRunner.OutputListener() {
+            @Override public void onOutput(String text) { /* 非阻塞：输出统一事后从 getLog 读 */ }
+            @Override public void onExit(int code) { exitCode.set(code); done.countDown(); }
+        };
+
+        if (LabRunner.runCustom(App.get(), item, command, null, key, listener) == null)
+            throw new IllegalStateException("实验室命令启动失败（见实验室日志）");
+
+        boolean stillRunning = false;
+        Integer code = null;
+        try {
+            stillRunning = !done.await(timeoutMs, TimeUnit.MILLISECONDS);
+            code = exitCode.get();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            stillRunning = true;
+        }
+        if (stillRunning && killOnTimeout) LabRunner.stop(key);
+
+        String fullOutput = LabRunner.getLog(key);
+        boolean truncated = fullOutput.length() > maxChars;
+        String output = truncated ? fullOutput.substring(fullOutput.length() - maxChars) : fullOutput;
+
+        JsonObject data = new JsonObject();
+        data.addProperty("ok", true);
+        data.addProperty("command", command);
+        data.addProperty("key", key);
+        data.addProperty("item", item.name);
+        data.addProperty("itemMatched", usingConfiguredItem);
+        data.addProperty("stillRunning", stillRunning);
+        if (stillRunning && code == null) data.add("exitCode", JsonNull.INSTANCE);
+        else data.addProperty("exitCode", code == null ? -1 : code);
+        data.addProperty("output", output);
+        data.addProperty("truncated", truncated);
+        return data;
+    }
+
+    /** 按条目名从当前生效的实验室配置里找 Item，找不到返回 null（由调用方回退最小环境）。 */
+    private LabModels.Item findLabItem(String name) {
+        if (TextUtils.isEmpty(name)) return null;
+        java.util.List<LabModels.Item> pools = new ArrayList<>();
+        LabModels.LabRoot root = LabConfig.get().getLabRoot();
+        if (root != null && root.lists != null) pools.addAll(root.lists);
+        try {
+            java.util.List<LabModels.Item> imported = LabConfig.get().loadImported();
+            if (imported != null) pools.addAll(imported);
+        } catch (Exception ignored) {
+        }
+        for (LabModels.Item item : pools) {
+            if (item == null || item.name == null) continue;
+            if (item.name.equals(name) || item.name.equalsIgnoreCase(name)) return item;
+        }
+        return null;
     }
 
     private DiagnosticCategories.Category categoryCategory(String name) {
