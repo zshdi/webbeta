@@ -1329,6 +1329,9 @@ public class McpProcess implements Process {
             data.addProperty("active", true);
             data.addProperty("kernel", safeGet(pm::getPlayerText));
             data.addProperty("traceId", safeGet(pm::getPlaybackTraceId));
+            // key 是播放会话归属令牌（PlaybackActivity.isOwner 比较的就是它）。playback_start 直接用内核
+            // 起播后，需对比此 key 与播放页 getHistoryKey，确认页面是否认领（否则无画面、进度不落库）。
+            data.addProperty("key", safeGet(pm::getKey));
             data.addProperty("url", safeGet(pm::getUrl));
             int state = pm.getPlaybackState();
             data.addProperty("state", state);
