@@ -121,7 +121,7 @@ public class Action implements Process {
     private void onPush(Map<String, String> params) {
         String url = params.get("url");
         if (TextUtils.isEmpty(url)) return;
-        ServerEvent.pushBackground(url);
+        ServerEvent.push(url);
     }
 
     private void onSearch(Map<String, String> params) {

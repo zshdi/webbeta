@@ -223,7 +223,7 @@ public class McpProcess implements Process {
                 "一键播放：给 siteKey + 影片名(name)或 vodId，内部自动 searchContent(可选)→detailContent→选线路(flag)→选集(episode)→playerContent→起播，并把每步链路数据带回来便于定位。episode 数字=第N集(0起)，字符串=集名精确匹配；flag 可选线路名(默认第一条)。可选 keyword 覆盖搜索词。",
                 new String[]{"siteKey"}));
         tools.add(tool("push_play_url",
-                "后台直接起播一个 URL（等同 /action?do=push 的正确封装）：url 必填。会确保播放服务就绪后起播；webview:// 走 EventBus 切播放页。返回 accepted。",
+                "推送一个 URL 到前台播放页起播（等同 /action?do=push）：url 必填。经 EventBus 让首页切到播放页，有画面。返回 accepted。",
                 new String[]{"url"}));
         tools.add(tool("app_activity_launch",
                 "App 内反射启动 Activity（绕过系统 am start 限制）：className 必填，支持完整类名或简写(如 VideoActivity/HomeActivity 自动补全 ui.activity 包)。可选 extras(对象，string/number/boolean)。需有前台 Activity。",
@@ -2282,17 +2282,17 @@ public class McpProcess implements Process {
         throw new IllegalStateException("播放服务初始化超时（startService 已发出，5s 内未注册）");
     }
 
-    /** 后台直接起播一个 URL（MCP 封装，等同 /action?do=push 的正确实现）。 */
+    /** 推送一个 URL 到前台播放页起播（MCP 封装，等同 /action?do=push）。 */
     private JsonObject pushPlayUrl(JsonObject args) {
         String url = str(args, "url").trim();
         if (TextUtils.isEmpty(url)) throw new IllegalArgumentException("url 不能为空");
-        com.fongmi.android.tv.event.ServerEvent.pushBackground(url);
+        com.fongmi.android.tv.event.ServerEvent.push(url);
         JsonObject data = new JsonObject();
         data.addProperty("ok", true);
         data.addProperty("accepted", true);
         data.addProperty("url", url);
-        data.addProperty("mode", com.fongmi.android.tv.ui.custom.WebViewPlayer.isWebViewUrl(url) ? "webview-eventbus" : "background-native");
-        data.addProperty("message", "推送已受理，后台正在起播");
+        data.addProperty("mode", "foreground");
+        data.addProperty("message", "已推送到前台播放页");
         return data;
     }
 

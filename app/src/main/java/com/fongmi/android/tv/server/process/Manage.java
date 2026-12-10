@@ -218,7 +218,7 @@ public class Manage implements Process {
         }
         if ("push".equals(action)) {
             String playUrl = params.get("url");
-            if (!TextUtils.isEmpty(playUrl)) ServerEvent.pushBackground(playUrl);
+            if (!TextUtils.isEmpty(playUrl)) ServerEvent.push(playUrl);
             return Nano.ok();
         }
         return Nano.ok();
