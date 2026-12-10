@@ -46,6 +46,9 @@ public final class LabRunner {
 
     /** 每条命令镜像到调试日志的错误行数上限，防止高频输出冲垮诊断缓冲。 */
     private static final int LAB_ERROR_LINES_LIMIT = 32;
+    /** 命令失败时兜底 dump 的输出行数/字符数：不依赖关键词命中，保证失败现场一定可见。 */
+    private static final int LAB_FAIL_DUMP_LINES = 40;
+    private static final int LAB_FAIL_DUMP_CHARS = 8000;
     private static final Map<String, java.util.concurrent.atomic.AtomicInteger> LAB_ERROR_LINES = new ConcurrentHashMap<>();
     /** 一次 emitOutput 块内可能被拆成半行，残留的尾部留到下一块拼接后再判断。 */
     private static final Map<String, StringBuilder> LAB_ERROR_TAIL = new ConcurrentHashMap<>();
@@ -645,6 +648,34 @@ public final class LabRunner {
         }
     }
 
+    /**
+     * 命令失败时的兜底：把已收集输出的尾部按行写进调试日志。
+     * 不依赖 {@link #isLabErrorLine(String)} 的关键词，避免非标准报错（如 sh 的
+     * "node: No such file or directory"、改动依赖目录后的 ERR_MODULE_NOT_FOUND 变体）被漏掉。
+     * 仅在实验室分类开启时工作，且控制在行数/字符上限内，防止冲垮诊断缓冲。
+     */
+    private static void dumpFailureOutput(String key, StringBuilder log) {
+        if (!labLogEnabled() || log == null) return;
+        String output;
+        synchronized (log) { output = log.toString(); }
+        if (output.trim().isEmpty()) return;
+        String[] lines = output.split("\\r?\\n", -1);
+        int from = Math.max(0, lines.length - LAB_FAIL_DUMP_LINES);
+        StringBuilder block = new StringBuilder();
+        for (int i = from; i < lines.length; i++) {
+            String line = lines[i];
+            if (line.isEmpty()) continue;
+            if (block.length() + line.length() > LAB_FAIL_DUMP_CHARS) {
+                block.append("\n[输出过长，已截断]");
+                break;
+            }
+            if (block.length() > 0) block.append('\n');
+            block.append(line);
+        }
+        if (block.length() == 0) return;
+        DebugLogStore.add("lab", "[lab] " + key + " 失败输出(尾部):\n" + block);
+    }
+
     /** 收到一段输出：广播给所有订阅者（各命令自己的终端窗）+ 落盘 + 进内存缓冲。 */
     private static void emitOutput(String key, StringBuilder log, String text) {
         if (text == null || text.isEmpty()) return;
@@ -710,12 +741,18 @@ public final class LabRunner {
                 }
                 if (daemon) {
                     broadcastOutput(key, "\n[命令已转入后台运行]\n");
-                    if (code != 0 && labLogEnabled()) DebugLogStore.add("lab", "[lab] " + key + " 转入后台，启动进程退出码 " + code);
+                    if (code != 0 && labLogEnabled()) {
+                        dumpFailureOutput(key, log);
+                        DebugLogStore.add("lab", "[lab] " + key + " 转入后台，启动进程退出码 " + code);
+                    }
                     LabProcManager.updateService();
                 } else {
                     LabProcManager.untrack(key);
                     LabProcManager.updateService();
-                    if (code != 0 && labLogEnabled()) DebugLogStore.add("lab", "[lab] " + key + " 退出码 " + code);
+                    if (code != 0 && labLogEnabled()) {
+                        dumpFailureOutput(key, log);
+                        DebugLogStore.add("lab", "[lab] " + key + " 退出码 " + code);
+                    }
                     broadcastExit(key, code);
                 }
             } catch (InterruptedException ignored) {
