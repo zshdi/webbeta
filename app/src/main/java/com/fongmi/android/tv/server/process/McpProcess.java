@@ -2068,26 +2068,43 @@ public class McpProcess implements Process {
                 newFlag = names.get(target);
             }
 
-            // 在当前源的同一线路里按集名/序号定位对应 episode，保持"同一集换线"。
+            // 跨线路定位同一集：不同线路的集名/集 URL 往往不同（如"HD国语"vs"国语中字"、
+            // /py/515567-1-1.html vs /py/515567-2-1.html），按集名或旧 URL 在新线路里通常都匹配不到。
+            // 正确口径是"当前集在原线路里的序号"，换线后取新线路同序号的集；先按 URL/集名精确匹配，
+            // 都不中再按序号兜底。绝不能拿旧线路的集 URL 直接去新线路 playerContent，那会解析出旧线路。
             com.fongmi.android.tv.bean.Flag selected = flags.get(target);
             String episodeUrl = history.getEpisodeUrl();
             String episodeName = history.getVodRemarks();
             java.util.List<com.fongmi.android.tv.bean.Episode> episodes = selected == null ? null : selected.getEpisodes();
-            String playId = episodeUrl;
+            int currentIndex = -1;
+            for (int i = 0; i < flags.size(); i++) {
+                com.fongmi.android.tv.bean.Flag f = flags.get(i);
+                if (f == null || !f.getFlag().equalsIgnoreCase(currentFlag)) continue;
+                java.util.List<com.fongmi.android.tv.bean.Episode> cur = f.getEpisodes();
+                if (cur == null) break;
+                for (int j = 0; j < cur.size(); j++) {
+                    com.fongmi.android.tv.bean.Episode e = cur.get(j);
+                    if (e == null) continue;
+                    if (!TextUtils.isEmpty(episodeUrl) && episodeUrl.equals(e.getUrl())) { currentIndex = j; break; }
+                    if (!TextUtils.isEmpty(episodeName) && episodeName.equals(e.getName())) { currentIndex = j; break; }
+                }
+                break;
+            }
+            com.fongmi.android.tv.bean.Episode match = null;
             if (episodes != null && !episodes.isEmpty()) {
-                com.fongmi.android.tv.bean.Episode match = null;
+                // 1) 先在新线路里按 URL/集名精确匹配（剧集跨线路常见）。
                 for (com.fongmi.android.tv.bean.Episode e : episodes) {
                     if (e == null) continue;
                     if (!TextUtils.isEmpty(episodeName) && episodeName.equals(e.getName())) { match = e; break; }
+                    if (!TextUtils.isEmpty(episodeUrl) && episodeUrl.equals(e.getUrl())) { match = e; break; }
                 }
-                if (match == null && !TextUtils.isEmpty(episodeUrl)) {
-                    for (com.fongmi.android.tv.bean.Episode e : episodes) {
-                        if (e != null && episodeUrl.equals(e.getUrl())) { match = e; break; }
-                    }
-                }
-                if (match != null && !TextUtils.isEmpty(match.getUrl())) playId = match.getUrl();
+                // 2) 精确匹配不到，按当前集在原线路的序号取新线路同序号（电影/各线路集名不同）。
+                if (match == null && currentIndex >= 0 && currentIndex < episodes.size()) match = episodes.get(currentIndex);
+                // 3) 新线路只有一集，直接用它。
+                if (match == null && episodes.size() == 1) match = episodes.get(0);
             }
-            if (TextUtils.isEmpty(playId)) throw new IllegalStateException("无法确定当前集在新线路下的播放地址（episodeUrl=" + episodeUrl + " episodeName=" + episodeName + "）");
+            String playId = match != null ? match.getUrl() : episodeUrl;
+            if (TextUtils.isEmpty(playId)) throw new IllegalStateException("无法确定当前集在新线路下的播放地址（episodeUrl=" + episodeUrl + " episodeName=" + episodeName + " currentIndex=" + currentIndex + "）");
 
             // 用源解析新线路真实播放地址。
             com.fongmi.android.tv.bean.Result result;

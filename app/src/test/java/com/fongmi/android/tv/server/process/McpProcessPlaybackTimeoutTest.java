@@ -32,4 +32,26 @@ public class McpProcessPlaybackTimeoutTest {
         assertTrue("both playbackSwitchLine and playbackStart must use the normal timeout",
                 second > normal);
     }
+
+    @Test
+    public void switchLineResolvesEpisodeByPositionAcrossFlags() throws Exception {
+        String source = Files.readString(Path.of("src/main/java/com/fongmi/android/tv/server/process/McpProcess.java"));
+
+        int method = source.indexOf("private JsonObject playbackSwitchLine(JsonObject args)");
+        assertTrue("playbackSwitchLine must exist", method >= 0);
+        int next = source.indexOf("private static int indexOfIgnoreCase", method);
+        assertTrue("playbackSwitchLine body must be bounded", next > method);
+        String body = source.substring(method, next);
+
+        // 跨线路换线必须按当前集在原线路的序号定位新线路的对应集，
+        // 不能拿旧线路的 episodeUrl 直接去新线路 playerContent（那会解析出旧线路地址）。
+        assertTrue("switch line must locate the current episode index within its original flag",
+                body.contains("currentIndex = j;"));
+        assertTrue("switch line must fall back to the new flag episode at the same position",
+                body.contains("episodes.get(currentIndex)"));
+        int match = body.indexOf("com.fongmi.android.tv.bean.Episode match = null;");
+        int playId = body.indexOf("String playId = match != null ? match.getUrl() : episodeUrl;");
+        assertTrue("switch line must derive playId from the matched episode, not raw history url",
+                match >= 0 && playId > match);
+    }
 }
