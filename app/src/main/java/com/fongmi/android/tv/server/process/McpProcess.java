@@ -69,7 +69,7 @@ public class McpProcess implements Process {
 
     private static final String PROTOCOL = "2025-06-18";
     private static final String SERVER_NAME = "webhtv-dev-mcp";
-    private static final String SERVER_VERSION = "2.5.0";
+    private static final String SERVER_VERSION = "2.6.0";
     private static final String SESSION_HEADER = "Mcp-Session-Id";
     private static final String JSON = "application/json; charset=utf-8";
     private static final Gson GSON = new Gson();
@@ -211,10 +211,13 @@ public class McpProcess implements Process {
         tools.add(tool("site_list", "列出当前所有站点(key/name/api/type/是否本地脚本源)。MCP 接管源的第一步，确认当前有哪些源。", new String[0]));
         tools.add(tool("site_add", "添加一个本地 .js/.py 脚本源(path 为绝对路径或 file:// 开头)，默认立即生效。参数 path、refresh(默认true)、persistent(可选，是否常驻，默认跟随 App 当前『加入常驻列表』设置；false 为临时加载，重启失效)。配合 site_test 测试、site_remove 删除，全程 MCP 闭环。", new String[]{"path"}));
         tools.add(tool("site_remove", "删除一个本地脚本源(path 与添加时一致)，默认立即刷新。参数 path、refresh(默认true)。", new String[]{"path"}));
-        tools.add(tool("local_source_registry", "本地脚本源注册表：action=list 列出常驻源，add/remove 同 site_add/site_remove。参数 action，path，refresh。", new String[0]));
-        tools.add(tool("playback_control", "复用播放服务控制播放：action=play/pause/stop/prev/next/replay/repeat。对原生播放内核有效；webview:// 壳请用 player_shell_control。", new String[]{"action"}));
+        tools.add(tool("local_source_registry", "本地脚本源注册表：action=list 仅列出【常驻源】（persistent=true 写入配置的），临时源(persistent=false)只在当前内存生效、不入库故查不到。add/remove 同 site_add/site_remove。参数 action，path，refresh。", new String[0]));
+        tools.add(tool("playback_control", "复用播放服务控制播放：action=play/pause/stop/prev/next/replay/repeat。对原生播放内核有效；webview:// 壳请用 player_shell_control。返回执行前后状态快照与是否生效。", new String[]{"action"}));
+        tools.add(tool("playback_seek",
+                "跳转到指定播放进度。参数 positionMs(绝对毫秒) 或 deltaMs(相对当前，可正负) 二选一；返回跳转前后位置。需已有活跃原生播放器；直播/未知时长可能被播放器夹取。",
+                new String[0]));
         tools.add(tool("playback_start",
-                "从零启播一个地址：url 必填。统一走官方推送入口打开播放页（有画面）并建立播放历史，webview:// 自动全屏。可选 title(片名)。注意：此模式为保证画面与历史，忽略 headers/startPositionMs，UA/Cookie 请写进 URL 或站点配置。",
+                "从零启播一个地址：url 必填。原生地址直接用播放内核装载数据(不依赖站点 spider/jar，稳定出画面)并打开播放页显示画面；webview:// 走官方推送入口自动全屏。可选 title(片名)、headers(UA/Cookie 等请求头)、startPositionMs(起播进度)。",
                 new String[]{"url"}));
         tools.add(tool("player_service_init",
                 "显式初始化/校验播放服务，幂等。冷启动第一调用可避免首次起播报错。返回 ready、serviceRunning、playerState。无参数。",
@@ -360,11 +363,15 @@ public class McpProcess implements Process {
             case "playback_control":
                 a.add(new String[]{"action", "string", "play/pause/stop/prev/next/replay/repeat"});
                 break;
+            case "playback_seek":
+                a.add(new String[]{"positionMs", "number", "绝对进度(毫秒)，与 deltaMs 二选一"});
+                a.add(new String[]{"deltaMs", "number", "相对当前进度(毫秒，可正负)，与 positionMs 二选一"});
+                break;
             case "playback_start":
                 a.add(new String[]{"url", "string", "必填。m3u8/mp4/直链或 webview:// 地址"});
                 a.add(new String[]{"title", "string", "可选片名"});
-                a.add(new String[]{"headers", "object", "兼容参数，当前推送链路忽略；UA/Cookie 请写进 URL 或站点配置"});
-                a.add(new String[]{"startPositionMs", "number", "兼容参数，当前推送链路忽略；进度用播放器控件调整"});
+                a.add(new String[]{"headers", "object", "可选请求头(UA/Cookie/Referer 等)，原生播放生效；webview:// 忽略"});
+                a.add(new String[]{"startPositionMs", "number", "可选起播进度(毫秒)，原生播放生效；webview:// 忽略"});
                 break;
             case "player_service_init":
                 break;
@@ -546,6 +553,7 @@ public class McpProcess implements Process {
                 case "site_remove": data = siteRemove(args); break;
                 case "local_source_registry": data = localSourceRegistry(args); break;
                 case "playback_control": data = playbackControl(args); break;
+                case "playback_seek": data = playbackSeek(args); break;
                 case "playback_start": data = playbackStart(args); break;
                 case "player_service_init": data = playerServiceInit(); break;
                 case "play_vod": data = playVod(args); break;
@@ -2239,32 +2247,120 @@ public class McpProcess implements Process {
 
     /** 复用 PlaybackService 控制播放：play/pause/stop/prev/next/replay/repeat。 */
     private JsonObject playbackControl(JsonObject args) {
-        String action = str(args, "action");
+        String action = str(args, "action").trim().toLowerCase(Locale.ROOT);
         if (TextUtils.isEmpty(action)) throw new IllegalArgumentException("action 不能为空");
+        if (!java.util.Arrays.asList("play", "pause", "stop", "prev", "next", "replay", "repeat").contains(action))
+            throw new IllegalArgumentException("未知 action: " + action + "（play/pause/stop/prev/next/replay/repeat）");
         com.fongmi.android.tv.server.Server server = com.fongmi.android.tv.server.Server.get();
         if (server == null || server.getService() == null) throw new IllegalStateException("播放服务未启动");
         final com.fongmi.android.tv.service.PlaybackService service = server.getService();
-        switch (action.toLowerCase(Locale.ROOT)) {
-            case "play": App.post(() -> service.player().play()); break;
-            case "pause": App.post(() -> service.player().pause()); break;
-            case "stop": App.post(service::dispatchStop); break;
-            case "prev": App.post(service::dispatchPrev); break;
-            case "next": App.post(service::dispatchNext); break;
-            case "replay": App.post(service::dispatchReplay); break;
-            case "repeat": App.post(service::dispatchRepeat); break;
-            default: throw new IllegalArgumentException("未知 action: " + action + "（play/pause/stop/prev/next/replay/repeat）");
+        return onMain(() -> {
+            com.fongmi.android.tv.player.PlayerManager pm = service.player();
+            if (pm == null) throw new IllegalStateException("播放服务没有可用播放器");
+            JsonObject before = controlSnapshot(pm);
+            JsonObject data = new JsonObject();
+            data.addProperty("action", action);
+            data.add("before", before);
+            // 这些控制大多经导航回调异步生效；执行后回读一次快照，让调用方看到真实结果而非仅回显 action。
+            switch (action) {
+                case "play": pm.play(); break;
+                case "pause": pm.pause(); break;
+                case "stop": service.dispatchStop(); break;
+                case "prev": service.dispatchPrev(); break;
+                case "next": service.dispatchNext(); break;
+                case "replay": service.dispatchReplay(); break;
+                case "repeat": service.dispatchRepeat(); break;
+            }
+            JsonObject after = controlSnapshot(pm);
+            data.add("after", after);
+            boolean changed = !before.toString().equals(after.toString());
+            data.addProperty("changed", changed);
+            boolean executed = true;
+            String reason = "";
+            if ("next".equals(action) || "prev".equals(action) || "replay".equals(action)) {
+                if (before.get("state").getAsInt() == androidx.media3.common.Player.STATE_IDLE) {
+                    executed = false;
+                    reason = "当前无播放内容（IDLE），无可切换项";
+                }
+            } else if ("play".equals(action) || "pause".equals(action)) {
+                executed = after.get("playing").getAsBoolean() == ("play".equals(action));
+                if (!executed) reason = "状态未达预期（可能被异步导航/缓冲覆盖）";
+            }
+            data.addProperty("ok", executed);
+            data.addProperty("executed", executed);
+            data.addProperty("message", executed ? "播放控制已执行: " + action : "播放控制未生效: " + action);
+            if (!TextUtils.isEmpty(reason)) data.addProperty("reason", reason);
+            return data;
+        });
+    }
+
+    /** 进度跳转：positionMs(绝对) 与 deltaMs(相对) 二选一。 */
+    private JsonObject playbackSeek(JsonObject args) {
+        boolean hasPosition = args.has("positionMs") && !args.get("positionMs").isJsonNull();
+        boolean hasDelta = args.has("deltaMs") && !args.get("deltaMs").isJsonNull();
+        if (hasPosition == hasDelta) throw new IllegalArgumentException("positionMs 与 deltaMs 必须且只能提供其一");
+        long position = hasPosition ? parseLong(str(args, "positionMs"), -1L) : 0L;
+        long delta = hasDelta ? parseLong(str(args, "deltaMs"), 0L) : 0L;
+        if (hasPosition && position < 0) throw new IllegalArgumentException("positionMs 须为非负整数");
+        if (hasDelta && delta == 0) throw new IllegalArgumentException("deltaMs 须为非零整数");
+        com.fongmi.android.tv.server.Server server = com.fongmi.android.tv.server.Server.get();
+        if (server == null || server.getService() == null) throw new IllegalStateException("播放服务未启动");
+        final com.fongmi.android.tv.service.PlaybackService service = server.getService();
+        return onMain(() -> {
+            com.fongmi.android.tv.player.PlayerManager pm = service.player();
+            if (pm == null || pm.isReleased()) throw new IllegalStateException("当前没有活跃播放器，无法跳转进度");
+            long before = pm.getPosition();
+            long target = hasPosition ? position : Math.max(0L, before + delta);
+            pm.seekTo(target);
+            long after = pm.getPosition();
+            JsonObject data = new JsonObject();
+            data.addProperty("ok", true);
+            data.addProperty("mode", hasPosition ? "absolute" : "relative");
+            data.addProperty("targetMs", target);
+            data.addProperty("beforeMs", before);
+            data.addProperty("afterMs", after);
+            data.addProperty("durationMs", pm.getDuration());
+            return data;
+        });
+    }
+
+    /** 播放器控制前后的可观测快照。 */
+    private JsonObject controlSnapshot(com.fongmi.android.tv.player.PlayerManager pm) {
+        JsonObject o = new JsonObject();
+        if (pm == null) {
+            o.addProperty("active", false);
+            o.addProperty("state", androidx.media3.common.Player.STATE_IDLE);
+            o.addProperty("stateText", "IDLE");
+            o.addProperty("playing", false);
+            o.addProperty("positionMs", 0);
+            o.addProperty("key", "");
+            return o;
         }
-        return ok("播放控制已执行: " + action);
+        int state = pm.getPlaybackState();
+        o.addProperty("active", true);
+        o.addProperty("state", state);
+        o.addProperty("stateText", playbackStateText(state));
+        o.addProperty("playing", pm.isPlaying());
+        o.addProperty("positionMs", pm.getPosition());
+        o.addProperty("key", safeGet(pm::getKey));
+        return o;
     }
 
     /**
-     * 从零启播一个地址。统一走官方推送播放入口，打开播放页（有 Surface 才有画面），
-     * 并由 SiteApi.PUSH 建立播放历史；webview:// 在 PlaybackActivity 内命中 WebViewPlayer 拦截。
+     * 从零启播一个地址。
+     *
+     * <p>关键设计：数据装载与 UI 宿主分离，且都绕开订阅注入的 push_agent spider（其 jar 可能 404）。
+     * ① 直接用播放服务 start(PlaySpec) 把 url/headers/进度装进内核——这一步已实测可稳定出画面，
+     *    且不依赖任何 spider/jar。② 再打开 VideoActivity 作为 UI 宿主提供 Surface；用与 Activity
+     *    getHistoryKey() 同格式的 key（push_agent@@@url@@@cid）起播，让页面的 isOwner() 认领这次
+     *    播放并绑定 Surface。webview:// 仍走官方推送入口，由 PlaybackActivity 内 WebViewPlayer 拦截。
      */
     private JsonObject playbackStart(JsonObject args) {
         String url = str(args, "url").trim();
         if (TextUtils.isEmpty(url)) throw new IllegalArgumentException("url 不能为空");
         String title = str(args, "title").trim();
+        long positionMs = parseLong(str(args, "startPositionMs", "0"), 0L);
+        if (positionMs < 0) positionMs = 0;
         final HashMap<String, String> headers = new HashMap<>();
         if (args.has("headers") && args.get("headers").isJsonObject()) {
             JsonObject h = args.getAsJsonObject("headers");
@@ -2276,21 +2372,47 @@ public class McpProcess implements Process {
         boolean web = com.fongmi.android.tv.ui.custom.WebViewPlayer.isWebViewUrl(url);
         final String finalUrl = url;
         final String finalTitle = title;
-        // 统一走官方推送播放入口 VideoActivity.start：它会打开播放页（有 Surface 才有画面），
-        // 并由 SiteApi.PUSH 走完整 detail/player 链建立播放历史，换线等功能随之可用。
-        // webview:// 与普通 URL 都走这条链路，PlaybackActivity 内部按 URL 类型分流。
+        final long finalPosition = positionMs;
+        // 原生内核需要播放服务已创建；冷启动时幂等初始化并等待就绪（在工作线程，避免主线程死锁）。
+        final boolean serviceReady = web || ensurePlaybackService();
         return onMain(() -> {
             Activity activity = App.activity();
-            if (activity == null) throw new IllegalStateException("当前没有前台 Activity，无法打开播放页");
-            String input = TextUtils.isEmpty(finalTitle) ? finalUrl : finalUrl + "|" + finalTitle;
-            com.fongmi.android.tv.ui.activity.VideoActivity.start(activity, input);
             JsonObject data = new JsonObject();
             data.addProperty("url", finalUrl);
             data.addProperty("title", finalTitle);
             data.addProperty("mode", web ? "webview" : "native");
+            if (web) {
+                if (activity == null) throw new IllegalStateException("当前没有前台 Activity，无法打开 webview:// 播放页");
+                String input = TextUtils.isEmpty(finalTitle) ? finalUrl : finalUrl + "|" + finalTitle;
+                com.fongmi.android.tv.ui.activity.VideoActivity.start(activity, input);
+                data.addProperty("ok", true);
+                data.addProperty("message", "已打开 webview:// 播放页（WebViewPlayer 壳）");
+                return data;
+            }
+            com.fongmi.android.tv.server.Server server = com.fongmi.android.tv.server.Server.get();
+            if (server == null || server.getService() == null) throw new IllegalStateException("播放服务初始化超时");
+            // key 必须与 VideoActivity.getHistoryKey()=getKey()@@@getId()@@@cid 完全一致，页面才能认领并绑 Surface。
+            // Activity 从 push intent 取 id = push.getId() = 有标题时 "url|标题"、无标题时 "url"（见 PushParser.getId）。
+            String pushId = TextUtils.isEmpty(finalTitle) ? finalUrl : finalUrl + "|" + finalTitle;
+            String playKey = com.fongmi.android.tv.api.SiteApi.PUSH + com.fongmi.android.tv.db.AppDatabase.SYMBOL
+                    + pushId + com.fongmi.android.tv.db.AppDatabase.SYMBOL + com.fongmi.android.tv.api.config.VodConfig.getCid();
+            androidx.media3.common.MediaMetadata metadata = new androidx.media3.common.MediaMetadata.Builder()
+                    .setTitle(TextUtils.isEmpty(finalTitle) ? finalUrl : finalTitle).build();
+            com.fongmi.android.tv.player.engine.PlaySpec spec = com.fongmi.android.tv.player.engine.PlaySpec.from(
+                    playKey, finalUrl, headers, metadata);
+            server.getService().player().start(spec, 0L, true,
+                    finalPosition > 0 ? finalPosition : androidx.media3.common.C.TIME_UNSET);
+            // 打开 VideoActivity 作为 UI 宿主（Surface）。它随后若重新 detail 遇到 csp_Push 404 只会得到空详情，
+            // 不会重新起播、也就不会冲掉上面已装载的播放；页面通过 isOwner 认领并绑定 Surface。
+            if (activity != null) {
+                String input = TextUtils.isEmpty(finalTitle) ? finalUrl : finalUrl + "|" + finalTitle;
+                com.fongmi.android.tv.ui.activity.VideoActivity.start(activity, input);
+            }
             data.addProperty("ok", true);
-            data.addProperty("message", web ? "已打开 webview:// 播放页（WebViewPlayer 壳）" : "已推送到播放页起播");
-            if (!headers.isEmpty()) data.addProperty("note", "推送链路不接收 headers/startPositionMs，请在 URL 内携带 UA/Cookie；进度可用常规播放器控件调整");
+            data.addProperty("key", playKey);
+            data.addProperty("startPositionMs", finalPosition);
+            data.addProperty("serviceInitialized", serviceReady);
+            data.addProperty("message", "已用播放内核装载数据并打开播放页");
             return data;
         });
     }
