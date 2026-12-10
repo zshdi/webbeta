@@ -79,6 +79,11 @@ public final class AboutDialog {
      * 入口：AI 服务页 MCP 条目。
      */
     public static void showMcpPanel(FragmentActivity activity) {
+        showMcpPanel(activity, null);
+    }
+
+    /** onDismiss 在弹窗关闭时回调，供设置页即时刷新 MCP 开关显示（服务状态已同步变更）。 */
+    public static void showMcpPanel(FragmentActivity activity, Runnable onDismiss) {
         try {
             DialogAboutMcpBinding binding = DialogAboutMcpBinding.inflate(LayoutInflater.from(activity));
             binding.mcpSwitch.setChecked(Setting.isDevMcp());
@@ -103,6 +108,7 @@ public final class AboutDialog {
             Dialog dialog = new Dialog(activity, R.style.Theme_WebHTV_Dialog);
             dialog.setContentView(binding.getRoot());
             dialog.setCanceledOnTouchOutside(true);
+            if (onDismiss != null) dialog.setOnDismissListener(d -> onDismiss.run());
             dialog.show();
             Window window = dialog.getWindow();
             if (window != null) {

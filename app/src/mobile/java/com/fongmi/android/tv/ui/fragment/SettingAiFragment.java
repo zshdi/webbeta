@@ -81,8 +81,7 @@ public class SettingAiFragment extends BaseFragment {
     }
 
     private void onMcp(View view) {
-        AboutDialog.showMcpPanel(requireActivity());
-        setText();
+        AboutDialog.showMcpPanel(requireActivity(), this::setText);
     }
     private void setAiRecommendation(View view) {
         AiConfigDialog.create(requireActivity()).onDismiss(this::setText).show();
