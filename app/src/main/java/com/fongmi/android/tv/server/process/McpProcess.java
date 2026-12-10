@@ -208,7 +208,16 @@ public class McpProcess implements Process {
         tools.add(tool("local_source_registry", "本地脚本源注册表：action=list 列出常驻源，add/remove 同 site_add/site_remove。参数 action，path，refresh。", new String[0]));
         tools.add(tool("playback_control", "复用播放服务控制播放：action=play/pause/stop/prev/next/replay/repeat。对原生播放内核有效；webview:// 壳请用 player_shell_control。", new String[]{"action"}));
         tools.add(tool("playback_start",
-                "从零启播一个地址：url 必填，支持 m3u8/mp4/直链（走播放内核，可带 headers/片名/进度）与 webview://（走播放页 WebViewPlayer 壳，自动全屏）。可选 title(片名)、headers(请求头对象)、startPositionMs(起播进度)。",
+                "从零启播一个地址：url 必填，支持 m3u8/mp4/直链（走播放内核，可带 headers/片名/进度，冷启动自动初始化服务）与 webview://（走播放页 WebViewPlayer 壳，自动全屏）。可选 title(片名)、headers(请求头对象)、startPositionMs(起播进度)。",
+                new String[]{"url"}));
+        tools.add(tool("player_service_init",
+                "显式初始化/校验播放服务，幂等。冷启动第一调用可避免首次起播报错。返回 ready、serviceRunning、playerState。无参数。",
+                new String[0]));
+        tools.add(tool("play_vod",
+                "一键播放：给 siteKey + 影片名(name)或 vodId，内部自动 searchContent(可选)→detailContent→选线路(flag)→选集(episode)→playerContent→起播，并把每步链路数据带回来便于定位。episode 数字=第N集(0起)，字符串=集名精确匹配；flag 可选线路名(默认第一条)。可选 keyword 覆盖搜索词。",
+                new String[]{"siteKey"}));
+        tools.add(tool("push_play_url",
+                "后台直接起播一个 URL（等同 /action?do=push 的正确封装）：url 必填。会确保播放服务就绪后起播；webview:// 走 EventBus 切播放页。返回 accepted。",
                 new String[]{"url"}));
         tools.add(tool("playback_switch_line",
                 "点播换线（复用当前源解析线路并起播，不走直播）：action=list 列出当前影片所有线路(flag)及当前线路；action=next/prev/index:N/flag:名称 切换线路——用当前源 siteKey 重新 detailContent 拿线路，选新 flag 后按当前集匹配 episode，playerContent 解析出真实地址并立即起播。全程基于当前正在播放的源，等同于『用源测试线路』。参数 action、index(0起)、flag(线路名)。",
@@ -344,6 +353,19 @@ public class McpProcess implements Process {
                 a.add(new String[]{"title", "string", "可选片名"});
                 a.add(new String[]{"headers", "object", "可选请求头，如 {\"User-Agent\":\"...\",\"Referer\":\"...\"}"});
                 a.add(new String[]{"startPositionMs", "number", "可选起播进度(毫秒)"});
+                break;
+            case "player_service_init":
+                break;
+            case "push_play_url":
+                a.add(new String[]{"url", "string", "必填。要后台起播的 URL"});
+                break;
+            case "play_vod":
+                a.add(new String[]{"siteKey", "string", "必填。站点 key"});
+                a.add(new String[]{"name", "string", "影片名（与 vodId 二选一，给出时先 searchContent）"});
+                a.add(new String[]{"vodId", "string", "直接指定影片 id（给出时跳过搜索）"});
+                a.add(new String[]{"episode", "string/number", "可选。数字=第N集(0起)，字符串=集名精确匹配"});
+                a.add(new String[]{"flag", "string", "可选线路名，默认第一条"});
+                a.add(new String[]{"keyword", "string", "可选搜索词，默认用 name"});
                 break;
             case "playback_switch_line":
                 a.add(new String[]{"action", "string", "list/next/prev/index:N/flag:线路名"});
@@ -503,6 +525,9 @@ public class McpProcess implements Process {
                 case "local_source_registry": data = localSourceRegistry(args); break;
                 case "playback_control": data = playbackControl(args); break;
                 case "playback_start": data = playbackStart(args); break;
+                case "player_service_init": data = playerServiceInit(); break;
+                case "play_vod": data = playVod(args); break;
+                case "push_play_url": data = pushPlayUrl(args); break;
                 case "playback_switch_line": data = playbackSwitchLine(args); break;
                 case "spider_site_list": data = spiderSiteList(); break;
                 case "spider_call": data = spiderCall(args); break;
@@ -2117,6 +2142,244 @@ public class McpProcess implements Process {
             try { Thread.sleep(100); } catch (InterruptedException e) { Thread.currentThread().interrupt(); break; }
         }
         throw new IllegalStateException("播放服务初始化超时（startService 已发出，5s 内未注册）");
+    }
+
+    /** 后台直接起播一个 URL（MCP 封装，等同 /action?do=push 的正确实现）。 */
+    private JsonObject pushPlayUrl(JsonObject args) {
+        String url = str(args, "url").trim();
+        if (TextUtils.isEmpty(url)) throw new IllegalArgumentException("url 不能为空");
+        com.fongmi.android.tv.event.ServerEvent.pushBackground(url);
+        JsonObject data = new JsonObject();
+        data.addProperty("ok", true);
+        data.addProperty("accepted", true);
+        data.addProperty("url", url);
+        data.addProperty("mode", com.fongmi.android.tv.ui.custom.WebViewPlayer.isWebViewUrl(url) ? "webview-eventbus" : "background-native");
+        data.addProperty("message", "推送已受理，后台正在起播");
+        return data;
+    }
+
+    /** 显式、幂等地初始化播放服务；冷启动第一调用。 */
+    private JsonObject playerServiceInit() {
+        com.fongmi.android.tv.server.Server server = com.fongmi.android.tv.server.Server.get();
+        boolean wasReady = server != null && server.getService() != null;
+        boolean initialized = ensurePlaybackService();
+        JsonObject data = new JsonObject();
+        data.addProperty("ready", true);
+        data.addProperty("wasReady", wasReady);
+        data.addProperty("initializedNow", initialized);
+        data.addProperty("serviceRunning", com.fongmi.android.tv.service.PlaybackService.isRunning());
+        data.addProperty("playerState", onMain(() -> {
+            com.fongmi.android.tv.player.PlayerManager pm = com.fongmi.android.tv.playback.PlaybackRuntime.currentPlayer();
+            if (pm == null) return "NO_PLAYER";
+            return playbackStateText(pm.getPlaybackState());
+        }));
+        return data;
+    }
+
+    /**
+     * 一键播放：searchContent(可选) → detailContent → 选 flag/episode → playerContent → playback_start。
+     * 每一步原样数据都记进返回的 steps，便于定位到底断在哪一环。
+     */
+    private JsonObject playVod(JsonObject args) {
+        String siteKey = str(args, "siteKey").trim();
+        if (TextUtils.isEmpty(siteKey)) throw new IllegalArgumentException("siteKey 不能为空");
+        String name = str(args, "name").trim();
+        String vodId = str(args, "vodId").trim();
+        String episodeSel = str(args, "episode").trim();
+        String flagSel = str(args, "flag").trim();
+        String keyword = str(args, "keyword").trim();
+        if (TextUtils.isEmpty(vodId) && TextUtils.isEmpty(name))
+            throw new IllegalArgumentException("name 与 vodId 至少给一个");
+        Site site = VodConfig.get().getSite(siteKey);
+        if (site == null) throw new IllegalArgumentException("site not found: " + siteKey + "（用 spider_site_list 查看）");
+
+        JsonObject data = new JsonObject();
+        JsonArray steps = new JsonArray();
+        data.addProperty("siteKey", siteKey);
+        data.addProperty("siteName", site.getName());
+        data.add("steps", steps);
+
+        // 1) 搜索拿 vodId
+        if (TextUtils.isEmpty(vodId)) {
+            String kw = TextUtils.isEmpty(keyword) ? name : keyword;
+            long t = System.currentTimeMillis();
+            JsonObject step = new JsonObject();
+            step.addProperty("step", "searchContent");
+            step.addProperty("keyword", kw);
+            steps.add(step);
+            com.fongmi.android.tv.bean.Result searched;
+            try {
+                searched = com.fongmi.android.tv.api.SiteApi.searchContent(site, kw, false, "1");
+            } catch (Throwable e) {
+                step.addProperty("ok", false);
+                step.addProperty("error", String.valueOf(e));
+                step.addProperty("costMs", System.currentTimeMillis() - t);
+                data.addProperty("ok", false);
+                data.addProperty("failedStep", "searchContent");
+                return data;
+            }
+            int count = searched == null || searched.getList() == null ? 0 : searched.getList().size();
+            step.addProperty("ok", true);
+            step.addProperty("count", count);
+            step.addProperty("costMs", System.currentTimeMillis() - t);
+            com.fongmi.android.tv.bean.Vod matched = null;
+            if (searched != null && searched.getList() != null) {
+                for (com.fongmi.android.tv.bean.Vod v : searched.getList()) {
+                    if (v != null && name.equals(v.getName().trim())) { matched = v; break; }
+                }
+                if (matched == null && !searched.getList().isEmpty()) matched = searched.getList().get(0);
+            }
+            if (matched == null) {
+                step.addProperty("error", "搜索无结果");
+                data.addProperty("ok", false);
+                data.addProperty("failedStep", "searchContent:empty");
+                return data;
+            }
+            vodId = matched.getId();
+            step.addProperty("matchedId", vodId);
+            step.addProperty("matchedName", matched.getName());
+            data.addProperty("name", matched.getName());
+        } else {
+            data.addProperty("name", name.isEmpty() ? vodId : name);
+        }
+        data.addProperty("vodId", vodId);
+
+        // 2) 详情拿线路/集
+        long t = System.currentTimeMillis();
+        JsonObject step = new JsonObject();
+        step.addProperty("step", "detailContent");
+        steps.add(step);
+        com.fongmi.android.tv.bean.Result detail;
+        try {
+            detail = com.fongmi.android.tv.api.SiteApi.detailContent(siteKey, vodId);
+        } catch (Throwable e) {
+            step.addProperty("ok", false);
+            step.addProperty("error", String.valueOf(e));
+            step.addProperty("costMs", System.currentTimeMillis() - t);
+            data.addProperty("ok", false);
+            data.addProperty("failedStep", "detailContent");
+            return data;
+        }
+        if (detail == null || detail.hasMsg()) {
+            step.addProperty("ok", false);
+            step.addProperty("error", detail == null ? "null" : detail.getMsg());
+            data.addProperty("ok", false);
+            data.addProperty("failedStep", "detailContent:msg");
+            return data;
+        }
+        com.fongmi.android.tv.bean.Vod vod = !detail.getList().isEmpty() ? detail.getList().get(0) : detail.getVod();
+        if (vod == null || vod.getFlags() == null || vod.getFlags().isEmpty()) {
+            step.addProperty("ok", false);
+            step.addProperty("error", "详情无线路数据");
+            data.addProperty("ok", false);
+            data.addProperty("failedStep", "detailContent:no-flags");
+            return data;
+        }
+        step.addProperty("ok", true);
+        step.addProperty("costMs", System.currentTimeMillis() - t);
+        java.util.List<com.fongmi.android.tv.bean.Flag> flags = vod.getFlags();
+
+        // 3) 选 flag + 选集
+        com.fongmi.android.tv.bean.Flag chosenFlag = null;
+        if (!TextUtils.isEmpty(flagSel)) {
+            for (com.fongmi.android.tv.bean.Flag f : flags) if (f != null && flagSel.equals(f.getFlag())) { chosenFlag = f; break; }
+            if (chosenFlag == null) {
+                data.addProperty("ok", false);
+                data.addProperty("failedStep", "select-flag");
+                data.addProperty("error", "线路不存在: " + flagSel);
+                return data;
+            }
+        } else {
+            for (com.fongmi.android.tv.bean.Flag f : flags) if (f != null && f.getEpisodes() != null && !f.getEpisodes().isEmpty()) { chosenFlag = f; break; }
+            if (chosenFlag == null) chosenFlag = flags.get(0);
+        }
+        String flagName = chosenFlag.getFlag();
+        java.util.List<com.fongmi.android.tv.bean.Episode> episodes = chosenFlag.getEpisodes();
+        data.addProperty("flag", flagName);
+        data.addProperty("flagCount", flags.size());
+        data.addProperty("episodeCount", episodes == null ? 0 : episodes.size());
+        JsonObject selStep = new JsonObject();
+        selStep.addProperty("step", "select-episode");
+        selStep.addProperty("episode", episodeSel);
+        steps.add(selStep);
+        com.fongmi.android.tv.bean.Episode chosenEp = null;
+        if (episodes != null && !episodes.isEmpty()) {
+            if (!TextUtils.isEmpty(episodeSel)) {
+                Integer idx = parseIntOrNull(episodeSel);
+                if (idx != null) {
+                    if (idx >= 0 && idx < episodes.size()) chosenEp = episodes.get(idx);
+                } else {
+                    for (com.fongmi.android.tv.bean.Episode e : episodes) if (e != null && episodeSel.equals(e.getName())) { chosenEp = e; break; }
+                }
+            } else {
+                chosenEp = episodes.get(0);
+            }
+        }
+        if (chosenEp == null) {
+            selStep.addProperty("ok", false);
+            selStep.addProperty("error", "未匹配到集（episode=" + episodeSel + "）");
+            data.addProperty("ok", false);
+            data.addProperty("failedStep", "select-episode");
+            return data;
+        }
+        selStep.addProperty("ok", true);
+        selStep.addProperty("episodeIndex", episodes.indexOf(chosenEp));
+        selStep.addProperty("episodeName", chosenEp.getName());
+        String playId = chosenEp.getUrl();
+
+        // 4) playerContent 解析真实地址
+        t = System.currentTimeMillis();
+        step = new JsonObject();
+        step.addProperty("step", "playerContent");
+        step.addProperty("flag", flagName);
+        step.addProperty("id", playId);
+        steps.add(step);
+        com.fongmi.android.tv.bean.Result player;
+        try {
+            player = com.fongmi.android.tv.api.SiteApi.playerContent(siteKey, flagName, playId);
+        } catch (Throwable e) {
+            step.addProperty("ok", false);
+            step.addProperty("error", String.valueOf(e));
+            step.addProperty("costMs", System.currentTimeMillis() - t);
+            data.addProperty("ok", false);
+            data.addProperty("failedStep", "playerContent");
+            return data;
+        }
+        if (player == null || player.hasMsg() || TextUtils.isEmpty(player.getRealUrl())) {
+            step.addProperty("ok", false);
+            step.addProperty("error", player == null ? "null" : (player.hasMsg() ? player.getMsg() : "无播放地址"));
+            step.addProperty("costMs", System.currentTimeMillis() - t);
+            data.addProperty("ok", false);
+            data.addProperty("failedStep", "playerContent:no-url");
+            return data;
+        }
+        step.addProperty("ok", true);
+        step.addProperty("costMs", System.currentTimeMillis() - t);
+        step.addProperty("url", player.getRealUrl());
+        step.addProperty("parse", player.getParse());
+        step.addProperty("format", player.getFormat());
+        data.addProperty("playUrl", player.getRealUrl());
+
+        // 5) 起播（复用 playback_start 的冷启动兜底 + 主线程）
+        JsonObject playArgs = new JsonObject();
+        playArgs.addProperty("url", player.getRealUrl());
+        playArgs.addProperty("title", str(data, "name"));
+        if (player.getHeader() != null) {
+            JsonObject headers = new JsonObject();
+            for (Map.Entry<String, String> e : player.getHeader().entrySet()) headers.addProperty(e.getKey(), e.getValue());
+            playArgs.add("headers", headers);
+        }
+        JsonObject startResult = playbackStart(playArgs);
+        JsonObject startStep = new JsonObject();
+        startStep.addProperty("step", "playback_start");
+        startStep.addProperty("ok", startResult.has("ok") && startResult.get("ok").getAsBoolean());
+        steps.add(startStep);
+        data.addProperty("ok", startStep.get("ok").getAsBoolean());
+        return data;
+    }
+
+    private Integer parseIntOrNull(String value) {
+        try { return Integer.valueOf(value); } catch (Exception e) { return null; }
     }
 
     /** 读取指定 WebView 内所有 video/iframe 的真实状态，专治 webview:// 全屏黑屏。 */
