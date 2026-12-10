@@ -69,7 +69,7 @@ public class McpProcess implements Process {
 
     private static final String PROTOCOL = "2025-06-18";
     private static final String SERVER_NAME = "webhtv-dev-mcp";
-    private static final String SERVER_VERSION = "2.6.0";
+    private static final String SERVER_VERSION = "2.6.1";
     private static final String SESSION_HEADER = "Mcp-Session-Id";
     private static final String JSON = "application/json; charset=utf-8";
     private static final Gson GSON = new Gson();
@@ -2286,8 +2286,16 @@ public class McpProcess implements Process {
                     reason = "当前无播放内容（IDLE），无可切换项";
                 }
             } else if ("play".equals(action) || "pause".equals(action)) {
-                executed = after.get("playing").getAsBoolean() == ("play".equals(action));
-                if (!executed) reason = "状态未达预期（可能被异步导航/缓冲覆盖）";
+                // play/pause 的效果受缓冲与异步 controller 影响，实际出帧与否无法在同步返回里可靠判定
+                // （BUFFERING 时 playing=false 是正常的）。因此只要播放器有内容（非 IDLE）即视为已下发，
+                // 并在快照里如实给出 playing/playWhenReady 供调用方判断，避免把缓冲中的 play 误报为失败。
+                if (before.get("state").getAsInt() == androidx.media3.common.Player.STATE_IDLE) {
+                    executed = false;
+                    reason = "当前无播放内容（IDLE），无可播放项";
+                } else {
+                    executed = true;
+                    reason = "已下发 " + action + " 意图，实际出帧状态见 after.playing/playWhenReady";
+                }
             }
             data.addProperty("ok", executed);
             data.addProperty("executed", executed);
@@ -2335,6 +2343,7 @@ public class McpProcess implements Process {
             o.addProperty("state", androidx.media3.common.Player.STATE_IDLE);
             o.addProperty("stateText", "IDLE");
             o.addProperty("playing", false);
+            o.addProperty("playWhenReady", false);
             o.addProperty("positionMs", 0);
             o.addProperty("key", "");
             return o;
@@ -2344,6 +2353,9 @@ public class McpProcess implements Process {
         o.addProperty("state", state);
         o.addProperty("stateText", playbackStateText(state));
         o.addProperty("playing", pm.isPlaying());
+        // playWhenReady 表示播放意图，BUFFERING/初始化阶段 playing=false 但它已为 true。
+        androidx.media3.common.Player player = pm.getPlayer();
+        o.addProperty("playWhenReady", player != null && player.getPlayWhenReady());
         o.addProperty("positionMs", pm.getPosition());
         o.addProperty("key", safeGet(pm::getKey));
         return o;
