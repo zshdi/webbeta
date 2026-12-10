@@ -4,6 +4,9 @@ import android.content.Context;
 import android.text.TextUtils;
 import android.util.Log;
 
+import com.github.catvod.crawler.DebugLogStore;
+import com.github.catvod.crawler.diagnostics.DiagnosticCategories;
+
 import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -40,6 +43,12 @@ public final class LabRunner {
      * 这样多个终端窗可以同时开着看不同命令的日志，互不抢流。
      */
     private static final Map<String, java.util.concurrent.CopyOnWriteArrayList<OutputListener>> LISTENERS = new ConcurrentHashMap<>();
+
+    /** 每条命令镜像到调试日志的错误行数上限，防止高频输出冲垮诊断缓冲。 */
+    private static final int LAB_ERROR_LINES_LIMIT = 32;
+    private static final Map<String, java.util.concurrent.atomic.AtomicInteger> LAB_ERROR_LINES = new ConcurrentHashMap<>();
+    /** 一次 emitOutput 块内可能被拆成半行，残留的尾部留到下一块拼接后再判断。 */
+    private static final Map<String, StringBuilder> LAB_ERROR_TAIL = new ConcurrentHashMap<>();
 
     private LabRunner() {
     }
@@ -414,6 +423,10 @@ public final class LabRunner {
             pump(process, key, command);
             return process;
         } catch (Exception e) {
+            if (labLogEnabled()) {
+                String reason = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
+                DebugLogStore.add("lab", "[lab] " + key + " 启动失败: " + reason);
+            }
             if (listener != null) {
                 listener.onOutput("错误: " + (e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage()) + "\n");
                 listener.onExit(-1);
@@ -436,6 +449,10 @@ public final class LabRunner {
             pump(process, key, shell);
             return process;
         } catch (Exception e) {
+            if (labLogEnabled()) {
+                String reason = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
+                DebugLogStore.add("lab", "[lab] " + key + " 启动失败: " + reason);
+            }
             if (listener != null) {
                 listener.onOutput("错误: " + (e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage()) + "\n");
                 listener.onExit(-1);
@@ -579,9 +596,59 @@ public final class LabRunner {
         }
     }
 
+    /** 实验室日志是否记录：两次 volatile 读，关闭时调用点据此短路，不构造任何字符串。 */
+    private static boolean labLogEnabled() {
+        return DebugLogStore.categoryEnabled(DiagnosticCategories.Category.LAB);
+    }
+
+    /** 是否是值得镜像到调试日志的错误/异常行。 */
+    private static boolean isLabErrorLine(String line) {
+        if (line == null || line.isEmpty()) return false;
+        String lower = line.toLowerCase(java.util.Locale.ROOT);
+        return lower.contains("traceback") || lower.contains("exception")
+                || lower.contains("error") || lower.contains("fatal")
+                || lower.contains("failed") || lower.startsWith("at ")
+                || lower.contains("permission denied") || lower.contains("not found");
+    }
+
+    /**
+     * 只把错误特征行镜像到调试日志（traceback / exception / error 等），每条命令最多
+     * {@link #LAB_ERROR_LINES_LIMIT} 行。输出块可能把一行拆成两半，用 tail 拼到下一块再判断。
+     * 仅在实验室分类开启时工作，关闭时第一行判断即返回，不构造任何字符串。
+     */
+    private static void mirrorLabErrors(String key, String text) {
+        if (!labLogEnabled()) return;
+        java.util.concurrent.atomic.AtomicInteger counter = LAB_ERROR_LINES.computeIfAbsent(key, k -> new java.util.concurrent.atomic.AtomicInteger());
+        if (counter.get() >= LAB_ERROR_LINES_LIMIT) return;
+        StringBuilder tail = LAB_ERROR_TAIL.computeIfAbsent(key, k -> new StringBuilder());
+        synchronized (tail) {
+            tail.append(text);
+            int start = 0;
+            for (int i = 0; i < tail.length(); i++) {
+                char c = tail.charAt(i);
+                if (c != '\n' && c != '\r') continue;
+                if (i > start) {
+                    String line = tail.substring(start, i).trim();
+                    if (counter.get() < LAB_ERROR_LINES_LIMIT && isLabErrorLine(line)) {
+                        DebugLogStore.add("lab", "[lab] " + key + " | " + line);
+                        counter.incrementAndGet();
+                    }
+                }
+                start = i + 1;
+            }
+            if (start > 0) {
+                tail.delete(0, start);
+            } else if (tail.length() > 8192) {
+                // 单个不含换行/回车的超长块（进度条等）不保留为 tail，避免无限增长。
+                tail.setLength(0);
+            }
+        }
+    }
+
     /** 收到一段输出：广播给所有订阅者（各命令自己的终端窗）+ 落盘 + 进内存缓冲。 */
     private static void emitOutput(String key, StringBuilder log, String text) {
         if (text == null || text.isEmpty()) return;
+        mirrorLabErrors(key, text);
         broadcastOutput(key, text);
         writeLogWriter(key, text);
         synchronized (log) {
@@ -591,6 +658,11 @@ public final class LabRunner {
     }
 
     private static void pump(Process process, String key, String command) {
+        if (labLogEnabled()) {
+            LAB_ERROR_LINES.put(key, new java.util.concurrent.atomic.AtomicInteger());
+            LAB_ERROR_TAIL.remove(key);
+            DebugLogStore.add("lab", "$ " + key + " $ " + command);
+        }
         StringBuilder log = LOGS.computeIfAbsent(key, k -> new StringBuilder());
         openLogWriter(key, LabProcManager.logFor(key), "$ " + command + "\n\n");
         Thread out = new Thread(() -> {
@@ -600,6 +672,17 @@ public final class LabRunner {
             // writer 跟着输出流一起收（不能跟 process.waitFor() 走：后台命令的子进程
             // 还在往管道里写时，提前关掉会让日志文件停更）
             closeLogWriter(key);
+            LAB_ERROR_LINES.remove(key);
+            StringBuilder tail = LAB_ERROR_TAIL.remove(key);
+            if (tail != null) {
+                synchronized (tail) {
+                    // 结尾可能残留没带换行的错误行（多数脚本最后一行无 \n），补抓一次。
+                    String line = tail.toString().trim();
+                    if (!line.isEmpty() && labLogEnabled() && isLabErrorLine(line)) {
+                        DebugLogStore.add("lab", "[lab] " + key + " | " + line);
+                    }
+                }
+            }
         });
         out.start();
         new Thread(() -> {
@@ -627,10 +710,12 @@ public final class LabRunner {
                 }
                 if (daemon) {
                     broadcastOutput(key, "\n[命令已转入后台运行]\n");
+                    if (code != 0 && labLogEnabled()) DebugLogStore.add("lab", "[lab] " + key + " 转入后台，启动进程退出码 " + code);
                     LabProcManager.updateService();
                 } else {
                     LabProcManager.untrack(key);
                     LabProcManager.updateService();
+                    if (code != 0 && labLogEnabled()) DebugLogStore.add("lab", "[lab] " + key + " 退出码 " + code);
                     broadcastExit(key, code);
                 }
             } catch (InterruptedException ignored) {

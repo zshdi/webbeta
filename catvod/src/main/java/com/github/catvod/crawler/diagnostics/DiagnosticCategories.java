@@ -6,12 +6,14 @@ import java.util.Locale;
 public final class DiagnosticCategories {
     public enum Category {
         PLAYBACK(1, "播放流程"), NETWORK(2, "网络请求"), VIDEO(4, "视频画面"),
-        AUDIO(8, "音频输出"), SUBTITLE(16, "字幕脚本"), SYSTEM(32, "内核设备");
+        AUDIO(8, "音频输出"), SUBTITLE(16, "字幕脚本"), SYSTEM(32, "内核设备"),
+        LAB(64, "实验室");
         public final int bit;
         public final String title;
         Category(int bit, String title) { this.bit = bit; this.title = title; }
     }
-    public static final int ALL = 63;
+    // 实验室分类默认关闭：ALL 供“全选”用，但内存初值与偏好恢复时都额外清掉 LAB 位。
+    public static final int ALL = 127;
     private DiagnosticCategories() {}
 
     public static Category event(String name) {
@@ -34,6 +36,7 @@ public final class DiagnosticCategories {
 
     public static Category text(String tag) {
         String value = tag == null ? "" : tag.toLowerCase(Locale.ROOT);
+        if (value.equals("lab")) return Category.LAB;
         if (value.equals("quickjs") || value.equals("python-spider")) return Category.NETWORK;
         if (value.contains("subtitle") || value.contains("libass") || value.contains("script") || value.equals("ass")) return Category.SUBTITLE;
         if (value.contains("audio") || value.contains("audiotrack")) return Category.AUDIO;

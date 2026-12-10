@@ -1025,7 +1025,7 @@ public class McpProcess implements Process {
     private JsonObject debugSetCategory(JsonObject args) {
         String category = str(args, "category");
         DiagnosticCategories.Category c = categoryCategory(category);
-        if (c == null) throw new IllegalArgumentException("未知分类: " + category + "（playback/network/video/audio/subtitle/system）");
+        if (c == null) throw new IllegalArgumentException("未知分类: " + category + "（playback/network/video/audio/subtitle/system/lab）");
         boolean enabled = "true".equalsIgnoreCase(str(args, "enabled", "true"));
         DebugLogStore.setCategory(c, enabled);
         return ok("分类 " + c.name() + "(" + c.title + ") 已" + (enabled ? "开启" : "关闭") + "，当前=" + DiagnosticCategories.summary(DebugLogStore.categories()));

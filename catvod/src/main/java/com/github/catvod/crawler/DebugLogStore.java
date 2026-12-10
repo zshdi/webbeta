@@ -20,12 +20,17 @@ public class DebugLogStore {
     private static volatile boolean enabled;
     private static volatile DiagnosticLogBuffer buffer;
     private static final String PREF_CATEGORIES = "debug_log_categories";
+    /** 默认分类：全选但不含实验室。实验室需用户显式勾选，避免高频输出冲淡播放诊断。 */
+    private static final int DEFAULT_CATEGORIES = DiagnosticCategories.ALL & ~DiagnosticCategories.Category.LAB.bit;
     private static final String PREF_DIAG_SESSION = "debug_diag_session";
+    /** diag.* 会话/控制事件默认关闭：平时日志更干净，排查播放问题时再手动开启。 */
+    private static final boolean DEFAULT_DIAG_SESSION = false;
     // 一次性续开标记：用户请求"下次启动仍开启"时写入，启动时消费并清除，只延续一次。
     private static final String PREF_ENABLE_ONCE = "debug_log_enable_once";
-    private static volatile int categories = DiagnosticCategories.ALL;
+    // 实验室分类默认关闭：ALL 含 LAB 位，这里显式清掉，只有用户勾选后才开启。
+    private static volatile int categories = DEFAULT_CATEGORIES;
     /** Controls collection of {@code diag.*} session/control events shown under the diagnostic tab. */
-    private static volatile boolean diagSession = true;
+    private static volatile boolean diagSession = DEFAULT_DIAG_SESSION;
     /** While debug logging is on, detail logs keep raw (unredacted) text and use a larger buffer. */
     private static volatile boolean verbose;
     private static boolean crashHandlerInstalled;
@@ -104,8 +109,8 @@ public class DebugLogStore {
     }
 
     public static synchronized void setEnabled(boolean value) {
-        categories = Prefers.getInt(PREF_CATEGORIES, DiagnosticCategories.ALL) & DiagnosticCategories.ALL;
-        diagSession = Prefers.getBoolean(PREF_DIAG_SESSION, true);
+        categories = Prefers.getInt(PREF_CATEGORIES, DEFAULT_CATEGORIES) & DiagnosticCategories.ALL;
+        diagSession = Prefers.getBoolean(PREF_DIAG_SESSION, DEFAULT_DIAG_SESSION);
         verbose = value;
         if (!value) com.github.catvod.crawler.diagnostics.DiagnosticCapture.stop("diagnostics-disabled");
         if (value) create().start(false);
@@ -128,8 +133,8 @@ public class DebugLogStore {
         return Prefers.getBoolean(PREF_ENABLE_ONCE, false);
     }
     public static synchronized void restoreEnabled() {
-        categories = Prefers.getInt(PREF_CATEGORIES, DiagnosticCategories.ALL) & DiagnosticCategories.ALL;
-        diagSession = Prefers.getBoolean(PREF_DIAG_SESSION, true);
+        categories = Prefers.getInt(PREF_CATEGORIES, DEFAULT_CATEGORIES) & DiagnosticCategories.ALL;
+        diagSession = Prefers.getBoolean(PREF_DIAG_SESSION, DEFAULT_DIAG_SESSION);
         // 每次启动默认关闭；仅当用户请求过"下次启动仍开启"时续开一次，随即清除标记避免一直记录。
         boolean once = Prefers.getBoolean(PREF_ENABLE_ONCE, false);
         if (once) Prefers.put(PREF_ENABLE_ONCE, false);
@@ -151,7 +156,7 @@ public class DebugLogStore {
      */
     public static synchronized boolean beginCrashSession() {
         crashSession = true;
-        categories = Prefers.getInt(PREF_CATEGORIES, DiagnosticCategories.ALL) & DiagnosticCategories.ALL;
+        categories = Prefers.getInt(PREF_CATEGORIES, DEFAULT_CATEGORIES) & DiagnosticCategories.ALL;
         boolean temporary = !enabled;
         crashSessionTemporary = temporary;
         verbose = true;
