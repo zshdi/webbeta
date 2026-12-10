@@ -2104,7 +2104,7 @@ public class McpProcess implements Process {
                     result, key, androidx.media3.common.MediaMetadata.EMPTY);
             long position = history.getPosition();
             float speed = history.getSpeed();
-            pm.start(spec, 0L, true, position > 0 ? position : androidx.media3.common.C.TIME_UNSET);
+            pm.start(spec, com.fongmi.android.tv.Constant.TIMEOUT_PLAY, true, position > 0 ? position : androidx.media3.common.C.TIME_UNSET);
             if (speed > 0 && speed != 1f) {
                 try { pm.setSpeed(speed); } catch (Throwable ignored) { }
             }
@@ -2415,7 +2415,7 @@ public class McpProcess implements Process {
                     .setTitle(TextUtils.isEmpty(finalTitle) ? finalUrl : finalTitle).build();
             com.fongmi.android.tv.player.engine.PlaySpec spec = com.fongmi.android.tv.player.engine.PlaySpec.from(
                     playKey, finalUrl, headers, metadata);
-            server.getService().player().start(spec, 0L, true,
+            server.getService().player().start(spec, com.fongmi.android.tv.Constant.TIMEOUT_PLAY, true,
                     finalPosition > 0 ? finalPosition : androidx.media3.common.C.TIME_UNSET);
             // 打开 VideoActivity 作为 UI 宿主（Surface）。它随后若重新 detail 遇到 csp_Push 404 只会得到空详情，
             // 不会重新起播、也就不会冲掉上面已装载的播放；页面通过 isOwner 认领并绑定 Surface。
