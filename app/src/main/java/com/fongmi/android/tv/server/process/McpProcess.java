@@ -2061,6 +2061,9 @@ public class McpProcess implements Process {
         final String finalUrl = url;
         final String finalTitle = title;
         final long finalPosition = positionMs;
+        // 原生内核依赖播放服务已创建；冷启动（用户没进过任何播放页）时服务尚未注册，
+        // 这里先在工作线程做一次幂等初始化并等待就绪，避免 onMain 内 startService 阻塞主线程死锁。
+        final boolean serviceReady = web || ensurePlaybackService();
         return onMain(() -> {
             Activity activity = App.activity();
             JsonObject data = new JsonObject();
@@ -2079,7 +2082,7 @@ public class McpProcess implements Process {
                 return data;
             }
             com.fongmi.android.tv.server.Server server = com.fongmi.android.tv.server.Server.get();
-            if (server == null || server.getService() == null) throw new IllegalStateException("播放服务未启动");
+            if (server == null || server.getService() == null) throw new IllegalStateException("播放服务初始化超时");
             androidx.media3.common.MediaMetadata metadata = new androidx.media3.common.MediaMetadata.Builder()
                     .setTitle(TextUtils.isEmpty(finalTitle) ? finalUrl : finalTitle).build();
             com.fongmi.android.tv.player.engine.PlaySpec spec = com.fongmi.android.tv.player.engine.PlaySpec.from(
@@ -2088,9 +2091,32 @@ public class McpProcess implements Process {
                     spec, 0L, true, finalPosition > 0 ? finalPosition : androidx.media3.common.C.TIME_UNSET);
             data.addProperty("ok", true);
             data.addProperty("startPositionMs", finalPosition);
+            data.addProperty("serviceInitialized", serviceReady);
             data.addProperty("message", "已用播放内核启播");
             return data;
         });
+    }
+
+    /**
+     * 确保 PlaybackService 已创建并注册到 Server。冷启动时用户没进过播放页，服务未 start，
+     * Server.get().getService() 为 null。这里 post 主线程 startService（onCreate 会 setService），
+     * 当前工作线程轮询等待就绪。幂等：服务已存在时直接返回 true。
+     */
+    private boolean ensurePlaybackService() {
+        com.fongmi.android.tv.server.Server server = com.fongmi.android.tv.server.Server.get();
+        if (server != null && server.getService() != null) return false; // 已就绪，未触发初始化
+        App.post(() -> {
+            try {
+                App.get().startService(new android.content.Intent(App.get(), com.fongmi.android.tv.service.PlaybackService.class));
+            } catch (Throwable t) {
+                DebugLogStore.add("mcp", "ensurePlaybackService startService error=" + t.getMessage());
+            }
+        });
+        for (int i = 0; i < 50; i++) {
+            if (server != null && server.getService() != null) return true; // 本次触发了初始化
+            try { Thread.sleep(100); } catch (InterruptedException e) { Thread.currentThread().interrupt(); break; }
+        }
+        throw new IllegalStateException("播放服务初始化超时（startService 已发出，5s 内未注册）");
     }
 
     /** 读取指定 WebView 内所有 video/iframe 的真实状态，专治 webview:// 全屏黑屏。 */
