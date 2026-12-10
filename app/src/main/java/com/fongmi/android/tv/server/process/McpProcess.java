@@ -217,7 +217,7 @@ public class McpProcess implements Process {
                 "跳转到指定播放进度。参数 positionMs(绝对毫秒) 或 deltaMs(相对当前，可正负) 二选一；返回跳转前后位置。需已有活跃原生播放器；直播/未知时长可能被播放器夹取。",
                 new String[0]));
         tools.add(tool("playback_start",
-                "从零启播一个地址：url 必填。原生地址直接用播放内核装载数据(不依赖站点 spider/jar，稳定出画面)并打开播放页显示画面；webview:// 走官方推送入口自动全屏。可选 title(片名)、headers(UA/Cookie 等请求头)、startPositionMs(起播进度)。",
+                "从零启播一个地址：url 必填。原生地址直接用播放内核装载数据(不依赖站点 spider/jar，稳定出画面)并打开播放页显示画面；webview:// 走官方推送入口自动全屏。可选 title(片名)、headers(UA/Cookie 等请求头)、startPositionMs(起播进度)、format(媒体格式 MIME，如 application/dash+xml 播 DASH/MPD、application/x-mpegurl 播 HLS；也接受 dash/mpd/hls 简写，不传则按 URL 后缀 .mpd/.m3u8 自动识别)。",
                 new String[]{"url"}));
         tools.add(tool("player_service_init",
                 "显式初始化/校验播放服务，幂等。冷启动第一调用可避免首次起播报错。返回 ready、serviceRunning、playerState。无参数。",
@@ -226,7 +226,7 @@ public class McpProcess implements Process {
                 "一键播放：给 siteKey + 影片名(name)或 vodId，内部自动 searchContent(可选)→detailContent→选线路(flag)→选集(episode)→playerContent→起播，并把每步链路数据带回来便于定位。episode 数字=第N集(0起)，字符串=集名精确匹配；flag 可选线路名(默认第一条)。可选 keyword 覆盖搜索词。",
                 new String[]{"siteKey"}));
         tools.add(tool("push_play_url",
-                "推送一个 URL 到前台播放页起播（等同 /action?do=push）：url 必填。可选 title、headers(UA/Cookie/Referer 等)，原生直链会把 header 透传到内核和播放页；webview:// 忽略。返回 accepted。",
+                "推送一个 URL 到前台播放页起播（等同 /action?do=push）：url 必填。可选 title、headers(UA/Cookie/Referer 等)、format(媒体格式 MIME，如 application/dash+xml 播 DASH/MPD；也接受 dash/mpd/hls 简写，不传按 URL 后缀识别)，原生直链会把 header 与 format 透传到内核和播放页；webview:// 忽略。返回 accepted。",
                 new String[]{"url"}));
         tools.add(tool("app_activity_launch",
                 "App 内反射启动 Activity（绕过系统 am start 限制）：className 必填，支持完整类名或简写(如 VideoActivity/HomeActivity 自动补全 ui.activity 包)。可选 extras(对象，string/number/boolean)。需有前台 Activity。",
@@ -2396,6 +2396,7 @@ public class McpProcess implements Process {
         long positionMs = parseLong(str(args, "startPositionMs", "0"), 0L);
         if (positionMs < 0) positionMs = 0;
         final HashMap<String, String> headers = parseHeaders(args);
+        final String format = normalizeFormat(str(args, "format").trim(), url);
         boolean web = com.fongmi.android.tv.ui.custom.WebViewPlayer.isWebViewUrl(url);
         final String finalUrl = url;
         final String finalTitle = title;
@@ -2407,6 +2408,7 @@ public class McpProcess implements Process {
             JsonObject data = new JsonObject();
             data.addProperty("url", finalUrl);
             data.addProperty("title", finalTitle);
+            data.addProperty("format", TextUtils.isEmpty(format) ? null : format);
             data.addProperty("mode", web ? "webview" : "native");
             if (web) {
                 if (activity == null) throw new IllegalStateException("当前没有前台 Activity，无法打开 webview:// 播放页");
@@ -2427,12 +2429,15 @@ public class McpProcess implements Process {
                     .setTitle(TextUtils.isEmpty(finalTitle) ? finalUrl : finalTitle).build();
             com.fongmi.android.tv.player.engine.PlaySpec spec = com.fongmi.android.tv.player.engine.PlaySpec.from(
                     playKey, finalUrl, headers, metadata);
+            if (!TextUtils.isEmpty(format)) spec.setFormat(format);
             server.getService().player().start(spec, com.fongmi.android.tv.Constant.TIMEOUT_PLAY, true,
                     finalPosition > 0 ? finalPosition : androidx.media3.common.C.TIME_UNSET);
             // 暂存 headers：VideoActivity 的 detail→playerContent 会以无 header 的 Result 二次起播，
             // 不在此处合入就会用默认 UA 覆盖内核首播；key 与 PlaySpec 完全一致才能命中。
             McpPlaybackHeaders.put(playKey, headers);
-            // 打开 VideoActivity 作为 UI 宿主（Surface）。页面二次 detail/playerContent 会取走同一份 headers。
+            // 同样暂存 format：页面二次解析的 Result 不带 format，DASH/MPD 会被当普通容器解析失败（3003）。
+            McpPlaybackHeaders.putFormat(playKey, format);
+            // 打开 VideoActivity 作为 UI 宿主（Surface）。页面二次 detail/playerContent 会取走同一份 headers/format。
             if (activity != null) {
                 String input = TextUtils.isEmpty(finalTitle) ? finalUrl : finalUrl + "|" + finalTitle;
                 com.fongmi.android.tv.ui.activity.VideoActivity.start(activity, input);
@@ -2498,6 +2503,8 @@ public class McpProcess implements Process {
             JsonObject headerJson = new JsonObject();
             for (Map.Entry<String, String> e : headers.entrySet()) headerJson.addProperty(e.getKey(), e.getValue());
             startArgs.add("headers", headerJson);
+            String format = str(args, "format").trim();
+            if (!TextUtils.isEmpty(format)) startArgs.addProperty("format", format);
             return playbackStart(startArgs);
         }
         JsonObject data = new JsonObject();
@@ -2759,6 +2766,7 @@ public class McpProcess implements Process {
         JsonObject playArgs = new JsonObject();
         playArgs.addProperty("url", player.getRealUrl());
         playArgs.addProperty("title", str(data, "name"));
+        if (!TextUtils.isEmpty(player.getFormat())) playArgs.addProperty("format", player.getFormat());
         if (player.getHeader() != null) {
             JsonObject headers = new JsonObject();
             for (Map.Entry<String, String> e : player.getHeader().entrySet()) headers.addProperty(e.getKey(), e.getValue());
@@ -3085,6 +3093,29 @@ public class McpProcess implements Process {
     }
 
     // ---------------------------------------------------------------- helpers
+
+    /**
+     * 归一化 MCP 传入的媒体格式；未传时按 URL 后缀兜底识别 DASH/HLS。
+     * 返回的 MIME 直接喂给 ExoPlayer MediaItem.setMimeType，必须是播放器认识的值。
+     */
+    static String normalizeFormat(String raw, String url) {
+        String fmt = raw == null ? "" : raw.trim();
+        String lower = fmt.toLowerCase(Locale.US);
+        if (lower.isEmpty()) {
+            String u = url == null ? "" : url.toLowerCase(Locale.US);
+            // 去掉查询串再判后缀，兼容 ?token=xxx 之类
+            int q = u.indexOf('?');
+            if (q >= 0) u = u.substring(0, q);
+            if (u.contains(".mpd")) return androidx.media3.common.MimeTypes.APPLICATION_MPD;
+            if (u.endsWith(".m3u8")) return androidx.media3.common.MimeTypes.APPLICATION_M3U8;
+            return "";
+        }
+        // 简写 → 标准 MIME
+        if ("dash".equals(lower) || "mpd".equals(lower)) return androidx.media3.common.MimeTypes.APPLICATION_MPD;
+        if ("hls".equals(lower) || "m3u8".equals(lower)) return androidx.media3.common.MimeTypes.APPLICATION_M3U8;
+        // 已经是 MIME：原样返回（application/dash+xml、application/vnd.apple.mpegurl 等）
+        return fmt;
+    }
 
     private String str(JsonObject o, String key) {
         return str(o, key, "");

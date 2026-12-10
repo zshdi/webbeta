@@ -3715,9 +3715,16 @@ private boolean runtimeSourceOnly;
     private void applyMcpPushHeaders(Result result) {
         String key = getHistoryKey();
         Map<String, String> headers = com.fongmi.android.tv.server.process.McpPlaybackHeaders.take(key);
-        if (headers == null || headers.isEmpty()) return;
-        for (Map.Entry<String, String> e : headers.entrySet()) result.getHeader().put(e.getKey(), e.getValue());
-        SpiderDebug.log("mcp", "push headers restored key=%s count=%d", key, headers.size());
+        if (headers != null && !headers.isEmpty()) {
+            for (Map.Entry<String, String> e : headers.entrySet()) result.getHeader().put(e.getKey(), e.getValue());
+            SpiderDebug.log("mcp", "push headers restored key=%s count=%d", key, headers.size());
+        }
+        // DASH/MPD 推送：页面二次解析的 Result 不带 format，不补回会以普通容器解析失败（3003）。
+        String format = com.fongmi.android.tv.server.process.McpPlaybackHeaders.takeFormat(key);
+        if (!TextUtils.isEmpty(format)) {
+            result.setFormat(format);
+            SpiderDebug.log("mcp", "push format restored key=%s format=%s", key, format);
+        }
     }
 
     private void setPlayer(Result result) {
