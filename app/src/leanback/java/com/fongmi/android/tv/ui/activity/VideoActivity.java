@@ -3712,6 +3712,14 @@ private boolean runtimeSourceOnly;
         }
     }
 
+    private void applyMcpPushHeaders(Result result) {
+        String key = getHistoryKey();
+        Map<String, String> headers = com.fongmi.android.tv.server.process.McpPlaybackHeaders.take(key);
+        if (headers == null || headers.isEmpty()) return;
+        for (Map.Entry<String, String> e : headers.entrySet()) result.getHeader().put(e.getKey(), e.getValue());
+        SpiderDebug.log("mcp", "push headers restored key=%s count=%d", key, headers.size());
+    }
+
     private void setPlayer(Result result) {
         invalidateAutoDanmaku();
         cancelKeySeek();
@@ -3724,6 +3732,7 @@ private boolean runtimeSourceOnly;
             return;
         }
         if (isFinishing() || isDestroyed()) return;
+        applyMcpPushHeaders(result);
         SpiderDebug.log("video-flow", "player finish cost=%dms useParse=%s multi=%s msg=%s", System.currentTimeMillis() - playerStartTime, result.shouldUseParse(), result.getUrl().isMulti(), result.getMsg());
         // C111: same gate as setDetail(Result) — setPlayer() writes mQualityAdapter before any other guard.
         if (service() == null || mQualityAdapter == null) {

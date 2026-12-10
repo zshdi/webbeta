@@ -226,7 +226,7 @@ public class McpProcess implements Process {
                 "一键播放：给 siteKey + 影片名(name)或 vodId，内部自动 searchContent(可选)→detailContent→选线路(flag)→选集(episode)→playerContent→起播，并把每步链路数据带回来便于定位。episode 数字=第N集(0起)，字符串=集名精确匹配；flag 可选线路名(默认第一条)。可选 keyword 覆盖搜索词。",
                 new String[]{"siteKey"}));
         tools.add(tool("push_play_url",
-                "推送一个 URL 到前台播放页起播（等同 /action?do=push）：url 必填。经 EventBus 让首页切到播放页，有画面。返回 accepted。",
+                "推送一个 URL 到前台播放页起播（等同 /action?do=push）：url 必填。可选 title、headers(UA/Cookie/Referer 等)，原生直链会把 header 透传到内核和播放页；webview:// 忽略。返回 accepted。",
                 new String[]{"url"}));
         tools.add(tool("app_activity_launch",
                 "App 内反射启动 Activity（绕过系统 am start 限制）：className 必填，支持完整类名或简写(如 VideoActivity/HomeActivity 自动补全 ui.activity 包)。可选 extras(对象，string/number/boolean)。需有前台 Activity。",
@@ -377,6 +377,8 @@ public class McpProcess implements Process {
                 break;
             case "push_play_url":
                 a.add(new String[]{"url", "string", "必填。要推送到前台播放页起播的 URL"});
+                a.add(new String[]{"title", "string", "可选片名"});
+                a.add(new String[]{"headers", "object", "可选请求头(UA/Cookie/Referer 等)，原生播放生效；webview:// 忽略"});
                 break;
             case "app_activity_launch":
                 a.add(new String[]{"className", "string", "完整类名或简写(如 VideoActivity)"});
@@ -2393,14 +2395,7 @@ public class McpProcess implements Process {
         String title = str(args, "title").trim();
         long positionMs = parseLong(str(args, "startPositionMs", "0"), 0L);
         if (positionMs < 0) positionMs = 0;
-        final HashMap<String, String> headers = new HashMap<>();
-        if (args.has("headers") && args.get("headers").isJsonObject()) {
-            JsonObject h = args.getAsJsonObject("headers");
-            for (Map.Entry<String, JsonElement> e : h.entrySet()) {
-                if (e.getValue().isJsonNull()) continue;
-                headers.put(e.getKey(), e.getValue().getAsString());
-            }
-        }
+        final HashMap<String, String> headers = parseHeaders(args);
         boolean web = com.fongmi.android.tv.ui.custom.WebViewPlayer.isWebViewUrl(url);
         final String finalUrl = url;
         final String finalTitle = title;
@@ -2434,8 +2429,10 @@ public class McpProcess implements Process {
                     playKey, finalUrl, headers, metadata);
             server.getService().player().start(spec, com.fongmi.android.tv.Constant.TIMEOUT_PLAY, true,
                     finalPosition > 0 ? finalPosition : androidx.media3.common.C.TIME_UNSET);
-            // 打开 VideoActivity 作为 UI 宿主（Surface）。它随后若重新 detail 遇到 csp_Push 404 只会得到空详情，
-            // 不会重新起播、也就不会冲掉上面已装载的播放；页面通过 isOwner 认领并绑定 Surface。
+            // 暂存 headers：VideoActivity 的 detail→playerContent 会以无 header 的 Result 二次起播，
+            // 不在此处合入就会用默认 UA 覆盖内核首播；key 与 PlaySpec 完全一致才能命中。
+            McpPlaybackHeaders.put(playKey, headers);
+            // 打开 VideoActivity 作为 UI 宿主（Surface）。页面二次 detail/playerContent 会取走同一份 headers。
             if (activity != null) {
                 String input = TextUtils.isEmpty(finalTitle) ? finalUrl : finalUrl + "|" + finalTitle;
                 com.fongmi.android.tv.ui.activity.VideoActivity.start(activity, input);
@@ -2471,17 +2468,45 @@ public class McpProcess implements Process {
         throw new IllegalStateException("播放服务初始化超时（startService 已发出，5s 内未注册）");
     }
 
+    /** 从 MCP 参数读取请求头（UA/Cookie/Referer 等）。 */
+    private static HashMap<String, String> parseHeaders(JsonObject args) {
+        HashMap<String, String> headers = new HashMap<>();
+        if (args.has("headers") && args.get("headers").isJsonObject()) {
+            JsonObject h = args.getAsJsonObject("headers");
+            for (Map.Entry<String, JsonElement> e : h.entrySet()) {
+                if (e.getValue().isJsonNull()) continue;
+                headers.put(e.getKey(), e.getValue().getAsString());
+            }
+        }
+        return headers;
+    }
+
     /** 推送一个 URL 到前台播放页起播（MCP 封装，等同 /action?do=push）。 */
     private JsonObject pushPlayUrl(JsonObject args) {
         String url = str(args, "url").trim();
         if (TextUtils.isEmpty(url)) throw new IllegalArgumentException("url 不能为空");
-        com.fongmi.android.tv.event.ServerEvent.push(url);
+        String title = str(args, "title").trim();
+        HashMap<String, String> headers = parseHeaders(args);
+        boolean web = com.fongmi.android.tv.ui.custom.WebViewPlayer.isWebViewUrl(url);
+        if (web) {
+            // webview:// 由 WebViewPlayer 壳自己加载，headers 无透传通道，沿用旧 EventBus 推注入口。
+            com.fongmi.android.tv.event.ServerEvent.push(TextUtils.isEmpty(title) ? url : url + "|" + title);
+        } else {
+            JsonObject startArgs = new JsonObject();
+            startArgs.addProperty("url", url);
+            if (!TextUtils.isEmpty(title)) startArgs.addProperty("title", title);
+            JsonObject headerJson = new JsonObject();
+            for (Map.Entry<String, String> e : headers.entrySet()) headerJson.addProperty(e.getKey(), e.getValue());
+            startArgs.add("headers", headerJson);
+            return playbackStart(startArgs);
+        }
         JsonObject data = new JsonObject();
         data.addProperty("ok", true);
         data.addProperty("accepted", true);
         data.addProperty("url", url);
-        data.addProperty("mode", "foreground");
-        data.addProperty("message", "已推送到前台播放页");
+        data.addProperty("title", title);
+        data.addProperty("mode", web ? "webview" : "native");
+        data.addProperty("message", web ? "已推送到前台播放页（webview 忽略 headers）" : "已推送到前台播放页（headers 已透传）");
         return data;
     }
 

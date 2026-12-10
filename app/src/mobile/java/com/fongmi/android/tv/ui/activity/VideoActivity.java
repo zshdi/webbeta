@@ -3727,6 +3727,14 @@ private final Task.Scope mPersonalRecommendationTasks = new Task.Scope(Task.reco
                 && isOwner();
     }
 
+    private void applyMcpPushHeaders(Result result) {
+        String key = getHistoryKey();
+        Map<String, String> headers = com.fongmi.android.tv.server.process.McpPlaybackHeaders.take(key);
+        if (headers == null || headers.isEmpty()) return;
+        for (Map.Entry<String, String> e : headers.entrySet()) result.getHeader().put(e.getKey(), e.getValue());
+        SpiderDebug.log("mcp", "push headers restored key=%s count=%d", key, headers.size());
+    }
+
     private void setPlayer(Result result) {
         if (result == null) return;
         invalidateAutoDanmaku();
@@ -3736,6 +3744,7 @@ private final Task.Scope mPersonalRecommendationTasks = new Task.Scope(Task.reco
             mPendingPlayerResult = result;
             return;
         }
+        applyMcpPushHeaders(result);
         SpiderDebug.log("video-flow", "player finish cost=%dms useParse=%s multi=%s msg=%s", System.currentTimeMillis() - playerStartTime, result.shouldUseParse(), result.getUrl().isMulti(), result.getMsg());
         if (result == mAppliedPlayerResult && !player().isEmpty()) return;
         mAppliedPlayerResult = result;
