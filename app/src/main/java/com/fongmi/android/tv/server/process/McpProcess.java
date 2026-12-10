@@ -3161,8 +3161,9 @@ public class McpProcess implements Process {
         try {
             StringBuilder sb = new StringBuilder();
             BufferedReader br = new BufferedReader(new InputStreamReader(session.getInputStream(), StandardCharsets.UTF_8));
-            String line;
-            while ((line = br.readLine()) != null) sb.append(line);
+            char[] buf = new char[4096];
+            int n;
+            while ((n = br.read(buf)) != -1) sb.append(buf, 0, n);
             return sb.toString();
         } catch (Exception e) {
             return "";

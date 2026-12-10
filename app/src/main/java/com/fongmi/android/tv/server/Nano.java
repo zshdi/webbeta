@@ -101,6 +101,9 @@ public class Nano extends NanoHTTPD {
     }
 
     private boolean shouldParseBody(String url) {
+        // /mcp 的 JSON-RPC body 由 McpProcess 按 UTF-8 直接读取原始流；
+        // NanoHTTPD parseBody 对无charset的application/json按US-ASCII解码会毁掉中文。
+        if ("/mcp".equals(url) || "/mcp/".equals(url)) return false;
         return !"/api/playback/progress".equals(url)
                 && !"/api/playback/progress/batch".equals(url)
                 && !"/api/playback/progress/delete".equals(url)
