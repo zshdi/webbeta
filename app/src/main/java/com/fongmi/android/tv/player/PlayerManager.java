@@ -843,7 +843,10 @@ public class PlayerManager implements ParseCallback {
     public String getSlowestStartupStage() {
         return playbackTrace.slowestStage();
     }
-
+    /** 首帧相对起播点的耗时(ms)，-1 表示尚未到达首帧。供诊断/MCP 读取。 */
+    public long getFirstFrameMs() {
+        return playbackTrace.stageElapsedMs(PlaybackTrace.Stage.FIRST_FRAME);
+    }
     public int getBufferedPercentage() {
         if (!isExo()) return player.getBufferedPercentage();
         long duration = player.getDuration();

@@ -75,7 +75,13 @@ public class McpProcess implements Process {
     private static final Gson GSON = new Gson();
 
     private static final Map<String, Boolean> SESSIONS = new ConcurrentHashMap<>();
-
+    /** spider_call 外层超时用的共享线程池（spider 本身无 per-call timeout API）。 */
+    private static final java.util.concurrent.ExecutorService SPIDER_TIMEOUT_POOL =
+            java.util.concurrent.Executors.newCachedThreadPool(r -> {
+                Thread t = new Thread(r, "mcp-spider-timeout");
+                t.setDaemon(true);
+                return t;
+            });
     @Override
     public boolean isRequest(IHTTPSession session, String url) {
         return "/mcp".equals(url) || "/mcp/".equals(url) || "/mcp/sse".equals(url)
@@ -219,17 +225,20 @@ public class McpProcess implements Process {
         tools.add(tool("push_play_url",
                 "后台直接起播一个 URL（等同 /action?do=push 的正确封装）：url 必填。会确保播放服务就绪后起播；webview:// 走 EventBus 切播放页。返回 accepted。",
                 new String[]{"url"}));
+        tools.add(tool("app_activity_launch",
+                "App 内反射启动 Activity（绕过系统 am start 限制）：className 必填，支持完整类名或简写(如 VideoActivity/HomeActivity 自动补全 ui.activity 包)。可选 extras(对象，string/number/boolean)。需有前台 Activity。",
+                new String[]{"className"}));
         tools.add(tool("playback_switch_line",
                 "点播换线（复用当前源解析线路并起播，不走直播）：action=list 列出当前影片所有线路(flag)及当前线路；action=next/prev/index:N/flag:名称 切换线路——用当前源 siteKey 重新 detailContent 拿线路，选新 flag 后按当前集匹配 episode，playerContent 解析出真实地址并立即起播。全程基于当前正在播放的源，等同于『用源测试线路』。参数 action、index(0起)、flag(线路名)。",
                 new String[]{"action"}));
         tools.add(tool("spider_call",
-                "直接调用某站的爬虫方法并拿到原始返回+耗时+异常堆栈。method: homeContent/categoryContent/detailContent/searchContent/playerContent。params: homeContent 用 filter(0/1)；categoryContent 用 tid/t、pg、filter、extend(对象)；detailContent 用 ids(字符串或数组)；searchContent 用 wd、quick(0/1)；playerContent 用 flag、id、flags(数组)。写源验证核心工具。",
+                "直接调用某站的爬虫方法并拿到原始返回+耗时+异常堆栈。method: homeContent/categoryContent/detailContent/searchContent/playerContent。params: homeContent 用 filter(0/1)；categoryContent 用 tid/t、pg、filter、extend(对象)；detailContent 用 ids(字符串或数组)；searchContent 用 wd、quick(0/1)；playerContent 用 flag、id、flags(数组)。可选 timeoutMs 外层超时防卡死。写源验证核心工具。",
                 new String[]{"key", "method"}));
         tools.add(tool("spider_parse",
                 "调用解析站解析播放地址。参数 url=待解析地址，name=解析站名(可选，默认当前选中)，flag=标识(可选)。返回解析结果或错误。",
                 new String[]{"url"}));
         tools.add(tool("site_test",
-                "一键冒烟测试某站：依次调用 homeContent / categoryContent(首页首分类) / searchContent，返回每步 ok/耗时/条目数/错误，快速判断哪一环坏了。参数 key，可选 wd(默认『测试』)。",
+                "一键冒烟测试某站：依次调用 homeContent / categoryContent(首页首分类) / searchContent，返回每步 ok/耗时/条目数/错误。可选 full=true 追加 detailContent+playerContent 全播放链测试(取搜索首条→详情→首线路首集→解析)，多线路源据此定位播放链断点。参数 key，可选 wd(默认『测试』)、full。",
                 new String[]{"key"}));
         tools.add(tool("spider_get_debug_logs",
                 "读取调试日志(DebugLogStore)。参数 lines=最近 N 行(默认200)，afterSeq=增量起始序号(配合 diagnose 的 logGeneration 轮询)，category=分类过滤(playback/network/video/audio/subtitle/system)。返回 text/lines/version/generation/oldestSeq/newestSeq/health。",
@@ -359,6 +368,10 @@ public class McpProcess implements Process {
             case "push_play_url":
                 a.add(new String[]{"url", "string", "必填。要后台起播的 URL"});
                 break;
+            case "app_activity_launch":
+                a.add(new String[]{"className", "string", "完整类名或简写(如 VideoActivity)"});
+                a.add(new String[]{"extras", "object", "可选 Intent extras：string/number/boolean"});
+                break;
             case "play_vod":
                 a.add(new String[]{"siteKey", "string", "必填。站点 key"});
                 a.add(new String[]{"name", "string", "影片名（与 vodId 二选一，给出时先 searchContent）"});
@@ -376,6 +389,7 @@ public class McpProcess implements Process {
                 a.add(new String[]{"key", "string", "站源 key"});
                 a.add(new String[]{"method", "string", "homeContent/categoryContent/detailContent/searchContent/playerContent"});
                 a.add(new String[]{"params", "object", "方法参数：tid/t、pg、filter、extend、ids、wd、quick、flag、flags"});
+                a.add(new String[]{"timeoutMs", "number", "可选外层超时毫秒，站点慢时防止无限等待；0/省略=不限制"});
                 break;
             case "spider_parse":
                 a.add(new String[]{"url", "string", "待解析播放地址"});
@@ -385,6 +399,7 @@ public class McpProcess implements Process {
             case "site_test":
                 a.add(new String[]{"key", "string", "站源 key"});
                 a.add(new String[]{"wd", "string", "搜索关键词，默认『测试』"});
+                a.add(new String[]{"full", "boolean", "true=追加 detailContent+playerContent 全链测试(默认false)"});
                 break;
             case "spider_get_debug_logs":
                 a.add(new String[]{"lines", "number", "返回行数，默认200"});
@@ -528,6 +543,7 @@ public class McpProcess implements Process {
                 case "player_service_init": data = playerServiceInit(); break;
                 case "play_vod": data = playVod(args); break;
                 case "push_play_url": data = pushPlayUrl(args); break;
+                case "app_activity_launch": data = appActivityLaunch(args); break;
                 case "playback_switch_line": data = playbackSwitchLine(args); break;
                 case "spider_site_list": data = spiderSiteList(); break;
                 case "spider_call": data = spiderCall(args); break;
@@ -653,15 +669,19 @@ public class McpProcess implements Process {
         data.addProperty("key", key);
         data.addProperty("siteName", site.getName());
         data.addProperty("method", method);
+        long timeoutMs = parseLong(str(args, "timeoutMs", "0"), 0L);
         long start = System.currentTimeMillis();
         String raw = null;
         Throwable error = null;
         try {
-            raw = invokeSpider(spider, method, params);
+            raw = timeoutMs > 0
+                    ? invokeSpiderWithTimeout(spider, method, params, timeoutMs)
+                    : invokeSpider(spider, method, params);
         } catch (Throwable t) {
             error = t;
         }
         long cost = System.currentTimeMillis() - start;
+        data.addProperty("timeoutMs", timeoutMs);
         data.addProperty("costMs", cost);
         if (error != null) {
             data.addProperty("ok", false);
@@ -716,6 +736,24 @@ public class McpProcess implements Process {
             return spider.playerContent(str(params, "flag"), str(params, "id"), flags);
         }
         throw new IllegalArgumentException("Unsupported method: " + method + "（支持 homeContent/categoryContent/detailContent/searchContent/playerContent）");
+    }
+
+    /** 给 spider 调用加外层超时：spider 无 per-call timeout API，Future 超时即返回错误。 */
+    private String invokeSpiderWithTimeout(Spider spider, String method, JsonObject params, long timeoutMs) throws Exception {
+        java.util.concurrent.FutureTask<String> task = new java.util.concurrent.FutureTask<>(
+                () -> invokeSpider(spider, method, params));
+        SPIDER_TIMEOUT_POOL.execute(task);
+        try {
+            return task.get(timeoutMs, java.util.concurrent.TimeUnit.MILLISECONDS);
+        } catch (java.util.concurrent.TimeoutException e) {
+            task.cancel(true);
+            throw new java.util.concurrent.TimeoutException("spider." + method + " 超时（" + timeoutMs + "ms）");
+        } catch (java.util.concurrent.ExecutionException e) {
+            Throwable cause = e.getCause();
+            if (cause instanceof Exception) throw (Exception) cause;
+            if (cause instanceof Error) throw (Error) cause;
+            throw e;
+        }
     }
 
     private JsonObject spiderParse(JsonObject args) throws Exception {
@@ -784,15 +822,101 @@ public class McpProcess implements Process {
         if (!TextUtils.isEmpty(tid)) steps.add(step(spider, "categoryContent", kv("tid", tid), kv("pg", "1"), kv("filter", "1")));
         steps.add(step(spider, "searchContent", kv("wd", wd)));
 
+        boolean full = "true".equalsIgnoreCase(str(args, "full", "false"));
+        if (full) {
+            // 用搜索首条走完整播放链：search → detailContent → 首线路首集 → playerContent。
+            // 中间 id/flag/episode 都从原始返回解析，并记进 steps 便于定位断点。
+            String firstId = firstSearchId(spider, wd);
+            JsonObject detailStep = new JsonObject();
+            detailStep.addProperty("method", "detailContent");
+            detailStep.addProperty("id", firstId == null ? "" : firstId);
+            steps.add(detailStep);
+            String flag = "";
+            String episodeUrl = "";
+            if (!TextUtils.isEmpty(firstId)) {
+                long t = System.currentTimeMillis();
+                try {
+                    String raw = spider.detailContent(java.util.Collections.singletonList(firstId));
+                    detailStep.addProperty("costMs", System.currentTimeMillis() - t);
+                    detailStep.addProperty("rawLength", raw == null ? 0 : raw.length());
+                    com.fongmi.android.tv.bean.Result detail = com.fongmi.android.tv.bean.Result.fromJson(raw);
+                    com.fongmi.android.tv.bean.Vod vod = detail != null && !detail.getList().isEmpty()
+                            ? detail.getList().get(0) : (detail == null ? null : detail.getVod());
+                    if (vod != null && vod.getFlags() != null && !vod.getFlags().isEmpty()) {
+                        com.fongmi.android.tv.bean.Flag f = vod.getFlags().get(0);
+                        flag = f == null ? "" : f.getFlag();
+                        java.util.List<com.fongmi.android.tv.bean.Episode> eps = f == null ? null : f.getEpisodes();
+                        if (eps != null && !eps.isEmpty()) episodeUrl = eps.get(0).getUrl();
+                    }
+                    detailStep.addProperty("flag", flag);
+                    detailStep.addProperty("episodeCount", vod == null || vod.getFlags().isEmpty()
+                            ? 0 : (vod.getFlags().get(0) == null ? 0
+                            : (vod.getFlags().get(0).getEpisodes() == null ? 0 : vod.getFlags().get(0).getEpisodes().size())));
+                    detailStep.addProperty("ok", !TextUtils.isEmpty(flag) && !TextUtils.isEmpty(episodeUrl));
+                    if (!detailStep.get("ok").getAsBoolean()) detailStep.addProperty("error", "详情未解析出线路或剧集");
+                } catch (Throwable e) {
+                    detailStep.addProperty("ok", false);
+                    detailStep.addProperty("costMs", System.currentTimeMillis() - t);
+                    detailStep.addProperty("error", String.valueOf(e));
+                }
+            } else {
+                detailStep.addProperty("ok", false);
+                detailStep.addProperty("error", "搜索无结果，无法测详情/播放链");
+            }
+            JsonObject playerStep = new JsonObject();
+            playerStep.addProperty("method", "playerContent");
+            playerStep.addProperty("flag", flag);
+            playerStep.addProperty("id", episodeUrl);
+            steps.add(playerStep);
+            if (!TextUtils.isEmpty(flag) && !TextUtils.isEmpty(episodeUrl)) {
+                long t = System.currentTimeMillis();
+                try {
+                    String raw = spider.playerContent(flag, episodeUrl, java.util.Collections.singletonList(flag));
+                    playerStep.addProperty("costMs", System.currentTimeMillis() - t);
+                    playerStep.addProperty("rawLength", raw == null ? 0 : raw.length());
+                    if (TextUtils.isEmpty(raw)) {
+                        playerStep.addProperty("ok", false);
+                        playerStep.addProperty("error", "playerContent 空返回");
+                    } else {
+                        JsonObject obj = JsonParser.parseString(raw).getAsJsonObject();
+                        playerStep.addProperty("ok", obj.has("url"));
+                        playerStep.addProperty("hasUrl", obj.has("url"));
+                        if (obj.has("parse")) playerStep.add("parse", obj.get("parse"));
+                        if (!obj.has("url")) playerStep.addProperty("error", "playerContent 未返回 url");
+                    }
+                } catch (Throwable e) {
+                    playerStep.addProperty("ok", false);
+                    playerStep.addProperty("costMs", System.currentTimeMillis() - t);
+                    playerStep.addProperty("error", String.valueOf(e));
+                }
+            } else {
+                playerStep.addProperty("ok", false);
+                playerStep.addProperty("error", "缺少 flag/episodeUrl，跳过 playerContent");
+            }
+        }
+
         JsonObject data = new JsonObject();
         data.addProperty("key", key);
         data.addProperty("siteName", site.getName());
+        data.addProperty("full", full);
         data.add("steps", steps);
         int okCount = 0;
         for (JsonElement el : steps) if (el.getAsJsonObject().get("ok").getAsBoolean()) okCount++;
         data.addProperty("passed", okCount);
         data.addProperty("total", steps.size());
         return data;
+    }
+
+    /** full 模式取搜索首条的 id，供 detailContent 使用。 */
+    private String firstSearchId(Spider spider, String wd) {
+        try {
+            String raw = spider.searchContent(wd, false);
+            if (TextUtils.isEmpty(raw)) return null;
+            com.fongmi.android.tv.bean.Result result = com.fongmi.android.tv.bean.Result.fromJson(raw);
+            if (result != null && !result.getList().isEmpty()) return result.getList().get(0).getId();
+        } catch (Throwable ignored) {
+        }
+        return null;
     }
 
     private JsonObject step(Spider spider, String method, JsonObject... params) {
@@ -1156,6 +1280,8 @@ public class McpProcess implements Process {
             data.addProperty("decode", safeGet(pm::getDecodeText));
             data.addProperty("startupSummary", safeGet(pm::getStartupSummary));
             data.addProperty("slowestStartupStage", safeGet(pm::getSlowestStartupStage));
+            data.addProperty("firstFrameMs", pm.getFirstFrameMs());
+            data.addProperty("firstFrameReached", pm.getFirstFrameMs() >= 0);
             data.addProperty("droppedFrames", pm.getDroppedFrames());
             data.addProperty("rebufferCount", pm.getRebufferCount());
             data.addProperty("rebufferTotalMs", pm.getRebufferTotalMs());
@@ -1166,9 +1292,21 @@ public class McpProcess implements Process {
                 if (player != null) {
                     java.lang.reflect.Method m = player.getClass().getMethod("getPlaybackException");
                     Object err = m.invoke(player);
-                    if (err != null) data.addProperty("error", String.valueOf(err));
+                    data.addProperty("hasError", err != null);
+                    if (err != null) {
+                        data.addProperty("lastError", String.valueOf(err));
+                        // errorCount 无稳定公开字段：有错误记 1，无错误记 0，避免臆造累计值。
+                        data.addProperty("errorCount", 1);
+                    } else {
+                        data.addProperty("errorCount", 0);
+                    }
+                } else {
+                    data.addProperty("hasError", false);
+                    data.addProperty("errorCount", 0);
                 }
             } catch (Throwable ignored) {
+                data.addProperty("hasError", false);
+                data.addProperty("errorCount", 0);
             }
             return data;
         });
@@ -2156,6 +2294,49 @@ public class McpProcess implements Process {
         data.addProperty("mode", com.fongmi.android.tv.ui.custom.WebViewPlayer.isWebViewUrl(url) ? "webview-eventbus" : "background-native");
         data.addProperty("message", "推送已受理，后台正在起播");
         return data;
+    }
+
+    /** App 内反射启动 Activity，绕过系统 am start 限制。 */
+    private JsonObject appActivityLaunch(JsonObject args) {
+        String className = str(args, "className").trim();
+        if (TextUtils.isEmpty(className)) throw new IllegalArgumentException("className 不能为空");
+        return onMain(() -> {
+            Activity activity = App.activity();
+            if (activity == null) throw new IllegalStateException("当前没有前台 Activity，无法启动 " + className);
+            String fullName = className.contains(".") ? className
+                    : "com.fongmi.android.tv.ui.activity." + className;
+            Class<?> clazz;
+            try {
+                clazz = Class.forName(fullName);
+            } catch (Throwable e) {
+                throw new IllegalArgumentException("找不到 Activity 类: " + fullName, e);
+            }
+            if (!android.app.Activity.class.isAssignableFrom(clazz))
+                throw new IllegalArgumentException(fullName + " 不是 Activity");
+            android.content.Intent intent = new android.content.Intent(activity, clazz);
+            intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
+            if (args.has("extras") && args.get("extras").isJsonObject()) {
+                JsonObject ex = args.getAsJsonObject("extras");
+                for (Map.Entry<String, JsonElement> e : ex.entrySet()) {
+                    JsonElement v = e.getValue();
+                    if (v.isJsonNull()) continue;
+                    if (v.isJsonPrimitive()) {
+                        JsonPrimitive p = v.getAsJsonPrimitive();
+                        if (p.isBoolean()) intent.putExtra(e.getKey(), p.getAsBoolean());
+                        else if (p.isNumber()) intent.putExtra(e.getKey(), p.getAsLong());
+                        else intent.putExtra(e.getKey(), p.getAsString());
+                    } else {
+                        intent.putExtra(e.getKey(), v.toString());
+                    }
+                }
+            }
+            activity.startActivity(intent);
+            JsonObject data = new JsonObject();
+            data.addProperty("ok", true);
+            data.addProperty("className", fullName);
+            data.addProperty("message", "已启动 Activity");
+            return data;
+        });
     }
 
     /** 显式、幂等地初始化播放服务；冷启动第一调用。 */
