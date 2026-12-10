@@ -654,17 +654,11 @@ public final class LabRunner {
      * "node: No such file or directory"、改动依赖目录后的 ERR_MODULE_NOT_FOUND 变体）被漏掉。
      * 仅在实验室分类开启时工作，且控制在行数/字符上限内，防止冲垮诊断缓冲。
      */
-    private static void dumpFailureOutput(String key, StringBuilder log, int code) {
+    private static void dumpFailureOutput(String key, StringBuilder log) {
         if (!labLogEnabled() || log == null) return;
         String output;
         synchronized (log) { output = log.toString(); }
-        if (output.trim().isEmpty()) {
-            // 进程退出码非 0 但一点输出都没有：典型于 ESM 静态 import 解析失败等模块加载阶段错误，
-            // 这类错误发生在用户代码之前，进程静默退出，终端窗和日志都会是空的，这里补一条明确诊断。
-            DebugLogStore.add("lab", "[lab] " + key + " 退出码 " + code + "，但没有任何输出"
-                    + "（可能是模块加载/依赖解析阶段失败，进程在输出任何内容前就退出了）");
-            return;
-        }
+        if (output.trim().isEmpty()) return;
         String[] lines = output.split("\\r?\\n", -1);
         int from = Math.max(0, lines.length - LAB_FAIL_DUMP_LINES);
         StringBuilder block = new StringBuilder();
@@ -748,7 +742,7 @@ public final class LabRunner {
                 if (daemon) {
                     broadcastOutput(key, "\n[命令已转入后台运行]\n");
                     if (code != 0 && labLogEnabled()) {
-                        dumpFailureOutput(key, log, code);
+                        dumpFailureOutput(key, log);
                         DebugLogStore.add("lab", "[lab] " + key + " 转入后台，启动进程退出码 " + code);
                     }
                     LabProcManager.updateService();
@@ -756,15 +750,8 @@ public final class LabRunner {
                     LabProcManager.untrack(key);
                     LabProcManager.updateService();
                     if (code != 0 && labLogEnabled()) {
-                        dumpFailureOutput(key, log, code);
+                        dumpFailureOutput(key, log);
                         DebugLogStore.add("lab", "[lab] " + key + " 退出码 " + code);
-                    }
-                    if (code != 0) {
-                        String output;
-                        synchronized (log) { output = log.toString(); }
-                        if (output.trim().isEmpty()) {
-                            broadcastOutput(key, "\n[命令退出码 " + code + "，且无任何输出；可能是在加载阶段失败]\n");
-                        }
                     }
                     broadcastExit(key, code);
                 }
