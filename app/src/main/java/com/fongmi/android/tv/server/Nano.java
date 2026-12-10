@@ -101,9 +101,6 @@ public class Nano extends NanoHTTPD {
     }
 
     private boolean shouldParseBody(String url) {
-        // /mcp 的 JSON-RPC body 由 McpProcess 按 UTF-8 直接读取原始流；
-        // NanoHTTPD parseBody 对无charset的application/json按US-ASCII解码会毁掉中文。
-        if ("/mcp".equals(url) || "/mcp/".equals(url)) return false;
         return !"/api/playback/progress".equals(url)
                 && !"/api/playback/progress/batch".equals(url)
                 && !"/api/playback/progress/delete".equals(url)
@@ -119,7 +116,13 @@ public class Nano extends NanoHTTPD {
     private void parse(IHTTPSession session, Map<String, String> files) {
         try {
             String ct = session.getHeaders().get("content-type");
-            if (ct != null) session.getHeaders().put("content-type", ct.replace("multipart/form-data", "multipart/form-data; charset=utf-8"));
+            if (ct != null) {
+                // NanoHTTPD 对 application/json 无charset时按US-ASCII解postData，中文会乱码；统一补UTF-8。
+                if (ct.toLowerCase(java.util.Locale.ROOT).contains("application/json")
+                        && !ct.toLowerCase(java.util.Locale.ROOT).contains("charset=")) ct = ct + "; charset=utf-8";
+                else ct = ct.replace("multipart/form-data", "multipart/form-data; charset=utf-8");
+                session.getHeaders().put("content-type", ct);
+            }
             session.parseBody(files);
         } catch (Exception ignored) {
         }
