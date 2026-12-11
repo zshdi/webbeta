@@ -4402,7 +4402,7 @@ private final Task.Scope mPersonalRecommendationTasks = new Task.Scope(Task.reco
         if (mBinding.episodeViewMode == null) return;
         // 三态：自动列数网格 / 固定两列网格 / 一行列表。图标表达当前状态，描述表达点击后的动作。
         boolean twoColumns = mEpisodeGridMode && Setting.getTmdbEpisodeGridColumn() == 1;
-        int icon = !mEpisodeGridMode ? R.drawable.ic_site_list : twoColumns ? R.drawable.ic_site_double_column : R.drawable.ic_site_grid;
+        int icon = !mEpisodeGridMode ? R.drawable.ic_site_list : twoColumns ? R.drawable.ic_episode_grid2 : R.drawable.ic_site_grid;
         int action = !mEpisodeGridMode ? R.string.detail_episode_view_grid_action
                 : twoColumns ? R.string.detail_episode_view_list_action : R.string.detail_episode_view_grid2_action;
         mBinding.episodeViewMode.setImageResource(icon);

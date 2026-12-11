@@ -630,7 +630,7 @@
                             style="@style/VideoActionButton"
                             android:layout_marginEnd="8dp"
                             android:text="@string/download_action"
-                            app:drawableTopCompat="@drawable/ic_sync_download" />
+                            app:drawableTopCompat="@drawable/ic_sync_download_shadow" />
 
                         <com.google.android.material.textview.MaterialTextView
                             android:id="@+id/settingAction"
