@@ -2,7 +2,7 @@
 
 面向用 MCP 端点 `http://<设备>:9978/mcp` 定位播放/写源问题的实操速查。所有过滤都在服务端完成，只回命中结果，**不要抓整堆日志回本地再找**。
 
-> 验证基线：2026-12-12，真机 `http://192.168.0.101:9978/mcp`，serverInfo `webhtv-dev-mcp/2.6.1`（git `9647bde`）。标注「已实测」的项在该版本验证通过；`source=full` 的去重修复（git `578e1d8`）当时仍在编译，标注「待复测」。
+> 验证基线：2026-12-12，真机 `http://192.168.0.101:9978/mcp`，serverInfo `webhtv-dev-mcp/2.6.1`。日志过滤与 `source=full` 去重均在真机验证通过（设备构建 git `7cdc3c5`，含去重修复）。后续 `lines` 负值 clamp 修复见文末。
 
 ## 1. 标准排障流程
 
@@ -30,10 +30,10 @@ spider_get_debug_logs(source=memory, tag/grep...)   # 快查
 | 参数 | 默认 | 说明 |
 |---|---|---|
 | `source` | `memory` | `memory`=内存最近窗口（快）；`full`=磁盘保留窗口（pinned+incident+4 分段+内存，突破 1MB 限制，挖历史用） |
-| `lines` | `200` | 过滤后取最后 N 行 |
+| `lines` | `200` | 过滤后取最后 N 行。负值 clamp 为 0（旧版负值会抛 subList 越界异常，已修复） |
 | `afterSeq` | `-1` | 增量起始 seq（仅 `memory`，配合返回的 `logGeneration` 轮询） |
 | `category` | 空 | 粗筛分类。注意是**文本匹配**：匹配日志行里的分类名/中文标题，自定义 tag 不含这些字样会被过滤掉（见 §5） |
-| `tag` | 空 | **精确按日志标签**过滤（如 `exo-seek`/`spider`/`av-diag`/自定义 tag），不误命中正文 |
+| `tag` | 空 | 按日志标签**子串**过滤（大小写不敏感，如 `exo-seek`/`spider`/`av-diag`/自定义 tag），不误命中正文；`tag=dedup` 可命中 `dedup-probe` |
 | `grep` | 空 | 关键词：`a\|b` 多词任一命中（大小写不敏感）；`regex:前缀` 走正则；非法正则自动回退为字面量 |
 | `context` | `0` | 命中行前后各带 N 行（上限 50） |
 | `invert` | `false` | 反向过滤（排除命中行） |
@@ -93,7 +93,14 @@ spider_get_debug_logs(source=memory, tag/grep...)   # 快查
 | 非法正则 `regex:[invalid(` 回退字面量（写入含该字面量日志后命中） | ✓ |
 | `context=999` clamp 到 50 | ✓ |
 | 返回 `reset`/`gap`/`health` 字段 | ✓ |
+| `source=full` 去重（3 条标记日志 matched=3、seq 唯一、无重复行） | ✓ |
+| `source=bogus` 静默回退 memory / 非法 category 被忽略 / `context=-5` clamp 0 | ✓ |
+| `lines=0` 返回空文本但 matched 正确 | ✓ |
 
-待复测（去重修复 git `578e1d8`，安装后更新）：
+已修复待重新出包验证：
 
-- `source=full` 曾发现同一 `logSeq` 因 export 同时含快照与磁盘 timeline 而**重复出现两次**；已按 `[logSeq=N]`/`"seq":N` 去重修复（git `578e1d8` 及后续转义修复）。新版安装后确认 `matched` 应等于实际条数、无重复行。
+- `lines` 传负值（如 `-5`）旧版抛 `IllegalArgumentException: fromIndex > toIndex`（debugLogs 的 `subList`）；`crashLogs` 同参数会产生 null 填充。已对两处 `lines` 做 `Math.max(0,...)` clamp，待下一版真机确认。
+
+其它观察（非 bug）：
+
+- 关闭总开关后读日志返回 `reset=true` 且无历史行——disable 会清缓冲并切换采集代际，属既有设计。

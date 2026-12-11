@@ -1025,7 +1025,7 @@ public class McpProcess implements Process {
     }
 
     private JsonObject debugLogs(JsonObject args) {
-        int lines = parseInt(str(args, "lines", "200"), 200);
+        int lines = Math.max(0, parseInt(str(args, "lines", "200"), 200));
         long afterSeq = parseLong(str(args, "afterSeq", "-1"), -1);
         String category = str(args, "category");
         String grep = str(args, "grep", "").trim();
@@ -1955,7 +1955,7 @@ public class McpProcess implements Process {
     }
 
     private JsonObject crashLogs(JsonObject args) {
-        int lines = parseInt(str(args, "lines", "120"), 120);
+        int lines = Math.max(0, parseInt(str(args, "lines", "120"), 120));
         JsonObject data = new JsonObject();
         String crash = null;
         try { crash = CrashReport.readRecent(App.get()); } catch (Throwable e) { data.addProperty("readError", String.valueOf(e)); }

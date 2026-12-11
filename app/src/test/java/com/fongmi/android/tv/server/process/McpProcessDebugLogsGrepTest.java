@@ -83,4 +83,16 @@ public class McpProcessDebugLogsGrepTest {
         assertTrue(out.get(1).contains("logSeq=9"));
         org.junit.Assert.assertEquals("# no seq line", out.get(2)); // 无 seq 行不参与去重，保留原样
     }
+    @Test
+    public void negativeLinesClampedToAvoidSubListCrash() throws Exception {
+        java.nio.file.Path src = java.nio.file.Path.of("src/main/java/com/fongmi/android/tv/server/process/McpProcess.java");
+        if (!java.nio.file.Files.exists(src)) src = java.nio.file.Path.of("app/src/main/java/com/fongmi/android/tv/server/process/McpProcess.java");
+        String code = new String(java.nio.file.Files.readAllBytes(src), StandardCharsets.UTF_8);
+        // debugLogs 与 crashLogs 的 lines 都必须 clamp >=0，否则负 lines 导致 subList/copyOfRange 越界
+        int c = 0;
+        for (String line : code.split("\\R")) {
+            if (line.contains("Math.max(0, parseInt(str(args, \"lines\"")) c++;
+        }
+        org.junit.Assert.assertEquals("debugLogs 和 crashLogs 两处 lines 都要 clamp", 2, c);
+    }
 }
