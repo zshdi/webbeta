@@ -19,7 +19,9 @@ import com.fongmi.android.tv.event.ConfigEvent;
 import com.fongmi.android.tv.impl.Callback;
 import com.fongmi.android.tv.setting.CustomCspSetting;
 import com.fongmi.android.tv.setting.LiveSetting;
+import com.fongmi.android.tv.setting.Setting;
 import com.fongmi.android.tv.utils.UrlUtil;
+import com.github.catvod.crawler.SpiderDebug;
 import com.github.catvod.bean.Header;
 import com.github.catvod.bean.Proxy;
 import com.github.catvod.utils.Json;
@@ -43,6 +45,7 @@ public class LiveConfig extends BaseConfig {
     private List<Rule> rules;
     private List<HlsAdRule> hlsRules;
     private List<String> ads;
+    private volatile boolean startupLoad;
 
     public static LiveConfig get() {
         return Loader.INSTANCE;
@@ -133,9 +136,66 @@ public class LiveConfig extends BaseConfig {
             initLive(config, new JsonObject());
             return;
         }
-        String json = Decoder.getJson(UrlUtil.convert(config.getUrl()), TAG);
+        String cacheKey = config.getUrl();
+        int cacheMode = Setting.getVodConfigCacheDays();
+        boolean fromCache = false;
+        String json = null;
+        SpiderDebug.log("live-config-cache", "BEGIN key=%s mode=%d startup=%s", cacheKey, cacheMode, startupLoad);
+        boolean cacheable = cacheMode != LiveConfigCache.OFF && !BaseConfig.isOriginPrivateLoad()
+                && !isLocalConfig(cacheKey) && !TextUtils.isEmpty(cacheKey);
+        if (startupLoad && cacheable) {
+            String cached = LiveConfigCache.read(cacheKey);
+            if (cached != null && LiveConfigCache.isFresh(cacheMode, LiveConfigCache.readTime(cacheKey))) {
+                json = cached;
+                fromCache = true;
+                SpiderDebug.log("live-config-cache", "HIT key=%s mode=%d ageMs=%d", cacheKey, cacheMode,
+                        System.currentTimeMillis() - LiveConfigCache.readTime(cacheKey));
+            }
+        }
+        if (!fromCache) {
+            try {
+                json = Decoder.getJson(UrlUtil.convert(cacheKey), TAG);
+            } catch (Throwable networkError) {
+                SpiderDebug.log("live-config-cache", "NETWORK-ERROR key=%s msg=%s", cacheKey, String.valueOf(networkError.getMessage()));
+                if (cacheable) {
+                    String cached = LiveConfigCache.read(cacheKey);
+                    if (cached != null) {
+                        json = cached;
+                        fromCache = true;
+                        SpiderDebug.log("live-config-cache", "FALLBACK-HIT key=%s", cacheKey);
+                    } else {
+                        throw networkError;
+                    }
+                } else {
+                    throw networkError;
+                }
+            }
+        }
+        try {
+            applyJson(config, json);
+        } catch (Throwable e) {
+            if (fromCache) {
+                LiveConfigCache.clear(cacheKey);
+                json = Decoder.getJson(UrlUtil.convert(cacheKey), TAG);
+                applyJson(config, json);
+                fromCache = false;
+            } else {
+                throw e;
+            }
+        }
+        if (!fromCache && cacheable) {
+            LiveConfigCache.write(cacheKey, json);
+            SpiderDebug.log("live-config-cache", "WRITE key=%s", cacheKey);
+        }
+    }
+    private void applyJson(Config config, String json) throws Throwable {
         if (Json.isObj(json)) checkJson(config, Json.parse(json).getAsJsonObject());
         else parseText(config, json);
+    }
+    private static boolean isLocalConfig(String value) {
+        if (TextUtils.isEmpty(value)) return false;
+        String trimmed = value.trim();
+        return trimmed.startsWith("file:") || !trimmed.contains("://");
     }
 
     @Override
@@ -152,6 +212,7 @@ public class LiveConfig extends BaseConfig {
     public synchronized void ensureLoaded() {
         try {
             if (isLoaded()) return;
+            startupLoad = true;
             super.ensureLoaded();
             LiveApi.parse(getHome());
             LiveApi.parseXml(getHome());
@@ -163,6 +224,12 @@ public class LiveConfig extends BaseConfig {
     public void load() {
         if (sync) return;
         load(new Callback());
+    }
+
+    @Override
+    public void load(Callback callback) {
+        startupLoad = false;
+        super.load(callback);
     }
 
     private void parseText(Config config, String text) {
