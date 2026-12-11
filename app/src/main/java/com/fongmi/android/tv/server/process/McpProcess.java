@@ -1102,14 +1102,14 @@ public class McpProcess implements Process {
     }
 
     /** grep 表达式编译：regex:前缀走正则；否则按 | 拆成多个字面量(任一命中)。非法正则回退为 null 走字面量匹配。 */
-    private java.util.regex.Pattern compileLogPattern(String grep) {
+    static java.util.regex.Pattern compileLogPattern(String grep) {
         if (grep.startsWith("regex:")) {
             String re = grep.substring("regex:".length());
             if (re.isEmpty()) return null;
             try {
                 return java.util.regex.Pattern.compile(re, java.util.regex.Pattern.CASE_INSENSITIVE);
             } catch (Exception e) {
-                return java.util.regex.Pattern.compile(java.util.regex.Pattern.quote(grep), java.util.regex.Pattern.CASE_INSENSITIVE);
+                return java.util.regex.Pattern.compile(java.util.regex.Pattern.quote(re), java.util.regex.Pattern.CASE_INSENSITIVE);
             }
         }
         String[] words = grep.split("\\|");
