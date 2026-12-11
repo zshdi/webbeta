@@ -10755,7 +10755,7 @@ private void checkOrientation() {
             if (isStop()) {
                 finish();
             } else {
-                // PiP 退出后选集宽度从浮层尺寸恢复，列数可能停留在过渡期的窄宽度（3 列变 2 列）。
+                // PiP 退出后选集宽度从浮层尺寸恢复，列数可能停留在过渡期的窄宽度（如 4 列变 2 列）。
                 // 与退出全屏一致，布局稳定后重算一次。
                 mBinding.episode.post(this::refreshEpisodeLayoutAfterFullscreen);
                 mBinding.episode.postDelayed(this::refreshEpisodeLayoutAfterFullscreen, 180);
