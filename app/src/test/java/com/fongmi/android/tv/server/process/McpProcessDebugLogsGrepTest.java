@@ -45,4 +45,12 @@ public class McpProcessDebugLogsGrepTest {
         assertNull(McpProcess.compileLogPattern(""));
         assertNull(McpProcess.compileLogPattern("regex:"));
     }
+
+    @Test
+    public void extractsTagFromLogLine() {
+        org.junit.Assert.assertEquals("exo-seek", McpProcess.logLineTag("2026-12-11 10:00:00.123 [playback-thread] exo-seek: early_cut begin [logSeq=42]"));
+        org.junit.Assert.assertEquals("av-diag", McpProcess.logLineTag("2026-12-11 10:00:00.123 [main] av-diag: {\"event\":\"x\",\"arr\":[1,2]} [logSeq=43]"));
+        org.junit.Assert.assertEquals("", McpProcess.logLineTag("no structured prefix"));
+        org.junit.Assert.assertEquals("", McpProcess.logLineTag(null));
+    }
 }

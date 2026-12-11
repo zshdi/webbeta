@@ -156,7 +156,7 @@ public class McpProcess implements Process {
             info.addProperty("version", SERVER_VERSION);
             info.addProperty("description", "webhtv 写源/调试/排障 MCP，工具详见 tools/list");
             result.add("serverInfo", info);
-            result.addProperty("instructions", "先 tools/list 查看工具及参数。完全接管链：site_list → site_add(本地.js/.py源) → site_test 测试播放 → 播放控制 playback_control / webview 壳 player_shell_control → site_remove 删除，全程 MCP 闭环。写源链：spider_site_list → spider_call → spider_get_debug_logs。点播换线：playback_switch_line(list/next/prev/index:N/flag:名)——基于当前源解析线路并起播。排障链：debug_set_enabled(先开总开关) → diagnose / config_dump / crash_logs / http_probe；webview:// 黑屏用 webview_video_info + screenshot_view + player_shell_control(reapply_fullscreen)。历史链：history_list 列出观看历史(可按关键词/cid过滤) → history_open 按 key/name 从原源续播。");
+            result.addProperty("instructions", "先 tools/list 查看工具及参数。完全接管链：site_list → site_add(本地.js/.py源) → site_test 测试播放 → 播放控制 playback_control / webview 壳 player_shell_control → site_remove 删除，全程 MCP 闭环。写源链：spider_site_list → spider_call → spider_get_debug_logs。点播换线：playback_switch_line(list/next/prev/index:N/flag:名)——基于当前源解析线路并起播。日志排障链：debug_set_enabled(true 开总开关) → debug_set_category(all=true 一次全开) → 复现问题 → spider_get_debug_logs(tag=exo-seek 精确按标签 / grep=关键词|关键词 多词OR / regex:正则 / context=N 带上下文) 服务端精准过滤，别抓整堆再找；返回 reset=true 说明采集代际变了要重新全量拉，gap=true 说明增量丢行。通用排障：diagnose / config_dump / crash_logs / http_probe；webview:// 黑屏用 webview_video_info + screenshot_view + player_shell_control(reapply_fullscreen)。历史链：history_list 列出观看历史(可按关键词/cid过滤) → history_open 按 key/name 从原源续播。");
             String sid = UUID.randomUUID().toString();
             SESSIONS.put(sid, Boolean.TRUE);
             Response response = rpcResult(id, result);
@@ -247,15 +247,15 @@ public class McpProcess implements Process {
                 "一键冒烟测试某站：依次调用 homeContent / categoryContent(首页首分类) / searchContent，返回每步 ok/耗时/条目数/错误。可选 full=true 追加 detailContent+playerContent 全播放链测试(取搜索首条→详情→首线路首集→解析)，多线路源据此定位播放链断点。参数 key，可选 wd(默认『测试』)、full。",
                 new String[]{"key"}));
         tools.add(tool("spider_get_debug_logs",
-                "读取调试日志(DebugLogStore)。参数 lines=最近 N 行(默认200)，afterSeq=增量起始序号(配合 diagnose 的 logGeneration 轮询)，category=分类过滤(playback/network/video/audio/subtitle/system)。精准检索：grep=关键词过滤，多个词用 | 分隔(任一命中，大小写不敏感)，regex:前缀表示按正则匹配；context=命中行的前后上下文行数(默认0)；invert=true 反向过滤。过滤在服务端完成，避免把整堆日志抓回来再找。返回 text/lines/matched/version/generation/oldestSeq/newestSeq/health。",
+                "读取调试日志(DebugLogStore)。参数 lines=最近 N 行(默认200)，afterSeq=增量起始序号(配合 diagnose 的 logGeneration 轮询)，category=分类过滤(playback/network/video/audio/subtitle/system)。精准检索：grep=关键词过滤，多个词用 | 分隔(任一命中，大小写不敏感)，regex:前缀表示按正则匹配；tag=按日志标签精确过滤(如 exo-seek/spider/av-diag，比 grep 更准，不会误命中正文)；context=命中行的前后上下文行数(默认0)；invert=true 反向过滤。过滤在服务端完成，避免把整堆日志抓回来再找。返回 text/lines/matched/reset/gap/version/generation/oldestSeq/newestSeq/health；reset=true 表示采集代际变了需重新全量拉，gap=true 表示增量区间有丢行。",
                 new String[0]));
         tools.add(tool("spider_clear_debug_logs", "清空调试日志缓冲区", new String[0]));
         tools.add(tool("debug_set_enabled",
                 "开/关调试日志总开关(等同设置里的『调试日志』)。参数 enabled=true/false。注意：只开分类不够，总开关关闭时任何日志都不会记录——排障第一步先开这个。",
                 new String[]{"enabled"}));
         tools.add(tool("debug_set_category",
-                "开/关某类调试日志采集。参数 category=playback/network/video/audio/subtitle/system，enabled=true/false。排障时只开相关分类减少噪音。若总开关未开，会提示先用 debug_set_enabled 打开。",
-                new String[]{"category", "enabled"}));
+                "开/关调试日志采集分类。三种用法(互斥)：category=单个(playback/network/video/audio/subtitle/system/lab)；categories=数组一次开多个(如 [\"playback\",\"video\",\"system\"])；all=true 一次开/关全部。enabled=true/false。排障建议先 debug_set_enabled 开总开关，再 all=true 全开抓完整链路，最后用 spider_get_debug_logs 的 tag/grep 精准过滤。总开关未开时日志不会记录。",
+                new String[0]));
         tools.add(tool("debug_log_add",
                 "手动写一条调试日志标记关键节点。参数 tag=标签，message=内容。",
                 new String[]{"tag", "message"}));
@@ -1029,6 +1029,7 @@ public class McpProcess implements Process {
         long afterSeq = parseLong(str(args, "afterSeq", "-1"), -1);
         String category = str(args, "category");
         String grep = str(args, "grep", "").trim();
+        String tag = str(args, "tag", "").trim();
         int context = Math.max(0, Math.min(50, parseInt(str(args, "context", "0"), 0)));
         boolean invert = "true".equalsIgnoreCase(str(args, "invert", "false"));
         com.github.catvod.crawler.diagnostics.DiagnosticLogBuffer.Snapshot snapshot =
@@ -1042,20 +1043,31 @@ public class McpProcess implements Process {
         data.addProperty("categories", DiagnosticCategories.summary(DebugLogStore.categories()));
         data.add("observedOrigins", GSON.toJsonTree(DebugLogStore.observedOrigins()));
         data.addProperty("grep", grep);
+        data.addProperty("tag", tag);
         data.addProperty("context", context);
         if (snapshot == null) {
             data.addProperty("text", DebugLogStore.text());
             data.addProperty("lines", 0);
             data.addProperty("matched", 0);
+            data.addProperty("reset", false);
+            data.addProperty("gap", false);
             return data;
         }
+        // 增量连续性：reset=采集代际变了/generation 不匹配，gap=中间有丢行，调用方据此决定是否重新全量拉。
+        data.addProperty("reset", snapshot.reset());
+        data.addProperty("gap", snapshot.gap());
         List<String> all = snapshot.lines();
         List<String> picked = new ArrayList<>();
         DiagnosticCategories.Category c = categoryCategory(category);
+        String tagLower = tag.isEmpty() ? "" : tag.toLowerCase(Locale.ROOT);
         for (String line : all) {
             if (c != null) {
                 String low = line.toLowerCase(Locale.ROOT);
                 if (!low.contains(c.name().toLowerCase(Locale.ROOT)) && !low.contains(c.title)) continue;
+            }
+            if (!tagLower.isEmpty()) {
+                String lineTag = logLineTag(line).toLowerCase(Locale.ROOT);
+                if (!lineTag.contains(tagLower)) continue;
             }
             picked.add(line);
         }
@@ -1101,6 +1113,15 @@ public class McpProcess implements Process {
         return data;
     }
 
+    /** 从日志行 "yyyy-MM-dd ... [thread] tag: message [logSeq=N]" 中提取 tag（": " 之前、"[thread] " 之后）。 */
+    static String logLineTag(String line) {
+        if (line == null) return "";
+        int bracket = line.indexOf(']');
+        int colon = line.indexOf(": ", bracket < 0 ? 0 : bracket);
+        if (bracket < 0 || colon < 0) return "";
+        return line.substring(bracket + 1, colon).trim();
+    }
+
     /** grep 表达式编译：regex:前缀走正则；否则按 | 拆成多个字面量(任一命中)。非法正则回退为 null 走字面量匹配。 */
     static java.util.regex.Pattern compileLogPattern(String grep) {
         if (grep.startsWith("regex:")) {
@@ -1125,12 +1146,36 @@ public class McpProcess implements Process {
     }
 
     private JsonObject debugSetCategory(JsonObject args) {
-        String category = str(args, "category");
-        DiagnosticCategories.Category c = categoryCategory(category);
-        if (c == null) throw new IllegalArgumentException("未知分类: " + category + "（playback/network/video/audio/subtitle/system/lab）");
         boolean enabled = "true".equalsIgnoreCase(str(args, "enabled", "true"));
-        DebugLogStore.setCategory(c, enabled);
-        return ok("分类 " + c.name() + "(" + c.title + ") 已" + (enabled ? "开启" : "关闭") + "，当前=" + DiagnosticCategories.summary(DebugLogStore.categories()));
+        List<DiagnosticCategories.Category> targets = new ArrayList<>();
+        if ("true".equalsIgnoreCase(str(args, "all", "false"))) {
+            targets.addAll(Arrays.asList(DiagnosticCategories.Category.values()));
+        } else if (args.has("categories") && args.get("categories").isJsonArray()) {
+            JsonArray arr = args.getAsJsonArray("categories");
+            for (JsonElement el : arr) {
+                DiagnosticCategories.Category c = categoryCategory(el.getAsString());
+                if (c == null) throw new IllegalArgumentException("未知分类: " + el.getAsString() + "（playback/network/video/audio/subtitle/system/lab）");
+                if (!targets.contains(c)) targets.add(c);
+            }
+        } else {
+            String category = str(args, "category");
+            DiagnosticCategories.Category c = categoryCategory(category);
+            if (c == null) throw new IllegalArgumentException("未知分类: " + category + "（playback/network/video/audio/subtitle/system/lab；或传 categories 数组 / all=true）");
+            targets.add(c);
+        }
+        if (targets.isEmpty()) throw new IllegalArgumentException("未指定要修改的分类");
+        List<String> names = new ArrayList<>();
+        for (DiagnosticCategories.Category c : targets) {
+            DebugLogStore.setCategory(c, enabled);
+            names.add(c.name());
+        }
+        JsonObject data = new JsonObject();
+        data.addProperty("ok", true);
+        data.addProperty("enabled", enabled);
+        data.add("categoriesChanged", GSON.toJsonTree(names));
+        data.addProperty("summary", DiagnosticCategories.summary(DebugLogStore.categories()));
+        data.addProperty("message", "分类 " + String.join(",", names) + " 已" + (enabled ? "开启" : "关闭"));
+        return data;
     }
 
     private JsonObject debugLogAdd(JsonObject args) {
