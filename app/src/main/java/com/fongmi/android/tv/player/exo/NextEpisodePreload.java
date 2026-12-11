@@ -137,10 +137,8 @@ public final class NextEpisodePreload {
                 && currentMedia.drmConfiguration == null && !exo.isCurrentMediaItemLive()
                 && (queueAllowed ? SiteApi.isRemotePreparedHttpShape(currentUri) : SiteApi.isRemoteDirectUrlShape(currentUri));
         long currentDuration = exo.getDuration();
-        // 预载窗口的提前量与切集判定（History.isEndingReached）必须同口径：整剧共享的片尾值
-        // 若对本集超限（getOpEdLimit），切集端会判为跨集错配而永不切集；这里若仍按该值提前，
-        // 窗口会恒真、白预载下一集。故超限的 ending 直接视为 0 提前量。
-        long leadMs = effectiveEndingLead(currentDuration, earlyCutMs);
+        // 片尾值异常（接近整集时长）时限制 lead，保证切集点后至少留 5 秒，避免窗口恒真导致一直预载。
+        long leadMs = currentDuration > 0 ? Math.min(Math.max(0, earlyCutMs), Math.max(0, currentDuration - 5_000)) : 0;
         boolean withinWindow = !preparedSource || NextEpisodeResolution.withinWindow(exo.getCurrentPosition(), exo.getDuration(),
                 exo.getPlaybackParameters().speed, leadMs)
                 && (!typeFour && !spider || exo.getDuration() - exo.getCurrentPosition() - leadMs
@@ -194,18 +192,6 @@ public final class NextEpisodePreload {
         active = job;
         exo.addListener(job);
         WORKER.execute(job);
-    }
-
-    /**
-     * 预载提前量：与 {@code History.isEndingReached} 的片尾有效性判定保持同一口径。
-     * 仅当 ending 对本集有效（不超过 {@code getOpEdLimit}）时才按它提前；整剧共享的片尾值
-     * 若在短集上超限，切集端永不触发，预载端也必须把提前量归零，否则窗口恒真导致白预载。
-     */
-    static long effectiveEndingLead(long durationMs, long endingMs) {
-        if (durationMs <= 0 || endingMs <= 0) return 0;
-        long limit = com.fongmi.android.tv.Constant.getOpEdLimit(durationMs);
-        if (endingMs > limit) return 0;
-        return Math.min(endingMs, Math.max(0, durationMs - 5_000));
     }
 
     private void rejectMpvQueue(String reason) {
