@@ -226,6 +226,8 @@ public class App extends Application implements Application.ActivityLifecycleCal
         ThemeController.applyNightModeToApp();
         AppBranding.applyLauncherIcon(this);
         DebugLogStore.restoreEnabled();
+        // MCP 是临时开发调试端点，持久化会导致忘记关闭、常驻监听损耗性能；重启进程一律复位为关闭，需要时再手动开启。
+        Setting.putDevMcp(false);
         if (DebugLogStore.isEnabled()) {
             PlaybackRecoveryMonitor.logPreviousResult(this);
             Setting.logDebugEnvironment("restore");
