@@ -250,7 +250,7 @@ public class HomeActivity extends BaseActivity implements NavigationBarView.OnIt
             return;
         }
         VodConfig.get().config(mStartupConfig == null ? Config.vod() : mStartupConfig).loadStartup(getCallback());
-        LiveConfig.get().init().loadStartup();
+        LiveConfig.get().init().load();
         WallConfig.get().init();
     }
 
