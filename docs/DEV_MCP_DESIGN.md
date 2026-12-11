@@ -38,9 +38,9 @@ WebView DOM），把"看日志猜问题"变成"AI 直接调工具取现场"。
 | `spider_call` | 直接调 home/category/detail/search/play 任一方法，返回**原始返回+耗时+异常堆栈+JSON 合法性**；写源验证核心 |
 | `spider_parse` | 调解析站解析播放地址（url/name/flag），返回解析结果或错误 |
 | `site_test` | 一键冒烟：home→category(首分类)→search，每步 ok/耗时/条目数/错误，快速定位哪一环坏 |
-| `spider_get_debug_logs` | 读调试日志：lines/afterSeq 增量/category 分类过滤；返回 version/generation/seq/health |
+| `spider_get_debug_logs` | 读调试日志：source=memory(快)/full(磁盘全历史)，tag 精确过滤/grep 多词或正则/context 上下文/invert 反向/category 粗筛/lines/afterSeq 增量；返回 text/lines/matched/source/fullPartial/reset/gap/health。实操见 `MCP-LOG-TROUBLESHOOT-QUICKREF.md` |
 | `spider_clear_debug_logs` | 清空日志缓冲区 |
-| `debug_set_category` | 开/关分类采集（playback/network/video/audio/subtitle/system），减少噪音 |
+| `debug_set_category` | 开/关分类采集：category 单个 / categories 数组 / all=true 全部；分类 playback/network/video/audio/subtitle/system/lab |
 | `debug_log_add` | 手动打点写日志 |
 
 `spider_call` 的 params 依方法：
