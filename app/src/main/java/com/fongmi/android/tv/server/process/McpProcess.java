@@ -1159,8 +1159,8 @@ public class McpProcess implements Process {
     }
 
     /** export 同时含 pinned/memory 快照与磁盘 timeline，同一行会出现两次；按唯一 seq 去重保留首次。 */
-    private static final java.util.regex.Pattern LOG_SEQ = java.util.regex.Pattern.compile("\[logSeq=(\d+)\]");
-    private static final java.util.regex.Pattern STRUCT_SEQ = java.util.regex.Pattern.compile("\"seq\":(\d+)");
+    private static final java.util.regex.Pattern LOG_SEQ = java.util.regex.Pattern.compile("\\[logSeq=(\\d+)\\]");
+    private static final java.util.regex.Pattern STRUCT_SEQ = java.util.regex.Pattern.compile("\\"seq\\":(\\d+)");
 
     private static List<String> dedupLogLines(List<String> lines) {
         java.util.LinkedHashSet<String> seen = new java.util.LinkedHashSet<>();

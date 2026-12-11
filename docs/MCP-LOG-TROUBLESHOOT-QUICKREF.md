@@ -96,4 +96,4 @@ spider_get_debug_logs(source=memory, tag/grep...)   # 快查
 
 待复测（去重修复 git `578e1d8`，安装后更新）：
 
-- `source=full` 曾发现同一 `logSeq` 因 export 同时含快照与磁盘 timeline 而**重复出现两次**；已按 `[logSeq=N]`/`"seq":N` 去重修复。新版安装后确认 `matched` 应等于实际条数、无重复行。
+- `source=full` 曾发现同一 `logSeq` 因 export 同时含快照与磁盘 timeline 而**重复出现两次**；已按 `[logSeq=N]`/`"seq":N` 去重修复（git `578e1d8` 及后续转义修复）。新版安装后确认 `matched` 应等于实际条数、无重复行。
