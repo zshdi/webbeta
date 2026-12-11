@@ -156,7 +156,7 @@ public class McpProcess implements Process {
             info.addProperty("version", SERVER_VERSION);
             info.addProperty("description", "webhtv 写源/调试/排障 MCP，工具详见 tools/list");
             result.add("serverInfo", info);
-            result.addProperty("instructions", "先 tools/list 查看工具及参数。完全接管链：site_list → site_add(本地.js/.py源) → site_test 测试播放 → 播放控制 playback_control / webview 壳 player_shell_control → site_remove 删除，全程 MCP 闭环。写源链：spider_site_list → spider_call → spider_get_debug_logs。点播换线：playback_switch_line(list/next/prev/index:N/flag:名)——基于当前源解析线路并起播。日志排障链：debug_set_enabled(true 开总开关) → debug_set_category(all=true 一次全开) → 复现问题 → spider_get_debug_logs(tag=exo-seek 精确按标签 / grep=关键词|关键词 多词OR / regex:正则 / context=N 带上下文) 服务端精准过滤，别抓整堆再找；返回 reset=true 说明采集代际变了要重新全量拉，gap=true 说明增量丢行。通用排障：diagnose / config_dump / crash_logs / http_probe；webview:// 黑屏用 webview_video_info + screenshot_view + player_shell_control(reapply_fullscreen)。历史链：history_list 列出观看历史(可按关键词/cid过滤) → history_open 按 key/name 从原源续播。");
+            result.addProperty("instructions", "先 tools/list 查看工具及参数。完全接管链：site_list → site_add(本地.js/.py源) → site_test 测试播放 → 播放控制 playback_control / webview 壳 player_shell_control → site_remove 删除，全程 MCP 闭环。写源链：spider_site_list → spider_call → spider_get_debug_logs。点播换线：playback_switch_line(list/next/prev/index:N/flag:名)——基于当前源解析线路并起播。日志排障链：debug_set_enabled(true 开总开关) → debug_set_category(all=true 一次全开) → 复现问题 → spider_get_debug_logs(tag=exo-seek 精确按标签 / grep=关键词|关键词 多词OR / regex:正则 / context=N 带上下文) 服务端精准过滤，别抓整堆再找；先 source=memory 快查，找不到用 source=full 挖磁盘全历史；返回 reset=true 说明采集代际变了要重新全量拉，gap=true 说明增量丢行。通用排障：diagnose / config_dump / crash_logs / http_probe；webview:// 黑屏用 webview_video_info + screenshot_view + player_shell_control(reapply_fullscreen)。历史链：history_list 列出观看历史(可按关键词/cid过滤) → history_open 按 key/name 从原源续播。");
             String sid = UUID.randomUUID().toString();
             SESSIONS.put(sid, Boolean.TRUE);
             Response response = rpcResult(id, result);
@@ -247,7 +247,7 @@ public class McpProcess implements Process {
                 "一键冒烟测试某站：依次调用 homeContent / categoryContent(首页首分类) / searchContent，返回每步 ok/耗时/条目数/错误。可选 full=true 追加 detailContent+playerContent 全播放链测试(取搜索首条→详情→首线路首集→解析)，多线路源据此定位播放链断点。参数 key，可选 wd(默认『测试』)、full。",
                 new String[]{"key"}));
         tools.add(tool("spider_get_debug_logs",
-                "读取调试日志(DebugLogStore)。参数 lines=最近 N 行(默认200)，afterSeq=增量起始序号(配合 diagnose 的 logGeneration 轮询)，category=分类过滤(playback/network/video/audio/subtitle/system)。精准检索：grep=关键词过滤，多个词用 | 分隔(任一命中，大小写不敏感)，regex:前缀表示按正则匹配；tag=按日志标签精确过滤(如 exo-seek/spider/av-diag，比 grep 更准，不会误命中正文)；context=命中行的前后上下文行数(默认0)；invert=true 反向过滤。过滤在服务端完成，避免把整堆日志抓回来再找。返回 text/lines/matched/reset/gap/version/generation/oldestSeq/newestSeq/health；reset=true 表示采集代际变了需重新全量拉，gap=true 表示增量区间有丢行。",
+                "读取调试日志(DebugLogStore)。source=memory(默认，仅内存最近窗口，快) | source=full(磁盘保留窗口：pinned+incident+4分段+内存，突破1MB限制，排查久远/被挤出日志时用，返回 fullPartial 标明是否部分)。参数 lines=最近 N 行(默认200)，afterSeq=增量起始序号(仅 memory，配合 diagnose 的 logGeneration 轮询)，category=分类过滤(playback/network/video/audio/subtitle/system)。精准检索：grep=关键词过滤，多个词用 | 分隔(任一命中，大小写不敏感)，regex:前缀表示按正则匹配；tag=按日志标签精确过滤(如 exo-seek/spider/av-diag，比 grep 更准，不会误命中正文)；context=命中行的前后上下文行数(默认0)；invert=true 反向过滤。过滤在服务端完成，避免把整堆日志抓回来再找。返回 text/lines/matched/source/fullPartial/reset/gap/version/generation/oldestSeq/newestSeq/health；reset=true 表示采集代际变了需重新全量拉，gap=true 表示增量区间有丢行。建议：先用 source=memory+grep 快速定位，找不到再 source=full+grep 挖磁盘历史。",
                 new String[0]));
         tools.add(tool("spider_clear_debug_logs", "清空调试日志缓冲区", new String[0]));
         tools.add(tool("debug_set_enabled",
@@ -1032,8 +1032,8 @@ public class McpProcess implements Process {
         String tag = str(args, "tag", "").trim();
         int context = Math.max(0, Math.min(50, parseInt(str(args, "context", "0"), 0)));
         boolean invert = "true".equalsIgnoreCase(str(args, "invert", "false"));
-        com.github.catvod.crawler.diagnostics.DiagnosticLogBuffer.Snapshot snapshot =
-                DebugLogStore.incremental(afterSeq, "", DebugLogStore.captureGeneration());
+        boolean full = "full".equalsIgnoreCase(str(args, "source", "memory"));
+
         JsonObject data = new JsonObject();
         data.addProperty("enabled", DebugLogStore.isEnabled());
         data.addProperty("logVersion", DebugLogStore.version());
@@ -1045,22 +1045,55 @@ public class McpProcess implements Process {
         data.addProperty("grep", grep);
         data.addProperty("tag", tag);
         data.addProperty("context", context);
-        if (snapshot == null) {
-            data.addProperty("text", DebugLogStore.text());
-            data.addProperty("lines", 0);
-            data.addProperty("matched", 0);
+        data.addProperty("source", full ? "full" : "memory");
+
+        List<String> all;
+        if (full) {
+            // 全量：读磁盘保留窗口(pinned + incident + 4 分段) + 内存窗口，突破 1MB 内存窗口限制。
+            com.github.catvod.crawler.diagnostics.DiagnosticLogBuffer.Export export = DebugLogStore.export();
+            try {
+                all = readExportLines(export);
+            } catch (Exception e) {
+                throw new RuntimeException("读取全量日志失败: " + e.getMessage(), e);
+            } finally {
+                try { export.close(); } catch (Exception ignored) {}
+            }
             data.addProperty("reset", false);
             data.addProperty("gap", false);
-            return data;
+            data.addProperty("fullPartial", export.partial);
+            // full 模式 seq 覆盖内存窗口仅供参考，主体来自磁盘分段/incident，无连续 seq。
+            com.github.catvod.crawler.diagnostics.DiagnosticLogBuffer.Snapshot ref = DebugLogStore.incremental(-1, "", -1);
+            data.addProperty("oldestSeq", ref == null ? -1 : ref.oldestSeq());
+            data.addProperty("newestSeq", ref == null ? -1 : ref.newestSeq());
+            if (ref != null) data.add("health", ref.health());
+        } else {
+            com.github.catvod.crawler.diagnostics.DiagnosticLogBuffer.Snapshot snapshot =
+                    DebugLogStore.incremental(afterSeq, "", DebugLogStore.captureGeneration());
+            if (snapshot == null) {
+                data.addProperty("text", DebugLogStore.text());
+                data.addProperty("lines", 0);
+                data.addProperty("matched", 0);
+                data.addProperty("reset", false);
+                data.addProperty("gap", false);
+                return data;
+            }
+            // 增量连续性：reset=采集代际变了/generation 不匹配，gap=中间有丢行，调用方据此决定是否重新全量拉。
+            data.addProperty("reset", snapshot.reset());
+            data.addProperty("gap", snapshot.gap());
+            all = snapshot.lines();
+            data.addProperty("oldestSeq", snapshot.oldestSeq());
+            data.addProperty("newestSeq", snapshot.newestSeq());
+            data.add("health", snapshot.health());
         }
-        // 增量连续性：reset=采集代际变了/generation 不匹配，gap=中间有丢行，调用方据此决定是否重新全量拉。
-        data.addProperty("reset", snapshot.reset());
-        data.addProperty("gap", snapshot.gap());
-        List<String> all = snapshot.lines();
+
         List<String> picked = new ArrayList<>();
         DiagnosticCategories.Category c = categoryCategory(category);
         String tagLower = tag.isEmpty() ? "" : tag.toLowerCase(Locale.ROOT);
         for (String line : all) {
+            if (line.isEmpty()) continue;
+            if (line.startsWith("# WebHTV AV diagnostics") || line.startsWith("# av-diag-health ")
+                    || line.startsWith("# Pinned snapshots") || line.startsWith("# Retained timeline")
+                    || line.startsWith("# av-diag-manifest ") || line.startsWith("# incident-")) continue; // export 头部/清单不参与过滤
             if (c != null) {
                 String low = line.toLowerCase(Locale.ROOT);
                 if (!low.contains(c.name().toLowerCase(Locale.ROOT)) && !low.contains(c.title)) continue;
@@ -1107,10 +1140,22 @@ public class McpProcess implements Process {
         data.addProperty("text", String.join("\n", tail));
         data.addProperty("lines", tail.size());
         data.addProperty("matched", matched);
-        data.addProperty("oldestSeq", snapshot.oldestSeq());
-        data.addProperty("newestSeq", snapshot.newestSeq());
-        data.add("health", snapshot.health());
         return data;
+    }
+
+    /** 读取 export 流全部文本为行列表，限 16MB 防止异常文件撑爆内存。 */
+    private static List<String> readExportLines(com.github.catvod.crawler.diagnostics.DiagnosticLogBuffer.Export export) throws java.io.IOException {
+        java.io.InputStream in = export.input;
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        byte[] buf = new byte[8192];
+        int total = 0, read;
+        while ((read = in.read(buf)) > 0) {
+            total += read;
+            if (total > 16 << 20) break;
+            out.write(buf, 0, read);
+        }
+        String text = new String(out.toByteArray(), StandardCharsets.UTF_8);
+        return Arrays.asList(text.split("\\R"));
     }
 
     /** 从日志行 "yyyy-MM-dd ... [thread] tag: message [logSeq=N]" 中提取 tag（": " 之前、"[thread] " 之后）。 */
