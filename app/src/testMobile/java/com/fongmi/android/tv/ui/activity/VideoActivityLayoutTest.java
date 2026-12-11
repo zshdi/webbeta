@@ -2145,12 +2145,12 @@ public class VideoActivityLayoutTest {
         Path mobilePath = findMobileJavaPath().resolve(Path.of("com", "fongmi", "android", "tv", "ui", "activity", "VideoActivity.java"));
         String mobile = new String(Files.readAllBytes(mobilePath), StandardCharsets.UTF_8);
         int mobileOverride = mobile.indexOf("protected void onSeekStarted()");
-        int mobileShow = mobile.indexOf("showProgress();", mobileOverride);
+        int mobileShow = mobile.indexOf("App.post(mSeekProgressShow, SEEK_PROGRESS_RECHECK_DELAY_MS);", mobileOverride);
 
         Path leanbackPath = findLeanbackJavaPath().resolve(Path.of("com", "fongmi", "android", "tv", "ui", "activity", "VideoActivity.java"));
         String leanback = new String(Files.readAllBytes(leanbackPath), StandardCharsets.UTF_8);
         int leanbackOverride = leanback.indexOf("protected void onSeekStarted()");
-        int leanbackShow = leanback.indexOf("showProgress();", leanbackOverride);
+        int leanbackShow = leanback.indexOf("App.post(mSeekProgressShow, SEEK_PROGRESS_RECHECK_DELAY_MS);", leanbackOverride);
 
         assertTrue(playbackPath + " is missing onSeekStarted", hook >= 0);
         assertTrue("remote seek must show loading before seeking", seekHook > seekTo && seekHook < controllerSeek);
@@ -3639,7 +3639,7 @@ public class VideoActivityLayoutTest {
         int init = source.indexOf("mSeekProgressFallback = this::hideSeekProgressIfReady;");
         int started = source.indexOf("protected void onSeekStarted()");
         int pending = source.indexOf("mSeekProgressPending = true;", started);
-        int show = source.indexOf("showProgress();", pending);
+        int show = source.indexOf("App.post(mSeekProgressShow, SEEK_PROGRESS_RECHECK_DELAY_MS);", pending);
         int arm = source.indexOf("App.post(mSeekProgressFallback, SEEK_PROGRESS_RECHECK_DELAY_MS);", show);
         int helper = source.indexOf("private void hideSeekProgressIfReady()");
         int gate = source.indexOf("if (!canHideSeekProgress()) return;", helper);
