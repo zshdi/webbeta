@@ -247,7 +247,7 @@ public class McpProcess implements Process {
                 "一键冒烟测试某站：依次调用 homeContent / categoryContent(首页首分类) / searchContent，返回每步 ok/耗时/条目数/错误。可选 full=true 追加 detailContent+playerContent 全播放链测试(取搜索首条→详情→首线路首集→解析)，多线路源据此定位播放链断点。参数 key，可选 wd(默认『测试』)、full。",
                 new String[]{"key"}));
         tools.add(tool("spider_get_debug_logs",
-                "读取调试日志(DebugLogStore)。参数 lines=最近 N 行(默认200)，afterSeq=增量起始序号(配合 diagnose 的 logGeneration 轮询)，category=分类过滤(playback/network/video/audio/subtitle/system)。返回 text/lines/version/generation/oldestSeq/newestSeq/health。",
+                "读取调试日志(DebugLogStore)。参数 lines=最近 N 行(默认200)，afterSeq=增量起始序号(配合 diagnose 的 logGeneration 轮询)，category=分类过滤(playback/network/video/audio/subtitle/system)。精准检索：grep=关键词过滤，多个词用 | 分隔(任一命中，大小写不敏感)，regex:前缀表示按正则匹配；context=命中行的前后上下文行数(默认0)；invert=true 反向过滤。过滤在服务端完成，避免把整堆日志抓回来再找。返回 text/lines/matched/version/generation/oldestSeq/newestSeq/health。",
                 new String[0]));
         tools.add(tool("spider_clear_debug_logs", "清空调试日志缓冲区", new String[0]));
         tools.add(tool("debug_set_enabled",
@@ -1028,6 +1028,9 @@ public class McpProcess implements Process {
         int lines = parseInt(str(args, "lines", "200"), 200);
         long afterSeq = parseLong(str(args, "afterSeq", "-1"), -1);
         String category = str(args, "category");
+        String grep = str(args, "grep", "").trim();
+        int context = Math.max(0, Math.min(50, parseInt(str(args, "context", "0"), 0)));
+        boolean invert = "true".equalsIgnoreCase(str(args, "invert", "false"));
         com.github.catvod.crawler.diagnostics.DiagnosticLogBuffer.Snapshot snapshot =
                 DebugLogStore.incremental(afterSeq, "", DebugLogStore.captureGeneration());
         JsonObject data = new JsonObject();
@@ -1038,9 +1041,12 @@ public class McpProcess implements Process {
         data.addProperty("size", DebugLogStore.size());
         data.addProperty("categories", DiagnosticCategories.summary(DebugLogStore.categories()));
         data.add("observedOrigins", GSON.toJsonTree(DebugLogStore.observedOrigins()));
+        data.addProperty("grep", grep);
+        data.addProperty("context", context);
         if (snapshot == null) {
             data.addProperty("text", DebugLogStore.text());
             data.addProperty("lines", 0);
+            data.addProperty("matched", 0);
             return data;
         }
         List<String> all = snapshot.lines();
@@ -1053,14 +1059,69 @@ public class McpProcess implements Process {
             }
             picked.add(line);
         }
-        int from = Math.max(0, picked.size() - lines);
-        List<String> tail = picked.subList(from, picked.size());
+
+        // grep：服务端过滤，避免把整堆日志抓回调用方再找
+        List<String> result;
+        int matched = picked.size();
+        if (!grep.isEmpty()) {
+            final java.util.regex.Pattern pattern = compileLogPattern(grep);
+            boolean[] hit = new boolean[picked.size()];
+            matched = 0;
+            for (int i = 0; i < picked.size(); i++) {
+                boolean m = pattern == null
+                        ? picked.get(i).toLowerCase(Locale.ROOT).contains(grep.toLowerCase(Locale.ROOT))
+                        : pattern.matcher(picked.get(i)).find();
+                if (invert) m = !m;
+                hit[i] = m;
+                if (m) matched++;
+            }
+            result = new ArrayList<>();
+            if (matched > 0) {
+                boolean[] included = new boolean[picked.size()];
+                for (int i = 0; i < picked.size(); i++) {
+                    if (!hit[i]) continue;
+                    int from = Math.max(0, i - context);
+                    int to = Math.min(picked.size() - 1, i + context);
+                    for (int j = from; j <= to; j++) included[j] = true;
+                }
+                for (int i = 0; i < picked.size(); i++) if (included[i]) result.add(picked.get(i));
+            }
+        } else {
+            result = picked;
+        }
+
+        int from = Math.max(0, result.size() - lines);
+        List<String> tail = result.subList(from, result.size());
         data.addProperty("text", String.join("\n", tail));
         data.addProperty("lines", tail.size());
+        data.addProperty("matched", matched);
         data.addProperty("oldestSeq", snapshot.oldestSeq());
         data.addProperty("newestSeq", snapshot.newestSeq());
         data.add("health", snapshot.health());
         return data;
+    }
+
+    /** grep 表达式编译：regex:前缀走正则；否则按 | 拆成多个字面量(任一命中)。非法正则回退为 null 走字面量匹配。 */
+    private java.util.regex.Pattern compileLogPattern(String grep) {
+        if (grep.startsWith("regex:")) {
+            String re = grep.substring("regex:".length());
+            if (re.isEmpty()) return null;
+            try {
+                return java.util.regex.Pattern.compile(re, java.util.regex.Pattern.CASE_INSENSITIVE);
+            } catch (Exception e) {
+                return java.util.regex.Pattern.compile(java.util.regex.Pattern.quote(grep), java.util.regex.Pattern.CASE_INSENSITIVE);
+            }
+        }
+        String[] words = grep.split("\\|");
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < words.length; i++) {
+            String w = words[i].trim();
+            if (w.isEmpty()) continue;
+            if (sb.length() > 0) sb.append('|');
+            sb.append(java.util.regex.Pattern.quote(w));
+        }
+        if (sb.length() == 0) return null;
+        return java.util.regex.Pattern.compile(sb.toString(), java.util.regex.Pattern.CASE_INSENSITIVE);
     }
 
     private JsonObject debugSetCategory(JsonObject args) {
