@@ -27,13 +27,21 @@ public class Decoder {
     private static final byte[] PK_MAGIC = {'W', 'H', 'P', 'K', '1', 0};
     private static final String PK_SALT = "webhtv-pk-config-v1";
 
+    /** 剥离 URL 末尾的 ;pk;密钥，返回剥离后的真实 URL；无后缀时原样返回。 */
+    public static String stripPk(String url) {
+        Matcher matcher = PK_SUFFIX.matcher(url);
+        return matcher.find() ? url.substring(0, matcher.start()) : url;
+    }
+
+    /** 提取 URL 末尾 ;pk; 后的密钥；无后缀时返回 null。 */
+    public static String getPk(String url) {
+        Matcher matcher = PK_SUFFIX.matcher(url);
+        return matcher.find() ? matcher.group(1) : null;
+    }
+
     public static String getJson(String url, String tag) throws Exception {
-        String pk = null;
-        Matcher pkMatcher = PK_SUFFIX.matcher(url);
-        if (pkMatcher.find()) {
-            pk = pkMatcher.group(1);
-            url = url.substring(0, pkMatcher.start());
-        }
+        String pk = getPk(url);
+        url = stripPk(url);
         try (Response res = OkHttp.newCall(url, tag).execute()) {
             HttpUrl httpUrl = res.request().url();
             int size = HttpUrl.parse(url).querySize();
@@ -46,10 +54,19 @@ public class Decoder {
     private static String verify(String url, String data, String pk) throws Exception {
         if (data.isEmpty()) throw new Exception();
         if (Json.isObj(data)) return fix(url, data);
+        return fix(url, decode(data, pk));
+    }
+
+    /**
+     * 纯解密链：base64 -> cbc -> pk，不做 URL 路径 fix。
+     * 供直播源订阅（m3u/txt）复用，避免把频道地址里的 ./ ../ 当成配置相对路径改写。
+     */
+    public static String decode(String data, String pk) throws Exception {
+        if (data.isEmpty()) throw new Exception();
         if (data.contains("**")) data = base64(data);
         if (data.startsWith("2423")) data = cbc(data.replaceAll("\\s+", ""));
         if (pk != null) data = pkDecrypt(data, pk);
-        return fix(url, data);
+        return data;
     }
 
     private static String fix(String url, String data) {

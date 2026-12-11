@@ -2,6 +2,7 @@ package com.fongmi.android.tv.api.parser;
 
 import androidx.media3.common.MimeTypes;
 
+import com.fongmi.android.tv.api.Decoder;
 import com.fongmi.android.tv.bean.Catchup;
 import com.fongmi.android.tv.bean.Channel;
 import com.fongmi.android.tv.bean.ClearKey;
@@ -64,8 +65,13 @@ public class LiveParser {
     }
 
     private static String getText(Live live) throws Exception {
-        if (!live.getApi().isEmpty()) return live.spider().liveContent(live.getUrl());
-        return OkHttp.string(UrlUtil.convert(live.getUrl()), live.getHeaders());
+        String url = live.getUrl();
+        if (Decoder.getPk(url) != null) {
+            String real = UrlUtil.convert(Decoder.stripPk(url));
+            return Decoder.decode(OkHttp.string(real, live.getHeaders()), Decoder.getPk(url));
+        }
+        if (!live.getApi().isEmpty()) return live.spider().liveContent(url);
+        return OkHttp.string(UrlUtil.convert(url), live.getHeaders());
     }
 
     public static void text(Live live, String text) {
