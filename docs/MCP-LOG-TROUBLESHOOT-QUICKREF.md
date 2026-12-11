@@ -101,6 +101,8 @@ spider_get_debug_logs(source=memory, tag/grep...)   # 快查
 
 - `lines` 传负值（如 `-5`）旧版抛 `IllegalArgumentException: fromIndex > toIndex`（debugLogs 的 `subList`）；`crashLogs` 同参数会产生 null 填充。已对两处 `lines` 做 `Math.max(0,...)` clamp，待下一版真机确认。
 
+- **`reset` 恒 `true` / `afterSeq` 增量失效**：底层 `DiagnosticLogBuffer.snapshot()` 里 `!runId.equals(expectedRun)` 判定，MCP 传空 runId 表示"不校验"却被当成"run 不匹配"，导致每次 `reset=true`、增量退化为全量。已改为空/Null expectedRun 跳过 run 校验（App 内建传真实 run 时严格校验不变），待下一版真机确认连续读取 `reset=false`、`afterSeq` 只回新行。
+
 其它观察（非 bug）：
 
 - 关闭总开关后读日志返回 `reset=true` 且无历史行——disable 会清缓冲并切换采集代际，属既有设计。

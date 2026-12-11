@@ -180,4 +180,23 @@ public class DiagnosticLogBufferTest {
         }
         public long bytes() { return 0; }
     }
+    @Test public void emptyExpectedRunSkipsRunCheckButWrongRunResets() throws Exception {
+        DiagnosticLogBuffer buffer = buffer(new Store());
+        buffer.add("test", "first", false);
+        long gen = buffer.generation();
+        // 空 run（MCP 场景）只按 generation 校验：不 reset
+        var s1 = buffer.snapshot(-1, "", gen);
+        assertFalse("empty run should not force reset", s1.reset());
+        assertTrue(s1.text().contains("first"));
+        // afterSeq 增量：只取 seq 之后的新行
+        long seq = s1.newestSeq();
+        buffer.add("test", "second", false);
+        var s2 = buffer.snapshot(seq, "", gen);
+        assertFalse("incremental should not reset", s2.reset());
+        assertFalse("incremental must not contain old line", s2.text().contains("first"));
+        assertTrue("incremental must contain new line", s2.text().contains("second"));
+        // 传错的 run 仍需 reset（App 内建严格校验语义不变）
+        var s3 = buffer.snapshot(seq, "wrong-run", gen);
+        assertTrue("wrong run must reset", s3.reset());
+    }
 }

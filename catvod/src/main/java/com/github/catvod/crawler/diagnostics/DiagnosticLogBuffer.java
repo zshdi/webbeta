@@ -285,7 +285,9 @@ public final class DiagnosticLogBuffer implements AutoCloseable {
     public Snapshot snapshot(long afterSeq, String expectedRun, long expectedGeneration) {
         synchronized (lock) {
             long oldest = memory.isEmpty() ? sequence + 1 : memory.peekFirst().seq;
-            boolean reset = !runId.equals(expectedRun) || expectedGeneration != generation || afterSeq > sequence;
+            // 空 expectedRun 表示调用方不校验 run（如 MCP 只按 generation 校验）；传了才严格比对。
+            boolean runMatches = expectedRun == null || expectedRun.isEmpty() || runId.equals(expectedRun);
+            boolean reset = !runMatches || expectedGeneration != generation || afterSeq > sequence;
             boolean gap = !reset && afterSeq >= 0 && afterSeq < oldest - 1;
             List<String> lines = new ArrayList<>();
             long start = reset || gap ? -1 : afterSeq;
