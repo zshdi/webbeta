@@ -19,7 +19,7 @@ WebView DOM），把"看日志猜问题"变成"AI 直接调工具取现场"。
 | `/mcp/disable` | GET | 关闭开关并清会话（不受保护） |
 
 - 默认关闭：`Setting.isDevMcp()` 读 `Prefers["dev_mcp"]`，默认 false。
-- 文件工具沙箱：限制在 `/storage/emulated/0/VodPlus`，越界拒绝。
+- 文件工具路径规则：相对路径以 `/storage/emulated/0/WebHTV` 为基准；**绝对路径不限制目录，可读写设备任意可达路径**（早期版本的 VodPlus 沙箱限制已取消）。MCP 默认关闭且仅供本地开发调试，调用方须自行确认目标路径，尤其 `delete_path`。
 - 9978 无鉴权，调试完务必 `/mcp/disable`，不要暴露公网。
 
 ## 协议
@@ -61,9 +61,12 @@ WebView DOM），把"看日志猜问题"变成"AI 直接调工具取现场"。
 | `crash_logs` | 读最近崩溃日志（CrashReport），定位闪退 |
 | `http_probe` | 从 App 侧发 HTTP GET（同爬虫网络栈），返回状态码/响应头/响应体样本；判断源站挂了还是本地解析问题。参数 url、timeoutMs、maxBytes |
 
-### C. 文件沙箱
+### C. 文件工具（无目录沙箱）
 `list_files`(可递归) / `read_file` / `read_lines` / `write_file` / `create_file` /
 `edit_file` / `make_dir` / `move_path` / `rename_path` / `delete_path`
+- 相对路径基于 `/storage/emulated/0/WebHTV`（截图/像素落点）；绝对路径直达设备任意可达目录，不设白名单。
+- `delete_path` 删目录需 `recursive=true` 且 `force=true`；无回收站，删除不可撤销，调用前务必确认路径。
+- 安全前提：MCP 默认关闭、9978 无鉴权、仅本机调试使用。任何能访问该端口的人都能以 App 权限读写文件。
 
 ### D. WebView（写源页面验证）
 | 工具 | 说明 |

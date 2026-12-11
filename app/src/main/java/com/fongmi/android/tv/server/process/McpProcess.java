@@ -212,7 +212,7 @@ public class McpProcess implements Process {
         tools.add(tool("spider_site_list",
                 "列出当前订阅配置的所有站源，含 key/name/api/ext/jar/type/playerType/timeout/searchable/changeable/categories/header/homePage，用于确认站点配置是否正确、jar 是否加载。", new String[0]));
         tools.add(tool("site_list", "列出当前所有站点(key/name/api/type/是否本地脚本源)。MCP 接管源的第一步，确认当前有哪些源。", new String[0]));
-        tools.add(tool("site_add", "添加一个本地 .js/.py 脚本源(path 为绝对路径或 file:// 开头)，默认立即生效。参数 path、refresh(默认true)、persistent(可选，是否常驻，默认跟随 App 当前『加入常驻列表』设置；false 为临时加载，重启失效)。配合 site_test 测试、site_remove 删除，全程 MCP 闭环。", new String[]{"path"}));
+        tools.add(tool("site_add", "添加一个本地 .js/.py 脚本源(path 为绝对路径或 file:// 开头)，默认立即生效。参数 path、refresh(默认true)、persistent(可选，是否常驻，默认跟随 App 当前『加入常驻列表』设置；false 为临时加载，重启失效)。返回 ok=true 仅表示调用完成，是否真正注册成功以 registered 字段为准（如 path 文件不存在时 ok=true 但 registered=false）。配合 site_test 测试、site_remove 删除，全程 MCP 闭环。", new String[]{"path"}));
         tools.add(tool("site_remove", "删除一个本地脚本源(path 与添加时一致)，默认立即刷新。参数 path、refresh(默认true)。", new String[]{"path"}));
         tools.add(tool("local_source_registry", "本地脚本源注册表：action=list 仅列出【常驻源】（persistent=true 写入配置的），临时源(persistent=false)只在当前内存生效、不入库故查不到。add/remove 同 site_add/site_remove。参数 action，path，refresh。", new String[0]));
         tools.add(tool("playback_control", "复用播放服务控制播放：action=play/pause/stop/prev/next/replay/repeat。对原生播放内核有效；webview:// 壳请用 player_shell_control。返回执行前后状态快照与是否生效。", new String[]{"action"}));
@@ -653,8 +653,14 @@ public class McpProcess implements Process {
             return result;
         } catch (Throwable e) {
             JsonObject result = new JsonObject();
-            result.add("content", content("error: " + e.getMessage() + "\n" + stackTrace(e)));
+            // 主文本只回简短错误，避免把整段 Java 堆栈塞给 AI 客户端；堆栈放结构化字段按需取。
+            result.add("content", content("error: " + String.valueOf(e.getMessage())));
             result.addProperty("isError", true);
+            JsonObject structured = new JsonObject();
+            structured.addProperty("error", String.valueOf(e.getMessage()));
+            structured.addProperty("errorType", e.getClass().getSimpleName());
+            structured.addProperty("errorStack", stackTrace(e));
+            result.add("structuredContent", structured);
             return result;
         }
     }

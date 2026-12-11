@@ -95,4 +95,15 @@ public class McpProcessDebugLogsGrepTest {
         }
         org.junit.Assert.assertEquals("debugLogs 和 crashLogs 两处 lines 都要 clamp", 2, c);
     }
+    @Test
+    public void toolErrorTextOmitsStackTraceButKeepsStructuredField() throws Exception {
+        java.nio.file.Path src = java.nio.file.Path.of("src/main/java/com/fongmi/android/tv/server/process/McpProcess.java");
+        if (!java.nio.file.Files.exists(src)) src = java.nio.file.Path.of("app/src/main/java/com/fongmi/android/tv/server/process/McpProcess.java");
+        String code = new String(java.nio.file.Files.readAllBytes(src), StandardCharsets.UTF_8);
+        // catch 块主文本只回 message，不再拼 stackTrace；堆栈必须进 structuredContent.errorStack。
+        assertTrue("error text must not append stackTrace",
+                !code.contains("content(\"error: \" + e.getMessage() + \"\\n\" + stackTrace(e))"));
+        assertTrue("structured errorStack must exist", code.contains("structured.addProperty(\"errorStack\", stackTrace(e))"));
+        assertTrue("structured errorType must exist", code.contains("structured.addProperty(\"errorType\""));
+    }
 }
