@@ -259,7 +259,9 @@ public final class ChoiceDialog extends DialogFragment {
         if (window == null) return;
         WindowManager.LayoutParams params = window.getAttributes();
         boolean land = ResUtil.isLand(requireContext());
-        params.width = (int) (ResUtil.getScreenWidth(requireContext()) * (land ? 0.52f : 0.9f));
+        // 手机竖屏列表弹窗不再占满整宽，收窄到 0.78 更协调；TV/横屏保持原比例。
+        float widthRatio = land ? 0.52f : (Util.isMobile() ? 0.78f : 0.9f);
+        params.width = (int) (ResUtil.getScreenWidth(requireContext()) * widthRatio);
         params.height = WindowManager.LayoutParams.WRAP_CONTENT;
         // 子菜单叠在另一个 dialog（如「外观与语言」主面板）上时，若再加 FLAG_DIM_BEHIND
         // 会把下面那层也压暗，出现「弹子菜单后主面板变黑」。仅在这种叠加场景去掉 dim；
@@ -323,7 +325,7 @@ public final class ChoiceDialog extends DialogFragment {
     }
 
     private int adaptiveListHeight(int screenHeight, int chromeHeight) {
-        int desired = Math.max(dp(56), items.length * dp(54));
+        int desired = Math.max(dp(56), items.length * dp(itemStrideDp()));
         return calculateAdaptiveListHeight(desired, dp(56), screenHeight, chromeHeight, dp(32));
     }
 
@@ -445,7 +447,7 @@ public final class ChoiceDialog extends DialogFragment {
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         params.topMargin = dp(16);
         int initialMaxHeight = dp(actionCount() > 0 ? 300 : 360);
-        params.height = Math.min(initialMaxHeight, Math.max(dp(56), items.length * dp(54)));
+        params.height = Math.min(initialMaxHeight, Math.max(dp(56), items.length * dp(itemStrideDp())));
         root.addView(scroll, params);
     }
 
@@ -454,7 +456,7 @@ public final class ChoiceDialog extends DialogFragment {
         button.setAllCaps(false);
         button.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
         button.setSingleLine(false);
-        button.setMinHeight(dp(44));
+        button.setMinHeight(dp(compact() ? 40 : 44));
         button.setInsetTop(0);
         button.setInsetBottom(0);
         button.setStrokeWidth(dp(1));
@@ -473,8 +475,8 @@ public final class ChoiceDialog extends DialogFragment {
             if (keyCode == KeyEvent.KEYCODE_DPAD_UP) return focusAdjacentItem(position, -1);
             return false;
         });
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(46));
-        params.bottomMargin = dp(8);
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(itemHeightDp()));
+        params.bottomMargin = dp(itemGapDp());
         button.setLayoutParams(params);
         return button;
     }
@@ -607,6 +609,23 @@ public final class ChoiceDialog extends DialogFragment {
         params.leftMargin = first ? 0 : dp(compact ? 6 : 12);
         button.setLayoutParams(params);
         return button;
+    }
+
+    // 手机端列表弹窗更紧凑；TV 保持原尺寸以维持遥控器焦点目标大小。
+    private boolean compact() {
+        return Util.isMobile();
+    }
+
+    private int itemHeightDp() {
+        return compact() ? 42 : 46;
+    }
+
+    private int itemGapDp() {
+        return compact() ? 6 : 8;
+    }
+
+    private int itemStrideDp() {
+        return itemHeightDp() + itemGapDp();
     }
 
     private int dp(int value) {
