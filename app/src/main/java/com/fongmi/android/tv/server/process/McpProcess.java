@@ -1052,7 +1052,7 @@ public class McpProcess implements Process {
             // 全量：读磁盘保留窗口(pinned + incident + 4 分段) + 内存窗口，突破 1MB 内存窗口限制。
             com.github.catvod.crawler.diagnostics.DiagnosticLogBuffer.Export export = DebugLogStore.export();
             try {
-                all = readExportLines(export);
+                all = dedupLogLines(readExportLines(export));
             } catch (Exception e) {
                 throw new RuntimeException("读取全量日志失败: " + e.getMessage(), e);
             } finally {
@@ -1156,6 +1156,29 @@ public class McpProcess implements Process {
         }
         String text = new String(out.toByteArray(), StandardCharsets.UTF_8);
         return Arrays.asList(text.split("\\R"));
+    }
+
+    /** export 同时含 pinned/memory 快照与磁盘 timeline，同一行会出现两次；按唯一 seq 去重保留首次。 */
+    private static final java.util.regex.Pattern LOG_SEQ = java.util.regex.Pattern.compile("\[logSeq=(\d+)\]");
+    private static final java.util.regex.Pattern STRUCT_SEQ = java.util.regex.Pattern.compile("\"seq\":(\d+)");
+
+    private static List<String> dedupLogLines(List<String> lines) {
+        java.util.LinkedHashSet<String> seen = new java.util.LinkedHashSet<>();
+        List<String> out = new ArrayList<>(lines.size());
+        for (String line : lines) {
+            String k = logSeqKey(line);
+            if (k != null && !seen.add(k)) continue;
+            out.add(line);
+        }
+        return out;
+    }
+
+    private static String logSeqKey(String line) {
+        java.util.regex.Matcher m = LOG_SEQ.matcher(line);
+        if (m.find()) return "n" + m.group(1);
+        m = STRUCT_SEQ.matcher(line);
+        if (m.find()) return "s" + m.group(1);
+        return null;
     }
 
     /** 从日志行 "yyyy-MM-dd ... [thread] tag: message [logSeq=N]" 中提取 tag（": " 之前、"[thread] " 之后）。 */

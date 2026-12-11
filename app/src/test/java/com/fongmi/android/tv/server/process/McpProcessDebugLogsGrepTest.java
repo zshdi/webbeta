@@ -65,4 +65,22 @@ public class McpProcessDebugLogsGrepTest {
         assertTrue("tag filter must parse log line tag", code.contains("static String logLineTag"));
         assertTrue("tag must be extracted by first bracket", code.contains("line.indexOf(']')"));
     }
+    @Test
+    public void dedupKeepsFirstOccurrenceBySeq() throws Exception {
+        java.lang.reflect.Method m = McpProcess.class.getDeclaredMethod("dedupLogLines", java.util.List.class);
+        m.setAccessible(true);
+        java.util.List<String> in = java.util.List.of(
+                "2026-01-01 a] av-diag: {\"seq\":5} [logSeq=5]",
+                "2026-01-01 a] mcp-probe: hit [logSeq=9]",
+                "2026-01-01 a] av-diag: {\"seq\":5} [logSeq=5]",
+                "2026-01-01 a] mcp-probe: hit [logSeq=9]",
+                "# no seq line",
+                "# no seq line");
+        @SuppressWarnings("unchecked")
+        java.util.List<String> out = (java.util.List<String>) m.invoke(null, in);
+        org.junit.Assert.assertEquals(3, out.size());
+        assertTrue(out.get(0).contains("seq\":5"));
+        assertTrue(out.get(1).contains("logSeq=9"));
+        org.junit.Assert.assertEquals("# no seq line", out.get(2)); // 无 seq 行不参与去重，保留原样
+    }
 }
