@@ -16,6 +16,7 @@ import com.fongmi.android.tv.setting.Setting;
 import com.fongmi.android.tv.subtitle.RealtimeSubtitleController;
 import com.fongmi.android.tv.theme.WebHtvAlertDialogBuilder;
 import com.fongmi.android.tv.ui.base.BaseActivity;
+import com.fongmi.android.tv.ui.dialog.AboutDialog;
 import com.fongmi.android.tv.ui.dialog.AiConfigDialog;
 import com.fongmi.android.tv.ui.dialog.RecommendationFeedbackDialog;
 import com.fongmi.android.tv.ui.dialog.SubtitleSettingsDialog;
@@ -43,7 +44,7 @@ public class SettingAiActivity extends BaseActivity {
 
     @Override
     protected void initView(Bundle savedInstanceState) {
-        mBinding.aiRecommendation.requestFocus();
+        mBinding.mcpEntry.requestFocus();
         realtimeModelLabels = ResUtil.getStringArray(R.array.select_realtime_subtitle_model);
         realtimeModelValues = ResUtil.getStringArray(R.array.select_realtime_subtitle_model_value);
         setText();
@@ -51,6 +52,7 @@ public class SettingAiActivity extends BaseActivity {
 
     @Override
     protected void initEvent() {
+        mBinding.mcpEntry.setOnClickListener(this::onMcp);
         mBinding.aiRecommendation.setOnClickListener(this::setAiRecommendation);
         mBinding.personalRecommendation.setOnClickListener(this::setPersonalRecommendation);
         mBinding.recommendationFeedback.setOnClickListener(this::manageRecommendationFeedback);
@@ -60,6 +62,7 @@ public class SettingAiActivity extends BaseActivity {
     }
 
     private void setText() {
+        mBinding.mcpEntryText.setText(getSwitch(Setting.isDevMcp()));
         mBinding.aiRecommendationText.setText(getAiRecommendationText());
         mBinding.personalRecommendationText.setText(getSwitch(Setting.isPersonalRecommendation()));
         int feedbackCount = RecommendationFeedbackStore.size();
@@ -74,6 +77,10 @@ public class SettingAiActivity extends BaseActivity {
         AiConfig config = AiConfig.objectFrom(Setting.getAiConfig());
         if (!config.isEnabled()) return getSwitch(false);
         return config.isReady() ? getString(R.string.setting_configured) : getString(R.string.setting_unconfigured);
+    }
+
+    private void onMcp(View view) {
+        AboutDialog.showMcpPanel(this, this::setText);
     }
 
     private void setAiRecommendation(View view) {
