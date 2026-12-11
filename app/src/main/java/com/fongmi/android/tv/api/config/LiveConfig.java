@@ -226,6 +226,13 @@ public class LiveConfig extends BaseConfig {
         load(new Callback());
     }
 
+    /** 冷启动加载：缓存 fresh 时直接命中跳过网络；sync 场景由 VOD 的 initLive 统一解析，此处不独立加载。 */
+    public void loadStartup() {
+        if (sync) return;
+        startupLoad = true;
+        super.load(new Callback());
+    }
+
     @Override
     public void load(Callback callback) {
         startupLoad = false;
