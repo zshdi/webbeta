@@ -1388,12 +1388,24 @@ public class HomeActivity extends BaseActivity implements ExitConfirmDialog.List
             @Override
             public void success() {
                 showContent();
+                reloadLiveConfig();
             }
 
             @Override
             public void error(String msg) {
                 Notify.show(msg);
                 showContent();
+            }
+        });
+    }
+
+    /** 强制刷新联动直播配置：sync 场景已由 VodConfig.initLive 解析，跳过以免重复请求；失败只提示，不影响点播 UI。 */
+    private void reloadLiveConfig() {
+        if (!LiveConfig.hasUrl() || LiveConfig.get().needSync(getConfig().getUrl())) return;
+        LiveConfig.get().init().load(new Callback() {
+            @Override
+            public void error(String msg) {
+                Notify.show(msg);
             }
         });
     }
