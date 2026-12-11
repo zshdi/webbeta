@@ -602,7 +602,6 @@ private int mAudioBackgroundRandomNonce;
     private Runnable mR3;
     private Runnable mR4;
     private Runnable mSeekProgressFallback;
-    private Runnable mSeekProgressShow;
     private boolean mSeekProgressPending;
     private Runnable mTmdbDetailTimeout;
     private Clock mClock;
@@ -1889,7 +1888,6 @@ private final Task.Scope mPersonalRecommendationTasks = new Task.Scope(Task.reco
         mR3 = this::setOrient;
         mR4 = this::showEmpty;
         mSeekProgressFallback = this::hideSeekProgressIfReady;
-        mSeekProgressShow = this::showSeekProgressIfStillBuffering;
         setRecyclerView();
         setVideoView();
         setViewModel();
@@ -6251,7 +6249,7 @@ private final Task.Scope mPersonalRecommendationTasks = new Task.Scope(Task.reco
 
         // seek 窗口开着时那次 showProgress 属于 seek 自身（BUFFERING 分支），
         // 不能顺手摘掉它的即时重判回调，否则窗口没了收尾路径。
-        if (!mSeekProgressPending) App.removeCallbacks(mSeekProgressFallback, mSeekProgressShow);
+        if (!mSeekProgressPending && mSeekProgressFallback != null) App.removeCallbacks(mSeekProgressFallback);
         mBinding.progress.getRoot().setVisibility(View.VISIBLE);
         if (mVod == null && shouldLoadTmdbDetail() && !mTmdbContentLoaded && !shouldRevealShellWhileLoading()) mBinding.progressLayout.showProgress();
         else if (mVod != null && !mBinding.progressLayout.isContent()) mBinding.progressLayout.showContent();
@@ -6263,9 +6261,9 @@ private final Task.Scope mPersonalRecommendationTasks = new Task.Scope(Task.reco
     }
 
     private void hideProgress() {
-        // 任何显式收圈都同时关闭 seek 窗口，避免窗口比圈活得更久，也避免延迟亮圈回调再把它点亮。
+        // 任何显式收圈都同时关闭 seek 窗口，避免窗口比圈活得更久。
         mSeekProgressPending = false;
-        App.removeCallbacks(mSeekProgressFallback, mSeekProgressShow);
+        if (mSeekProgressFallback != null) App.removeCallbacks(mSeekProgressFallback);
         mBinding.progress.getRoot().setVisibility(View.GONE);
         App.removeCallbacks(mR2);
         Traffic.reset(mBinding.progress.traffic);
@@ -8800,26 +8798,16 @@ private final Task.Scope mPersonalRecommendationTasks = new Task.Scope(Task.reco
         showPlaybackContent();
     }
 
-    /**
-     * 延迟亮圈决策：本地视频 seek 常在百毫秒内完成，若 onSeekStarted 立即亮圈，圈只转半下就被
-     * 收掉（视觉闪半圈）。改为等 seek 命令落地后再判：仍在真实缓冲才亮圈并显示网速，已恢复则
-     * 不亮，彻底消除"亮了又秒收"。真实 BUFFERING 回调仍可先行亮圈，此路径只负责兜底。
-     */
-    private void showSeekProgressIfStillBuffering() {
-        if (!mSeekProgressPending || !isOwner()) return;
-        if (service() == null || player() == null || player().isReleased() || player().isEmpty()) return;
-        if (player().getPlaybackState() == Player.STATE_READY && canHideSeekProgress()) return;
-        if (mBinding.progress.getRoot().getVisibility() == View.VISIBLE) return;
-        showProgress();
-    }
-
     @Override
     protected void onSeekStarted() {
-        App.removeCallbacks(mSeekProgressFallback, mSeekProgressShow);
+        App.removeCallbacks(mSeekProgressFallback);
+        // 窗口必须在 showProgress() 之前打开：它内部会立刻投递网速 ticker，
+        // 那个 ticker 的兜底收口会读到尚未开始 seek 的 READY。
         mSeekProgressPending = true;
-        // 不立即亮圈：本地视频快 seek 会在 150ms 内恢复，先亮后收表现为闪半圈。
-        // 让真实 BUFFERING 回调先行亮圈；若 150ms 后仍在缓冲则由决策回调补亮。
-        App.post(mSeekProgressShow, SEEK_PROGRESS_RECHECK_DELAY_MS);
+        showProgress();
+        // 等 seek 命令落地后再重判：onSeekStarted 早于 controller.seekTo，0ms 会踩进引擎切
+        // BUFFERING 前的几毫秒，读到旧 READY 把刚亮的圈秒关。这个短延迟只是避开状态翻转窗口，
+        // 不是最小可见时长——圈显示多久仍完全由真实缓冲状态决定。
         App.post(mSeekProgressFallback, SEEK_PROGRESS_RECHECK_DELAY_MS);
     }
 
@@ -10964,7 +10952,7 @@ private void checkOrientation() {
         Timer.get().reset();
         DanmakuApi.cancel(mDanmakuOwnerTag);
         RefreshEvent.keep();
-        App.removeCallbacks(mR1, mR2, mR3, mR4, mSeekProgressFallback, mSeekProgressShow, mTmdbDetailTimeout);
+        App.removeCallbacks(mR1, mR2, mR3, mR4, mSeekProgressFallback, mTmdbDetailTimeout);
         mViewModel.getResult().removeObserver(mObserveDetail);
         mViewModel.getPlayer().removeObserver(mObservePlayer);
         mViewModel.getSearch().removeObserver(mObserveSearch);

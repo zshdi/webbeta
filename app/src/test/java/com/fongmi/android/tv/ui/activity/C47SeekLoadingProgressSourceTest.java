@@ -39,27 +39,18 @@ public class C47SeekLoadingProgressSourceTest {
     @Test
     public void seekOpensTheWindowBeforeShowingProgress() throws Exception {
         for (String path : SOURCES) {
-            String source = read(path);
-            String body = bodyToBrace(source, "protected void onSeekStarted()");
+            String body = bodyToBrace(read(path), "protected void onSeekStarted()");
 
             int pending = body.indexOf("mSeekProgressPending = true;");
-            int show = body.indexOf("App.post(mSeekProgressShow, SEEK_PROGRESS_RECHECK_DELAY_MS);");
+            int show = body.indexOf("showProgress();");
             int arm = body.indexOf("App.post(mSeekProgressFallback, SEEK_PROGRESS_RECHECK_DELAY_MS);");
 
             assertTrue(path + " must open the seek window", pending >= 0);
-            // 不再立即 showProgress()：延迟决策回调在 seek 落地后才判，快 seek 全程不亮圈，消除闪半圈。
-            assertFalse(path + " must not show progress synchronously in onSeekStarted",
-                    body.contains("\n        showProgress();"));
-            // 窗口先开，再投递延迟亮圈与收口回调；show 先于 fallback 入队，同一延时下先执行。
-            assertTrue(path + " must open the window before arming the delayed show", show > pending);
-            assertTrue(path + " must arm the delayed re-check after the delayed show", arm > show);
-
-            // 延迟亮圈决策：仅在仍在真实缓冲且圈未显示时补亮，已恢复则保持不亮。
-            String decision = bodyToBrace(source, "private void showSeekProgressIfStillBuffering()");
-            assertTrue(path + " must skip the delayed show once the seek already recovered",
-                    decision.contains("if (player().getPlaybackState() == Player.STATE_READY && canHideSeekProgress()) return;"));
-            assertTrue(path + " must not double-post the traffic ticker when the spinner is already up",
-                    decision.contains("getVisibility() == View.VISIBLE"));
+            // showProgress() 会立刻投递网速 ticker，窗口必须先于它打开，否则第一跳就把圈收掉。
+            assertTrue(path + " must open the window before showProgress() posts the traffic ticker",
+                    show > pending);
+            // 兜底重判要紧跟 showProgress()，但要等 seek 命令落地，避免读到旧 READY 秒关圈。
+            assertTrue(path + " must arm a delayed re-check after showing progress", arm > show);
         }
     }
 
@@ -134,9 +125,9 @@ public class C47SeekLoadingProgressSourceTest {
             String hide = bodyToBrace(read(path), "private void hideProgress()");
             assertTrue(path + " must clear the pending seek window whenever progress is hidden",
                     hide.contains("mSeekProgressPending = false;"));
-            // 顺序：先关窗口再摘回调，避免关窗后仍有缓存计时器把状态又推回去（含延迟亮圈回调）。
-            assertTrue(path + " must close the window before dropping its callbacks",
-                    hide.indexOf("mSeekProgressPending = false;") < hide.indexOf("App.removeCallbacks(mSeekProgressFallback, mSeekProgressShow);"));
+            // 顺序：先关窗口再摘回调，避免关窗后仍有缓存计时器把状态又推回去。
+            assertTrue(path + " must close the window before dropping its callback",
+                    hide.indexOf("mSeekProgressPending = false;") < hide.indexOf("App.removeCallbacks(mSeekProgressFallback);"));
         }
     }
 
@@ -146,8 +137,8 @@ public class C47SeekLoadingProgressSourceTest {
             String show = bodyToBrace(read(path), "private void showProgress()");
             // seek 窗口开着时那次 showProgress 属于 seek 自身（BUFFERING 分支），
             // 不能顺手把关窗用的即时重判回调摘掉。
-            assertTrue(path + " must not cancel an open seek window's timers while showing progress",
-                    show.contains("if (!mSeekProgressPending) App.removeCallbacks(mSeekProgressFallback, mSeekProgressShow);"));
+            assertTrue(path + " must not cancel an open seek window's timer while showing progress",
+                    show.contains("if (!mSeekProgressPending && mSeekProgressFallback != null) App.removeCallbacks(mSeekProgressFallback);"));
             // 网速 ticker 首跳同样会读闸门；seek 窗口开着时必须延后，否则 loading=false 时秒关圈。
             assertTrue(path + " must delay the traffic ticker first post while the seek window is open",
                     show.contains("mSeekProgressPending ? SEEK_PROGRESS_RECHECK_DELAY_MS : 0"));
