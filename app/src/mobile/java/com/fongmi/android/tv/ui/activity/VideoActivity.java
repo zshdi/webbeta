@@ -4129,6 +4129,8 @@ private final Task.Scope mPersonalRecommendationTasks = new Task.Scope(Task.reco
     private int getEpisodeSpan(List<Episode> items, boolean useTmdbCard) {
         if (useTmdbCard) return getEpisodeGridSpanCount();
         if (items.size() == 1) return 1;
+        // 用户显式选择的固定两列档，不受宽度与标题长度影响。
+        if (Setting.getTmdbEpisodeGridColumn() == 1) return 2;
         int maxLen = 0;
         for (Episode item : items) maxLen = Math.max(maxLen, EpisodeAdapter.getNativeDisplayTitle(item).length());
         if (isOriginalEnhancedEpisodeFallback()) {
@@ -4370,7 +4372,17 @@ private final Task.Scope mPersonalRecommendationTasks = new Task.Scope(Task.reco
             onEpisodes();
             return;
         }
-        mEpisodeGridMode = !mEpisodeGridMode;
+        // 三态循环：自动列数网格 -> 固定两列网格 -> 一行列表 -> 自动列数网格
+        if (mEpisodeGridMode) {
+            if (Setting.getTmdbEpisodeGridColumn() == 0) {
+                Setting.putTmdbEpisodeGridColumn(1);
+            } else {
+                mEpisodeGridMode = false;
+            }
+        } else {
+            mEpisodeGridMode = true;
+            Setting.putTmdbEpisodeGridColumn(0);
+        }
         Setting.putTmdbEpisodeGridMode(mEpisodeGridMode);
         setEpisodeItems(getCurrentEpisodeItems());
         scrollToPosition(mBinding.episode, mEpisodeAdapter.getPosition());
@@ -4388,10 +4400,13 @@ private final Task.Scope mPersonalRecommendationTasks = new Task.Scope(Task.reco
 
     private void updateEpisodeViewModeButton() {
         if (mBinding.episodeViewMode == null) return;
-        // 图标表达当前视图状态，描述表达点击后的动作。
-        boolean grid = mEpisodeGridMode;
-        mBinding.episodeViewMode.setImageResource(grid ? R.drawable.ic_site_grid : R.drawable.ic_site_list);
-        mBinding.episodeViewMode.setContentDescription(getString(grid ? R.string.detail_episode_view_list_action : R.string.detail_episode_view_grid_action));
+        // 三态：自动列数网格 / 固定两列网格 / 一行列表。图标表达当前状态，描述表达点击后的动作。
+        boolean twoColumns = mEpisodeGridMode && Setting.getTmdbEpisodeGridColumn() == 1;
+        int icon = !mEpisodeGridMode ? R.drawable.ic_site_list : twoColumns ? R.drawable.ic_site_double_column : R.drawable.ic_site_grid;
+        int action = !mEpisodeGridMode ? R.string.detail_episode_view_grid_action
+                : twoColumns ? R.string.detail_episode_view_list_action : R.string.detail_episode_view_grid2_action;
+        mBinding.episodeViewMode.setImageResource(icon);
+        mBinding.episodeViewMode.setContentDescription(getString(action));
         applyTmdbPlaybackControlColors();
     }
 

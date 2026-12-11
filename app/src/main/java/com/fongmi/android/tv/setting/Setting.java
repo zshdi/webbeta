@@ -1354,6 +1354,15 @@ public class Setting {
         Prefers.put("tmdb_episode_grid_mode", gridMode);
     }
 
+    /** 选集网格列数档位：0=按宽度自动，1=固定两列。仅在网格模式下生效。 */
+    public static int getTmdbEpisodeGridColumn() {
+        return Prefers.getInt("tmdb_episode_grid_column", 0) == 1 ? 1 : 0;
+    }
+
+    public static void putTmdbEpisodeGridColumn(int column) {
+        Prefers.put("tmdb_episode_grid_column", column == 1 ? 1 : 0);
+    }
+
     public static boolean isTmdbEpisodeFileSize() {
         return Prefers.getBoolean("tmdb_episode_file_size", false);
     }

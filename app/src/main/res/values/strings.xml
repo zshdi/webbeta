@@ -34,6 +34,8 @@
     <string name="detail_episode_view_grid">Grid</string>
     <string name="detail_episode_view_list">List</string>
     <string name="detail_episode_view_grid_action">Switch to grid</string>
+    <string name="detail_episode_view_grid2">2 columns</string>
+    <string name="detail_episode_view_grid2_action">Switch to 2 columns</string>
     <string name="detail_episode_view_list_action">Switch to list</string>
     <string name="detail_episode_file_name_original">Original</string>
     <string name="detail_episode_file_name_scraped">Scraped</string>
