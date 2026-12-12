@@ -221,9 +221,8 @@ public class SiteDialog extends BaseAlertDialog implements SiteAdapter.OnClickLi
         binding.recycler.addItemDecoration(itemDecoration);
         binding.recycler.setLayoutManager(columnCount == 1 ? new LinearLayoutManager(requireContext()) : new GridLayoutManager(requireContext(), columnCount));
         binding.search.setImageResource(columnCount == 1 ? R.drawable.ic_site_double_column : R.drawable.ic_site_single_column);
-        // 与列表项 health 点口径一致：单列时两者都占位，双列时一起隐藏，
-        // 否则搜索框会被占位 View 右推，与下方站点按钮左边缘错位。
-        binding.healthSpacer.setVisibility(columnCount == 1 ? View.VISIBLE : View.GONE);
+        // 搜索框始终贴弹窗内容区左边缘，与分组筛选行左对齐；
+        // 列表项 health 点是列表内部结构，不应把搜索框整体右推。
         if (adapter != null) adapter.column(columnCount);
     }
 

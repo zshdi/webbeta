@@ -67,8 +67,31 @@ public class SiteDialogLayoutTest {
         }
     }
 
+    @Test
+    public void mobileSearchFieldStaysLeftAlignedInBothColumns() throws Exception {
+        String xml = read(findMobileLayoutPath().resolve("dialog_site.xml"));
+        assertTrue("search row spacer must stay hidden so the search field aligns with the group chips",
+                xml.contains("android:id=\"@+id/healthSpacer\"")
+                        && xml.contains("android:visibility=\"gone\""));
+        String java = read(findMobileJavaPath().resolve(Path.of("com", "fongmi", "android", "tv", "ui", "dialog", "SiteDialog.java")));
+        assertFalse("column toggle must not push the search field right with the health spacer",
+                java.contains("healthSpacer.setVisibility"));
+    }
+
     private static String readLeanbackJava(String fileName) throws Exception {
         return read(findLeanbackJavaPath().resolve(Path.of("com", "fongmi", "android", "tv", "ui", "dialog", fileName)));
+    }
+
+    private static Path findMobileJavaPath() {
+        Path moduleRelative = Path.of("src", "mobile", "java");
+        if (Files.exists(moduleRelative)) return moduleRelative;
+        return Path.of("app", "src", "mobile", "java");
+    }
+
+    private static Path findMobileLayoutPath() {
+        Path moduleRelative = Path.of("src", "mobile", "res", "layout");
+        if (Files.exists(moduleRelative)) return moduleRelative;
+        return Path.of("app", "src", "mobile", "res", "layout");
     }
 
     /**
