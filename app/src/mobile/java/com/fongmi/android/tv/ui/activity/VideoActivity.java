@@ -6012,7 +6012,7 @@ private final Task.Scope mPersonalRecommendationTasks = new Task.Scope(Task.reco
         String[] items = new String[kernel.length + 1];
         System.arraycopy(kernel, 0, items, 0, kernel.length);
         items[kernel.length] = getString(R.string.player_kernel_external);
-        new WebHtvAlertDialogBuilder(this).setItems(items, (dialog, index) -> {
+        AlertDialog chooser = new WebHtvAlertDialogBuilder(this).setItems(items, (dialog, index) -> {
             if (index < kernel.length) {
                 int which = PlayerSetting.kernelAt(index);
                 if (!refreshAndSwitchPlayerKernel(which)) {
@@ -6027,7 +6027,17 @@ private final Task.Scope mPersonalRecommendationTasks = new Task.Scope(Task.reco
                 PlayerHelper.choose(this, player().getUrl(), player().getHeaders(), player().isVod(), player().getPosition(), mBinding.control.title.getText());
                 setRedirect(true);
             }
-        }).show();
+        }).create();
+        // 内核选择是纯文字短列表，手机横屏下 Material 默认宽度仍占半屏；
+        // 与倍速等 ChoiceDialog 同一口径收窄，竖屏/TV 保留默认。
+        chooser.setOnShowListener(d -> {
+            Window window = chooser.getWindow();
+            if (window == null || !Util.isMobile() || !ResUtil.isLand(this)) return;
+            int width = (int) (ResUtil.getScreenWidth(this) * 0.36f);
+            width = Math.min(width, (int) (480 * getResources().getDisplayMetrics().density + 0.5f));
+            window.setLayout(width, WindowManager.LayoutParams.WRAP_CONTENT);
+        });
+        chooser.show();
     }
 
     private void onPlayerKernel() {
