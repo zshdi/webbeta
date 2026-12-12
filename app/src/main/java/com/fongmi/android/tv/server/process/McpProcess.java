@@ -751,8 +751,7 @@ public class McpProcess implements Process {
     private JsonObject spiderCall(JsonObject args) throws Exception {
         String key = str(args, "key");
         String method = str(args, "method");
-        Site site = VodConfig.get().getSite(key);
-        if (site == null) throw new IllegalArgumentException("site not found: " + key + "（用 spider_site_list 查看可用 key）");
+        Site site = requireSite(key);
         Spider spider = site.recent().spider();
         JsonObject params = args.has("params") && args.get("params").isJsonObject() ? args.getAsJsonObject("params") : args;
         JsonObject data = new JsonObject();
@@ -951,8 +950,7 @@ public class McpProcess implements Process {
     /** 单站冒烟/全链测试。summary=true 表示首页+搜索均通过（全链时还要求播放链通过）。 */
     private JsonObject siteTestOne(String key, String wd, boolean full) {
         if (TextUtils.isEmpty(key)) throw new IllegalArgumentException("key 不能为空（用 spider_site_list 查看可用 key）");
-        Site site = VodConfig.get().getSite(key);
-        if (site == null) throw new IllegalArgumentException("site not found: " + key);
+        Site site = requireSite(key);
         Spider spider = site.recent().spider();
         JsonArray steps = new JsonArray();
         JsonObject homeStep = step(spider, "homeContent", kv("filter", "1"));
@@ -2862,14 +2860,28 @@ public class McpProcess implements Process {
 
     /** 让本地脚本源改动立即生效：清空并重解析当前配置（等同 Manage.reloadConfigs）。 */
     private void reloadVodSites(String reason) {
+        // 必须等 load 完成再返回：原先 App.post 排队后立刻返回，VodConfig.clear() 已清空内存站点、
+        // load 回调还没执行，调用方紧接着 site_list 会读到 count=0 的空窗口（实测 1~2 秒）。
+        final java.util.concurrent.CountDownLatch done = new java.util.concurrent.CountDownLatch(1);
         App.post(() -> VodConfig.get().clear(reason).config(VodConfig.get().getConfig()).load(new com.fongmi.android.tv.impl.Callback() {
             @Override public void success() {
                 com.fongmi.android.tv.event.RefreshEvent.home();
+                done.countDown();
             }
             @Override public void error(String msg) {
                 DebugLogStore.add("mcp", "reloadVodSites error=" + msg);
+                done.countDown();
             }
         }));
+        // 仅在非主线程等待：主线程若调到这里，App.post 的任务也在本线程队列，await 会自锁。
+        if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) return;
+        try {
+            // 配置加载走本地/网络，给 10 秒上限；超时不阻塞 MCP 线程，但如实记日志。
+            if (!done.await(10, java.util.concurrent.TimeUnit.SECONDS))
+                DebugLogStore.add("mcp", "reloadVodSites timeout=" + reason);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
     }
 
     /** 复用 PlaybackService 控制播放：play/pause/stop/prev/next/replay/repeat。 */
@@ -3197,8 +3209,7 @@ public class McpProcess implements Process {
         String keyword = str(args, "keyword").trim();
         if (TextUtils.isEmpty(vodId) && TextUtils.isEmpty(name))
             throw new IllegalArgumentException("name 与 vodId 至少给一个");
-        Site site = VodConfig.get().getSite(siteKey);
-        if (site == null) throw new IllegalArgumentException("site not found: " + siteKey + "（用 spider_site_list 查看）");
+        Site site = requireSite(siteKey);
 
         JsonObject data = new JsonObject();
         JsonArray steps = new JsonArray();
@@ -3698,6 +3709,18 @@ public class McpProcess implements Process {
     }
 
     // ---------------------------------------------------------------- helpers
+
+    /**
+     * VodConfig.getSite(key) 为兼容历史/收藏路由，在找不到时会返回 new Site()（key/name 均空、
+     * 无 spider），而不是 null。MCP 工具必须显式校验空 key，否则无效站点会被当成"爬虫空返回"，
+     * 误导调用方。所有接收站点 key 的 MCP 工具统一走这里。
+     */
+    private static Site requireSite(String key) {
+        Site site = VodConfig.get().getSite(key);
+        if (site == null || TextUtils.isEmpty(site.getKey()))
+            throw new IllegalArgumentException("site not found: " + key + "（用 spider_site_list 查看可用 key）");
+        return site;
+    }
 
     /**
      * 归一化 MCP 传入的媒体格式；未传时按 URL 后缀兜底识别 DASH/HLS。
