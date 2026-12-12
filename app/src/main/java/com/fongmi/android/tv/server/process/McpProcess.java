@@ -48,9 +48,11 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
@@ -344,12 +346,18 @@ public class McpProcess implements Process {
         JsonObject schema = new JsonObject();
         schema.addProperty("type", "object");
         JsonObject props = new JsonObject();
+        JsonArray req = new JsonArray();
+        Set<String> requiredNames = new LinkedHashSet<>();
+        for (String r : required) requiredNames.add(r);
         // 每个工具只暴露自己需要的参数，避免 AI 客户端照着全量字段误传无关参数。
-        for (String[] def : propDefs(name)) props.add(def[0], p(def[1], def[2]));
+        // def[3]="req" 表示该参数必填，让 required 与属性定义同源，避免两处漂移。
+        for (String[] def : propDefs(name)) {
+            props.add(def[0], p(def[1], def[2]));
+            if (def.length > 3 && "req".equals(def[3])) requiredNames.add(def[0]);
+        }
         schema.add("properties", props);
-        if (required.length > 0) {
-            JsonArray req = new JsonArray();
-            for (String r : required) req.add(new JsonPrimitive(r));
+        if (!requiredNames.isEmpty()) {
+            for (String r : requiredNames) req.add(new JsonPrimitive(r));
             schema.add("required", req);
         }
         t.add("inputSchema", schema);
@@ -436,8 +444,10 @@ public class McpProcess implements Process {
                 a.add(new String[]{"enabled", "boolean", "总开关状态 true/false"});
                 break;
             case "debug_set_category":
-                a.add(new String[]{"category", "string", "分类 playback/network/video/audio/subtitle/system"});
-                a.add(new String[]{"enabled", "boolean", "开关状态"});
+                a.add(new String[]{"category", "string", "分类 playback/network/video/audio/subtitle/system/lab"});
+                a.add(new String[]{"categories", "array", "一次开多个分类，如 [\"playback\",\"video\",\"system\"]"});
+                a.add(new String[]{"all", "boolean", "true 表示一次开/关全部分类"});
+                a.add(new String[]{"enabled", "boolean", "开关状态", "req"});
                 break;
             case "debug_log_add":
                 a.add(new String[]{"tag", "string", "日志标签"});
@@ -488,39 +498,39 @@ public class McpProcess implements Process {
                 a.add(new String[]{"maxBytes", "number", "最多返回字节数，默认2048"});
                 break;
             case "list_files":
-                a.add(new String[]{"path", "string", "目录，相对路径以 WebHTV 为基准，绝对路径可访问任意可达目录"});
+                a.add(new String[]{"path", "string", "目录，相对路径以 WebHTV 为基准，绝对路径可访问任意可达目录", "req"});
                 a.add(new String[]{"recursive", "boolean", "是否递归（深度≤8）"});
                 break;
             case "read_file":
             case "make_dir":
             case "delete_path":
-                a.add(new String[]{"path", "string", "相对路径以 WebHTV 为基准，绝对路径可访问任意可达路径"});
+                a.add(new String[]{"path", "string", "相对路径以 WebHTV 为基准，绝对路径可访问任意可达路径", "req"});
                 if ("delete_path".equals(name)) {
                     a.add(new String[]{"recursive", "boolean", "是否删目录"});
                     a.add(new String[]{"force", "boolean", "删目录强制确认"});
                 }
                 break;
             case "read_lines":
-                a.add(new String[]{"path", "string", "文件路径"});
+                a.add(new String[]{"path", "string", "文件路径", "req"});
                 a.add(new String[]{"from", "string", "起始行，默认1"});
                 a.add(new String[]{"to", "string", "结束行"});
                 break;
             case "write_file":
             case "create_file":
-                a.add(new String[]{"path", "string", "文件路径"});
-                a.add(new String[]{"content", "string", "写入内容"});
+                a.add(new String[]{"path", "string", "文件路径", "req"});
+                a.add(new String[]{"content", "string", "写入内容", "req"});
                 break;
             case "edit_file":
-                a.add(new String[]{"path", "string", "文件路径"});
-                a.add(new String[]{"edits", "array", "行编辑列表 [{from,to,content}]"});
+                a.add(new String[]{"path", "string", "文件路径", "req"});
+                a.add(new String[]{"edits", "array", "行编辑列表 [{from,to,content}]", "req"});
                 break;
             case "move_path":
             case "rename_path":
-                a.add(new String[]{"from", "string", "源路径"});
-                a.add(new String[]{"to", "string", "目标路径"});
+                a.add(new String[]{"from", "string", "源路径", "req"});
+                a.add(new String[]{"to", "string", "目标路径", "req"});
                 break;
             case "webview_open":
-                a.add(new String[]{"url", "string", "要打开的 URL"});
+                a.add(new String[]{"url", "string", "要打开的 URL", "req"});
                 break;
             case "webview_run_js":
                 a.add(new String[]{"script", "string", "JS 表达式"});
@@ -532,7 +542,7 @@ public class McpProcess implements Process {
                 a.add(new String[]{"timeoutMs", "number", "超时毫秒，默认5000"});
                 break;
             case "webview_navigate":
-                a.add(new String[]{"url", "string", "导航 URL"});
+                a.add(new String[]{"url", "string", "导航 URL", "req"});
                 a.add(new String[]{"index", "number", "WebView 序号，默认0"});
                 break;
             case "webview_video_info":
