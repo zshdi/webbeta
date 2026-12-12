@@ -1096,8 +1096,8 @@ public class McpProcess implements Process {
             }
             try {
                 JsonObject obj = JsonParser.parseString(raw).getAsJsonObject();
-                if (obj.has("list")) r.addProperty("itemCount", obj.getAsJsonArray("list").size());
-                else if (obj.has("class")) r.addProperty("classCount", obj.getAsJsonArray("class").size());
+                if (obj.has("list") && obj.get("list").isJsonArray()) r.addProperty("itemCount", obj.getAsJsonArray("list").size());
+                else if (obj.has("class") && obj.get("class").isJsonArray()) r.addProperty("classCount", obj.getAsJsonArray("class").size());
                 else if (!obj.has("url") && obj.entrySet().isEmpty()) {
                     r.addProperty("ok", false);
                     r.addProperty("error", "返回空 JSON 对象");
@@ -2432,10 +2432,21 @@ public class McpProcess implements Process {
         if (createOnly && file.exists()) throw new IllegalArgumentException("文件已存在: " + file);
         File parent = file.getParentFile();
         if (parent != null && !parent.exists() && !parent.mkdirs()) throw new RuntimeException("无法创建目录: " + parent);
-        try (java.io.OutputStreamWriter fw = new java.io.OutputStreamWriter(new java.io.FileOutputStream(file), StandardCharsets.UTF_8)) {
+        // 原子写：先写临时文件再 rename，避免并发读时看到截断到一半的文件。
+        File tmp = new File(file.getParentFile(), file.getName() + ".mcp-tmp-" + java.util.UUID.randomUUID());
+        try (java.io.OutputStreamWriter fw = new java.io.OutputStreamWriter(new java.io.FileOutputStream(tmp), StandardCharsets.UTF_8)) {
             fw.write(str(args, "content"));
         } catch (Exception e) {
+            try { tmp.delete(); } catch (Exception ignored) {}
             throw new RuntimeException("写入失败: " + e.getMessage(), e);
+        }
+        if (!tmp.renameTo(file)) {
+            boolean replaced = false;
+            try { replaced = file.delete() && tmp.renameTo(file); } catch (Exception ignored) {}
+            if (!replaced) {
+                try { tmp.delete(); } catch (Exception ignored) {}
+                throw new RuntimeException("写入失败: 无法替换目标文件 " + file);
+            }
         }
         return ok("已写入: " + file.getAbsolutePath() + " (" + file.length() + " 字节)");
     }
@@ -2472,9 +2483,19 @@ public class McpProcess implements Process {
             lines.set(from - 1, replacements.get(idx));
             for (int i = to - 1; i >= from; i--) lines.remove(i);
         }
-        try (java.io.OutputStreamWriter fw = new java.io.OutputStreamWriter(new java.io.FileOutputStream(file), StandardCharsets.UTF_8)) {
-            for (String line : lines) fw.write(line + "\n");
+        // 原子写：先写同目录临时文件再 rename，避免 FileOutputStream 截断原文件到写完之间
+        // 的窗口被并发读线程看到空文件（实测 5 线程并发编辑会读到 0 行报"编辑范围越界"）。
+        File tmp = new File(file.getParentFile(), file.getName() + ".mcp-" + java.util.UUID.randomUUID() + ".tmp");
+        try {
+            try (java.io.OutputStreamWriter fw = new java.io.OutputStreamWriter(new java.io.FileOutputStream(tmp), StandardCharsets.UTF_8)) {
+                for (String line : lines) fw.write(line + "\n");
+            }
+            if (!tmp.renameTo(file)) {
+                // 部分文件系统不允许 rename 覆盖已存在文件：删旧再 rename（窗口极小，仍优于截断写）。
+                if (!file.delete() || !tmp.renameTo(file)) throw new java.io.IOException("rename failed");
+            }
         } catch (Exception e) {
+            try { if (tmp.exists()) tmp.delete(); } catch (Exception ignored) {}
             throw new RuntimeException("写入失败: " + e.getMessage(), e);
         }
         return ok("已编辑: " + file.getAbsolutePath());
@@ -2971,7 +2992,12 @@ public class McpProcess implements Process {
             com.fongmi.android.tv.player.PlayerManager pm = service.player();
             if (pm == null || pm.isReleased()) throw new IllegalStateException("当前没有活跃播放器，无法跳转进度");
             long before = pm.getPosition();
-            long target = hasPosition ? position : Math.max(0L, before + delta);
+            long target = position;
+            if (hasDelta) {
+                try { target = Math.addExact(before, delta); }
+                catch (ArithmeticException e) { target = delta > 0 ? Long.MAX_VALUE : 0L; }
+                target = Math.max(0L, target);
+            }
             pm.seekTo(target);
             long after = pm.getPosition();
             JsonObject data = new JsonObject();
