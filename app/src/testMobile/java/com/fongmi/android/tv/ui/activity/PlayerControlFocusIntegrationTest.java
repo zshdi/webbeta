@@ -157,6 +157,19 @@ public class PlayerControlFocusIntegrationTest {
         assertPlaybackScreenOffersExternalDispatch(findLeanbackJavaPath().resolve(Path.of("com", "fongmi", "android", "tv", "ui", "activity", "VideoActivity.java")));
     }
 
+    @Test
+    public void mobileKernelChooserKeepsTitleAndLandscapeWidthCap() throws Exception {
+        Path path = findMobileJavaPath().resolve(Path.of("com", "fongmi", "android", "tv", "ui", "activity", "VideoActivity.java"));
+        String source = new String(Files.readAllBytes(path), StandardCharsets.UTF_8);
+        int choose = source.indexOf("private void onChoose()");
+        assertTrue(path + " must keep the hand-rolled kernel chooser", choose >= 0);
+        String body = enclosingMethodBody(source, choose);
+        assertTrue("mobile kernel chooser must show the player_kernel title like the TV dialog",
+                body.contains("setTitle(R.string.player_kernel)"));
+        assertTrue("mobile kernel chooser must cap its width on landscape",
+                body.contains("ResUtil.isLand(this)") && body.contains("0.36f") && body.contains("480"));
+    }
+
     private static void assertPlaybackScreenOffersExternalDispatch(Path sourcePath) throws Exception {
         String source = new String(Files.readAllBytes(sourcePath), StandardCharsets.UTF_8);
         int kernel = source.indexOf("private void onPlayerKernel()");

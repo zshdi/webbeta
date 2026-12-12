@@ -6012,7 +6012,7 @@ private final Task.Scope mPersonalRecommendationTasks = new Task.Scope(Task.reco
         String[] items = new String[kernel.length + 1];
         System.arraycopy(kernel, 0, items, 0, kernel.length);
         items[kernel.length] = getString(R.string.player_kernel_external);
-        AlertDialog chooser = new WebHtvAlertDialogBuilder(this).setItems(items, (dialog, index) -> {
+        AlertDialog chooser = new WebHtvAlertDialogBuilder(this).setTitle(R.string.player_kernel).setItems(items, (dialog, index) -> {
             if (index < kernel.length) {
                 int which = PlayerSetting.kernelAt(index);
                 if (!refreshAndSwitchPlayerKernel(which)) {
