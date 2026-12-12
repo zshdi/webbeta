@@ -410,7 +410,7 @@ public class McpProcess implements Process {
                 a.add(new String[]{"siteKey", "string", "必填。站点 key"});
                 a.add(new String[]{"name", "string", "影片名（与 vodId 二选一，给出时先 searchContent）"});
                 a.add(new String[]{"vodId", "string", "直接指定影片 id（给出时跳过搜索）"});
-                a.add(new String[]{"episode", "string/number", "可选。数字=第N集(0起)，字符串=集名精确匹配"});
+                a.add(new String[]{"episode", "string|number", "可选。数字=第N集(0起)，字符串=集名精确匹配"});
                 a.add(new String[]{"flag", "string", "可选线路名，默认第一条"});
                 a.add(new String[]{"keyword", "string", "可选搜索词，默认用 name"});
                 break;
@@ -434,7 +434,7 @@ public class McpProcess implements Process {
                 break;
             case "site_test":
                 a.add(new String[]{"key", "string", "站源 key；keys 与 key 二选一"});
-                a.add(new String[]{"keys", "array/string", "批量模式：站源 key 数组或逗号分隔串，如 [\"k1\",\"k2\"] 或 \"k1,k2\"；返回每站 summary/message"});
+                a.add(new String[]{"keys", "array|string", "批量模式：站源 key 数组或逗号分隔串，如 [\"k1\",\"k2\"] 或 \"k1,k2\"；返回每站 summary/message"});
                 a.add(new String[]{"wd", "string", "搜索关键词，默认『测试』"});
                 a.add(new String[]{"full", "boolean", "true=追加 detailContent+playerContent 全链测试(默认false)"});
                 break;
@@ -487,7 +487,7 @@ public class McpProcess implements Process {
                 break;
             case "setting_set":
                 a.add(new String[]{"key", "string", "设置键名（白名单，见工具描述）"});
-                a.add(new String[]{"value", "string/boolean/number", "新值；布尔传 true/false，枚举传整数，字符串传文本"});
+                a.add(new String[]{"value", "string|boolean|number", "新值；布尔传 true/false，枚举传整数，字符串传文本"});
                 break;
             case "crash_logs":
                 a.add(new String[]{"lines", "number", "行数，默认120"});
@@ -582,7 +582,19 @@ public class McpProcess implements Process {
 
     private JsonObject p(String type, String desc) {
         JsonObject o = new JsonObject();
-        o.addProperty("type", type);
+        // 联合类型声明为 "a|b"（如 array|string），转成 JSON Schema 合法 anyOf；避免 "array/string"
+        // 这种非标准 type 让严格 MCP 客户端拒绝整个 tools/list。
+        if (type != null && type.contains("|")) {
+            com.google.gson.JsonArray anyOf = new com.google.gson.JsonArray();
+            for (String one : type.split("\\|")) {
+                JsonObject branch = new JsonObject();
+                branch.addProperty("type", one.trim());
+                anyOf.add(branch);
+            }
+            o.add("anyOf", anyOf);
+        } else {
+            o.addProperty("type", type);
+        }
         o.addProperty("description", desc);
         return o;
     }
@@ -2091,8 +2103,19 @@ public class McpProcess implements Process {
             JsonObject headers = new JsonObject();
             for (String name : response.headers().names()) headers.addProperty(name, response.header(name));
             data.add("headers", headers);
-            String body = response.body() == null ? "" : response.body().string();
-            data.addProperty("bodySample", body.substring(0, Math.min(body.length(), maxBytes)));
+            String body = "";
+            if (response.body() != null) {
+                // 只读 maxBytes 字节：maxBytes 是「最多下载多少」，不只是「返回多少」。
+                // 用 body().string() 会把大文件/无限流整个读进内存造成 OOM。
+                okio.BufferedSource src = response.body().source();
+                try {
+                    body = src.readUtf8((long) Math.max(0, maxBytes));
+                } catch (Exception ignored) {
+                    body = "";
+                }
+                data.addProperty("bodyTruncated", response.body().contentLength() > maxBytes);
+            }
+            data.addProperty("bodySample", body);
         } catch (Throwable t) {
             data.addProperty("ok", false);
             data.addProperty("costMs", System.currentTimeMillis() - start);
