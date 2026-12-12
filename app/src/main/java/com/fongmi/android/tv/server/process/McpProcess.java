@@ -213,7 +213,7 @@ public class McpProcess implements Process {
         tools.add(tool("spider_site_list",
                 "列出当前订阅配置的所有站源，含 key/name/api/ext/jar/type/playerType/timeout/searchable/changeable/categories/header/homePage，用于确认站点配置是否正确、jar 是否加载。", new String[0]));
         tools.add(tool("site_list", "列出当前所有站点(key/name/api/type/是否本地脚本源)。MCP 接管源的第一步，确认当前有哪些源。", new String[0]));
-        tools.add(tool("site_add", "添加一个本地 .js/.py 脚本源(path 为绝对路径或 file:// 开头)，默认立即生效。参数 path、refresh(默认true)、persistent(可选，是否常驻，默认跟随 App 当前『加入常驻列表』设置；false 为临时加载，重启失效)。返回 ok=true 仅表示调用完成，是否真正注册成功以 registered 字段为准（如 path 文件不存在时 ok=true 但 registered=false）。配合 site_test 测试、site_remove 删除，全程 MCP 闭环。", new String[]{"path"}));
+        tools.add(tool("site_add", "添加一个本地 .js/.py 脚本源(path 为绝对路径或 file:// 开头)，默认立即生效。参数 path、refresh(默认true)、persistent(可选，是否常驻，默认跟随 App 当前『加入常驻列表』设置；false 为临时加载，重启失效)。返回 added=true 表示本次确实挂到站点/注册表；仅 .js/.py 有效脚本文件会被添加，其它文件即使存在也 added=false 且不会污染站点列表。ok=true 仅表示调用完成；registered 仅反映常驻注册表（临时源恒 false，非添加失败）。配合 site_test 测试、site_remove 删除，全程 MCP 闭环。", new String[]{"path"}));
         tools.add(tool("site_remove", "删除一个本地脚本源(path 与添加时一致)，默认立即刷新。参数 path、refresh(默认true)。", new String[]{"path"}));
         tools.add(tool("local_source_registry", "本地脚本源注册表：action=list 仅列出【常驻源】（persistent=true 写入配置的），临时源(persistent=false)只在当前内存生效、不入库故查不到。add/remove 同 site_add/site_remove。参数 action，path，refresh。", new String[0]));
         tools.add(tool("playback_control", "复用播放服务控制播放：action=play/pause/stop/prev/next/replay/repeat。对原生播放内核有效；webview:// 壳请用 player_shell_control。返回执行前后状态快照与是否生效。", new String[]{"action"}));
@@ -2831,27 +2831,34 @@ public class McpProcess implements Process {
         String persistArg = args.has("persistent") ? "persistent" : "persist";
         boolean persistent = "true".equalsIgnoreCase(str(args, persistArg,
                 com.fongmi.android.tv.setting.LocalSpiderSetting.isPersistentEnabled() ? "true" : "false"));
-        String abs = new java.io.File(raw.startsWith("file://") ? raw.substring(7) : raw).getAbsolutePath();
         boolean refresh = "true".equalsIgnoreCase(str(args, "refresh", "true"));
-        if (persistent) {
+        // isSupported = 文件存在且为 .js/.py。否则 buildSite 会把任意文件（如 lab.json）伪装成 .js 源
+        // 挂进站点列表，出现"返回已添加、registered=false，但站点列表却多一个无效站点"的不一致。
+        boolean supported = com.fongmi.android.tv.setting.LocalSpiderSetting.isSupported(raw);
+        if (supported && persistent) {
             com.fongmi.android.tv.setting.LocalSpiderSetting.setPersistentEnabled(true);
             com.fongmi.android.tv.setting.LocalSpiderSetting.add(raw);
             if (refresh) reloadVodSites("mcp-site-add");
-        } else {
+        } else if (supported) {
             // 临时加载：不写注册表、不动常驻总开关，仅挂到当前内存并设为首页（重启即失效）。
             com.fongmi.android.tv.setting.LocalSpiderSetting.remove(raw);
             Site site = com.fongmi.android.tv.setting.LocalSpiderSetting.buildSite(raw);
             if (site != null && !site.isEmpty()) VodConfig.get().setHomeEphemeral(site);
         }
+        String abs = new java.io.File(raw.startsWith("file://") ? raw.substring(7) : raw).getAbsolutePath();
         JsonObject data = new JsonObject();
         data.addProperty("ok", true);
         data.addProperty("path", abs);
         data.addProperty("key", com.fongmi.android.tv.setting.LocalSpiderSetting.key(abs));
         data.addProperty("persistent", persistent);
+        // added 表示本次是否真的挂到站点/注册表；registered 仅反映常驻注册表，历史语义不变。
+        data.addProperty("added", supported);
         // registered 仅反映常驻注册表；临时源有意不入库，避免误读为"添加失败"。
-        data.addProperty("registered", persistent && com.fongmi.android.tv.setting.LocalSpiderSetting.contains(raw));
-        data.addProperty("refreshed", persistent && refresh);
-        data.addProperty("message", "已添加本地脚本源（" + (persistent ? "常驻" : "临时，重启失效") + "）");
+        data.addProperty("registered", supported && persistent && com.fongmi.android.tv.setting.LocalSpiderSetting.contains(raw));
+        data.addProperty("refreshed", supported && persistent && refresh);
+        data.addProperty("message", !supported
+                ? "不是有效的 .js/.py 脚本文件，未添加: " + abs
+                : "已添加本地脚本源（" + (persistent ? "常驻" : "临时，重启失效") + "）");
         return data;
     }
 
