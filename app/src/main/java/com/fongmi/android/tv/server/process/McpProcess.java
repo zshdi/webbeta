@@ -2718,7 +2718,8 @@ public class McpProcess implements Process {
         data.addProperty("path", abs);
         data.addProperty("key", com.fongmi.android.tv.setting.LocalSpiderSetting.key(abs));
         data.addProperty("persistent", persistent);
-        data.addProperty("registered", com.fongmi.android.tv.setting.LocalSpiderSetting.contains(raw));
+        // registered 仅反映常驻注册表；临时源有意不入库，避免误读为"添加失败"。
+        data.addProperty("registered", persistent && com.fongmi.android.tv.setting.LocalSpiderSetting.contains(raw));
         data.addProperty("refreshed", persistent && refresh);
         data.addProperty("message", "已添加本地脚本源（" + (persistent ? "常驻" : "临时，重启失效") + "）");
         return data;
@@ -2730,6 +2731,9 @@ public class McpProcess implements Process {
         if (TextUtils.isEmpty(raw)) throw new IllegalArgumentException("path 不能为空");
         boolean refresh = "true".equalsIgnoreCase(str(args, "refresh", "true"));
         com.fongmi.android.tv.setting.LocalSpiderSetting.remove(raw);
+        // 临时源不在注册表里，只挂在内存首页；key 匹配时同步清掉，否则 remove 对临时源是空操作。
+        com.fongmi.android.tv.api.config.VodConfig.get().clearHomeEphemeral(
+                com.fongmi.android.tv.setting.LocalSpiderSetting.key(raw));
         if (refresh) reloadVodSites("mcp-site-remove");
         JsonObject data = new JsonObject();
         data.addProperty("ok", true);

@@ -809,6 +809,13 @@ public class VodConfig extends BaseConfig {
         ephemeralHome = site;
         RefreshEvent.home();
     }
+    /** 移除临时脚本首页：key 匹配时清掉内存站点与 ephemeral 标记，供 MCP site_remove 使用。 */
+    public void clearHomeEphemeral(String key) {
+        if (TextUtils.isEmpty(key) || ephemeralHome == null || !key.equals(ephemeralHome.getKey())) return;
+        ephemeralHome = null;
+        if (sites != null) sites.removeIf(item -> item.getKey().equals(key));
+        RefreshEvent.home();
+    }
     /** 常驻加载：站点已在注册表，只负责加入当前内存列表并切换首页。 */
     public void setHomeLocal(Site site) {
         attachLocalSite(site);
