@@ -259,9 +259,12 @@ public final class ChoiceDialog extends DialogFragment {
         if (window == null) return;
         WindowManager.LayoutParams params = window.getAttributes();
         boolean land = ResUtil.isLand(requireContext());
-        // 手机竖屏列表弹窗不再占满整宽，收窄到 0.78 更协调；TV/横屏保持原比例。
-        float widthRatio = land ? 0.52f : (Util.isMobile() ? 0.78f : 0.9f);
+        boolean mobile = Util.isMobile();
+        // 手机竖屏收窄到 0.78；手机横屏下 0.52×屏宽会占半屏（大屏机 1000px+），
+        // 列表项都是短文本，收到 0.36 并加 480dp 上限即可。TV 横屏保持 0.52 以维持遥控器焦点目标大小。
+        float widthRatio = mobile ? (land ? 0.36f : 0.78f) : (land ? 0.52f : 0.9f);
         params.width = (int) (ResUtil.getScreenWidth(requireContext()) * widthRatio);
+        if (mobile && land) params.width = Math.min(params.width, dp(480));
         params.height = WindowManager.LayoutParams.WRAP_CONTENT;
         // 子菜单叠在另一个 dialog（如「外观与语言」主面板）上时，若再加 FLAG_DIM_BEHIND
         // 会把下面那层也压暗，出现「弹子菜单后主面板变黑」。仅在这种叠加场景去掉 dim；
