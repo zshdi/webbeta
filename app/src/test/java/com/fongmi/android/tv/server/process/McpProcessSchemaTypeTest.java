@@ -6,7 +6,7 @@ import java.util.regex.Pattern;
 /** MCP tools/list 的 JSON Schema 合法性：type 必须是标准 JSON Schema 类型或 a|b 联合类型。 */
 public class McpProcessSchemaTypeTest {
     @Test
-    public void noLegacySlashSeparatedTypes() {
+    public void noLegacySlashSeparatedTypes() throws Exception {
         String src = read("src/main/java/com/fongmi/android/tv/server/process/McpProcess.java");
         // propDefs 里不允许出现 "string/number"、"array/string" 这类非标准 type。
         Matcher m = Pattern.compile("a\\.add\\(new String\\[\\]\\{\"[^\"]+\", \"([^\"]+)\",").matcher(src);
