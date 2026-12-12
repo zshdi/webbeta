@@ -422,8 +422,10 @@ public class McpProcess implements Process {
             case "spider_call":
                 a.add(new String[]{"key", "string", "站源 key"});
                 a.add(new String[]{"method", "string", "homeContent/categoryContent/detailContent/searchContent/playerContent"});
-                a.add(new String[]{"params", "object", "方法参数：tid/t、pg、filter、extend、ids、wd、quick、flag、flags"});
+                a.add(new String[]{"params", "object", "方法参数：tid（categoryContent 用，优先于 t）、pg、filter、extend、ids、wd、quick、flag、flags"});
                 a.add(new String[]{"timeoutMs", "number", "可选外层超时毫秒，站点慢时防止无限等待；0/省略=不限制"});
+                a.add(new String[]{"fields", "string", "raw=只要原文 / result=只要解析JSON / both=都要(默认) / none=只要元信息；大响应建议 result"});
+                a.add(new String[]{"maxChars", "number", "raw 截断长度，默认 20000，超长返回 rawTruncated=true"});
                 break;
             case "spider_parse":
                 a.add(new String[]{"url", "string", "待解析播放地址"});
@@ -431,7 +433,8 @@ public class McpProcess implements Process {
                 a.add(new String[]{"flag", "string", "播放标识"});
                 break;
             case "site_test":
-                a.add(new String[]{"key", "string", "站源 key"});
+                a.add(new String[]{"key", "string", "站源 key；keys 与 key 二选一"});
+                a.add(new String[]{"keys", "array/string", "批量模式：站源 key 数组或逗号分隔串，如 [\"k1\",\"k2\"] 或 \"k1,k2\"；返回每站 summary/message"});
                 a.add(new String[]{"wd", "string", "搜索关键词，默认『测试』"});
                 a.add(new String[]{"full", "boolean", "true=追加 detailContent+playerContent 全链测试(默认false)"});
                 break;
@@ -764,16 +767,33 @@ public class McpProcess implements Process {
             data.addProperty("stack", stackTrace(error));
             return data;
         }
+        // raw/result 双份返回会把大响应膨胀两倍挤占上下文；fields 控制输出，maxChars 截断 raw。
+        // fields=raw 只给原文，result 只给解析后的 JSON，both（默认）两者都给，none 都不给只看元信息。
+        String fields = str(args, "fields", "both").toLowerCase();
+        boolean wantRaw = "raw".equals(fields) || "both".equals(fields);
+        boolean wantResult = "result".equals(fields) || "both".equals(fields);
+        int maxChars = (int) parseLong(str(args, "maxChars", "20000"), 20000L);
+        if (maxChars <= 0) maxChars = 20000;
         data.addProperty("ok", true);
-        data.addProperty("raw", raw == null ? "" : raw);
         data.addProperty("rawLength", raw == null ? 0 : raw.length());
-        try {
-            data.add("result", JsonParser.parseString(raw));
-            data.addProperty("jsonValid", true);
-        } catch (Exception e) {
-            data.addProperty("result", raw);
-            data.addProperty("jsonValid", false);
-            data.addProperty("jsonError", e.getMessage());
+        if (wantRaw) {
+            if (raw != null && raw.length() > maxChars) {
+                data.addProperty("raw", raw.substring(0, maxChars));
+                data.addProperty("rawTruncated", true);
+            } else {
+                data.addProperty("raw", raw == null ? "" : raw);
+                data.addProperty("rawTruncated", false);
+            }
+        }
+        if (wantResult) {
+            try {
+                data.add("result", JsonParser.parseString(raw));
+                data.addProperty("jsonValid", true);
+            } catch (Exception e) {
+                data.addProperty("result", raw);
+                data.addProperty("jsonValid", false);
+                data.addProperty("jsonError", e.getMessage());
+            }
         }
         return data;
     }
@@ -876,18 +896,60 @@ public class McpProcess implements Process {
     }
 
     private JsonObject siteTest(JsonObject args) {
+        // keys（数组或逗号分隔）= 批量冒烟；单个 key 走原有单站逻辑，兼容不变。
+        java.util.List<String> keys = new java.util.ArrayList<>();
+        if (args.has("keys") && args.get("keys").isJsonArray()) {
+            for (JsonElement el : args.getAsJsonArray("keys")) {
+                String k = el == null || el.isJsonNull() ? "" : el.getAsString();
+                if (!TextUtils.isEmpty(k)) keys.add(k);
+            }
+        } else if (!TextUtils.isEmpty(str(args, "keys", ""))) {
+            for (String k : str(args, "keys", "").split(",")) {
+                if (!TextUtils.isEmpty(k.trim())) keys.add(k.trim());
+            }
+        }
+        if (!keys.isEmpty()) {
+            boolean full = "true".equalsIgnoreCase(str(args, "full", "false"));
+            String wd = str(args, "wd", "测试");
+            JsonArray results = new JsonArray();
+            int passCount = 0;
+            for (String k : keys) {
+                JsonObject one;
+                try {
+                    one = siteTestOne(k, wd, full);
+                } catch (Throwable e) {
+                    one = new JsonObject();
+                    one.addProperty("key", k);
+                    one.addProperty("error", String.valueOf(e));
+                }
+                results.add(one);
+                if (one.get("summary") != null && one.get("summary").getAsBoolean()) passCount++;
+            }
+            JsonObject data = new JsonObject();
+            data.addProperty("batch", true);
+            data.addProperty("passed", passCount);
+            data.addProperty("total", keys.size());
+            data.add("results", results);
+            return data;
+        }
         String key = str(args, "key");
+        return siteTestOne(key, str(args, "wd", "测试"), "true".equalsIgnoreCase(str(args, "full", "false")));
+    }
+
+    /** 单站冒烟/全链测试。summary=true 表示首页+搜索均通过（全链时还要求播放链通过）。 */
+    private JsonObject siteTestOne(String key, String wd, boolean full) {
+        if (TextUtils.isEmpty(key)) throw new IllegalArgumentException("key 不能为空（用 spider_site_list 查看可用 key）");
         Site site = VodConfig.get().getSite(key);
         if (site == null) throw new IllegalArgumentException("site not found: " + key);
-        String wd = str(args, "wd", "测试");
         Spider spider = site.recent().spider();
         JsonArray steps = new JsonArray();
-
-        steps.add(step(spider, "homeContent", kv("filter", "1")));
+        JsonObject homeStep = step(spider, "homeContent", kv("filter", "1"));
+        steps.add(homeStep);
+        // 复用 homeContent 返回取首个分类 id，不重复请求。
         String tid = "";
         try {
-            String home = spider.homeContent(true);
-            JsonObject obj = JsonParser.parseString(home).getAsJsonObject();
+            String homeRaw = homeStep.has("raw") ? homeStep.get("raw").getAsString() : "";
+            JsonObject obj = JsonParser.parseString(homeRaw).getAsJsonObject();
             if (obj.has("class") && obj.getAsJsonArray("class").size() > 0) {
                 JsonObject first = obj.getAsJsonArray("class").get(0).getAsJsonObject();
                 if (first.has("type_id")) tid = first.get("type_id").getAsString();
@@ -895,9 +957,8 @@ public class McpProcess implements Process {
         } catch (Exception ignored) {
         }
         if (!TextUtils.isEmpty(tid)) steps.add(step(spider, "categoryContent", kv("tid", tid), kv("pg", "1"), kv("filter", "1")));
-        steps.add(step(spider, "searchContent", kv("wd", wd)));
-
-        boolean full = "true".equalsIgnoreCase(str(args, "full", "false"));
+        JsonObject searchStep = step(spider, "searchContent", kv("wd", wd));
+        steps.add(searchStep);
         if (full) {
             // 用搜索首条走完整播放链：search → detailContent → 首线路首集 → playerContent。
             // 中间 id/flag/episode 都从原始返回解析，并记进 steps 便于定位断点。
@@ -979,6 +1040,19 @@ public class McpProcess implements Process {
         for (JsonElement el : steps) if (el.getAsJsonObject().get("ok").getAsBoolean()) okCount++;
         data.addProperty("passed", okCount);
         data.addProperty("total", steps.size());
+        // summary：机器可读布尔（批量模式判定通过），message：一句话结论（含失败原因定位）。
+        boolean passed = okCount == steps.size();
+        data.addProperty("summary", passed);
+        StringBuilder msg = new StringBuilder();
+        for (JsonElement el : steps) {
+            JsonObject s = el.getAsJsonObject();
+            if (s.get("ok").getAsBoolean()) continue;
+            if (msg.length() > 0) msg.append("; ");
+            msg.append(s.get("method").getAsString()).append(" 失败");
+            if (s.has("error")) msg.append(": ").append(s.get("error").getAsString());
+        }
+        data.addProperty("message", passed ? "全部 " + steps.size() + " 步通过"
+                : (msg.length() == 0 ? okCount + "/" + steps.size() + " 步通过" : msg.toString()));
         return data;
     }
 
