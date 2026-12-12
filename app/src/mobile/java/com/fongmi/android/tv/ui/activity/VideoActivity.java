@@ -2741,7 +2741,10 @@ private final Task.Scope mPersonalRecommendationTasks = new Task.Scope(Task.reco
     private boolean mNextEpisodePreloadForeground;
 
     private NextEpisodePreload.Target nextEpisodePreloadTarget() {
-        if (!mNextEpisodePreloadForeground || isOriginSession() || mShortDramaQueueSessionActive || isInPictureInPictureMode()
+        // PiP 只是显示形态变化，播放上下文不变；下一集队列必须在 PiP 下继续构建，
+        // 否则片尾到点只能走普通切集（重建播放器/黑屏），失去无缝。资源退让由
+        // NextEpisodePreload.systemBlock 的低内存/省电/温控策略兜底。
+        if (!mNextEpisodePreloadForeground || isOriginSession() || mShortDramaQueueSessionActive
                 || !com.fongmi.android.tv.setting.PreloadSetting.isNextEpisodePreload()
                 || !isOwner() || isFinishing() || isDestroyed() || mHistory == null || service() == null
                 || player() == null || !player().isExo() && !player().isMpv() || player().isRepeatOne() || isAudioOnly() || isMusicLike()
@@ -10758,7 +10761,9 @@ private void checkOrientation() {
         // 判据已随形参翻转：本页只依赖 fullscreen 与 inPip，这里一次重算就够。
         notifyPluginFullscreen();
         updateFusionThemeButtonVisibility();
-        if (isInPictureInPictureMode) resetNextEpisodePreload();
+        // PiP 只改变显示形态，不改变播放/剧集上下文：保留已构建的下一集队列，
+        // 使片尾到点仍能走 EARLY_CUT 无缝切集。真正的生命周期结束（onStop/onDestroy）
+        // 仍会 reset，避免后台残留预载任务。
         if (!isFullscreen()) setVideoView(isInPictureInPictureMode);
         if (isInPictureInPictureMode) {
             hideControl();
