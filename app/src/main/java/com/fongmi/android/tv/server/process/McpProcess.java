@@ -157,7 +157,7 @@ public class McpProcess implements Process {
             info.addProperty("version", SERVER_VERSION);
             info.addProperty("description", "webhtv 写源/调试/排障 MCP，工具详见 tools/list");
             result.add("serverInfo", info);
-            result.addProperty("instructions", "先 tools/list 查看工具及参数。完全接管链：site_list → site_add(本地.js/.py源) → site_test 测试播放 → 播放控制 playback_control / webview 壳 player_shell_control → site_remove 删除，全程 MCP 闭环。写源链：spider_site_list → spider_call → spider_get_debug_logs。点播换线：playback_switch_line(list/next/prev/index:N/flag:名)——基于当前源解析线路并起播。日志排障链：debug_set_enabled(true 开总开关) → debug_set_category(all=true 一次全开) → 复现问题 → spider_get_debug_logs(tag=标签子串大小写不敏感 / grep=关键词|关键词 多词OR / regex:正则 / context=N 带上下文) 服务端精准过滤，别抓整堆再找；先 source=memory 快查，找不到用 source=full 挖磁盘全历史；返回 reset=true 说明采集代际变了要重新全量拉，gap=true 说明增量丢行。通用排障：diagnose / config_dump / crash_logs / http_probe；webview:// 黑屏用 webview_video_info + screenshot_view + player_shell_control(reapply_fullscreen)。历史链：history_list 列出观看历史(可按关键词/cid过滤) → history_open 按 key/name 从原源续播。");
+            result.addProperty("instructions", "先 tools/list 查看工具及参数。完全接管链：site_list → site_add(本地.js/.py源) → site_test 测试播放 → 播放控制 playback_control / webview 壳 player_shell_control → site_remove 删除，全程 MCP 闭环。写源链：spider_site_list → spider_call → spider_get_debug_logs。点播换线：playback_switch_line(list/next/prev/index:N/flag:名)——基于当前源解析线路并起播。日志排障链：debug_set_enabled(true 开总开关) → debug_set_category(all=true 一次全开) → 复现问题 → spider_get_debug_logs(tag=标签子串大小写不敏感 / grep=关键词|关键词 多词OR / regex:正则 / context=N 带上下文) 服务端精准过滤，别抓整堆再找；先 source=memory 快查，找不到用 source=full 挖磁盘全历史；返回 reset=true 说明采集代际变了要重新全量拉，gap=true 说明增量丢行。通用排障：diagnose / config_dump / crash_logs / http_probe；webview:// 黑屏用 webview_video_info + screenshot_view + player_shell_control(reapply_fullscreen)。历史链：history_list 列出观看历史(可按关键词/cid过滤) → history_open 按 key/name 从原源续播。py/js 脚本源排障：有分类无内容+categoryContent 耗时<15ms 且 list=[] 时，多半是源内 try/except 吞了本运行时不支持的 API 异常(如 self.net.req)；spider_call 会带 warning 提示；在源 except 里 print(repr(e))+traceback.print_exc() 后可用 spider_get_debug_logs(grep=关键词) 抓到 python-spider:[INFO] 日志；未捕获异常则 spider_call 直接返回 ok=false+stack(含 python 文件行号)。");
             String sid = UUID.randomUUID().toString();
             SESSIONS.put(sid, Boolean.TRUE);
             Response response = rpcResult(id, result);
@@ -803,6 +803,18 @@ public class McpProcess implements Process {
                 data.addProperty("result", raw);
                 data.addProperty("jsonValid", false);
                 data.addProperty("jsonError", e.getMessage());
+            }
+        }
+        // 脚本源空结果预警：本地 py/js 源若返回空 list 且耗时极短，通常是源内 try/except 吞掉了
+        // 本运行时不支持的 API 异常（如 self.net.req 不存在），返回值看似成功实则无内容。
+        if (com.fongmi.android.tv.setting.LocalSpiderSetting.isLocalSite(site)
+                && ("categoryContent".equals(method) || "searchContent".equals(method))
+                && cost < 15) {
+            try {
+                JsonObject parsed = JsonParser.parseString(raw).getAsJsonObject();
+                if (parsed.has("list") && parsed.get("list").isJsonArray() && parsed.getAsJsonArray("list").size() == 0)
+                    data.addProperty("warning", "空结果且耗时极短（" + cost + "ms）：脚本源可能用了本运行时不支持的 API（如 self.net.req）并被自身 try/except 吞掉。建议检查 _fetch 改用 requests.get，或在 except 中 print(repr(e)) 后用 spider_get_debug_logs 查；也可参考 homeContent 分类是否为硬编码。");
+            } catch (Exception ignored) {
             }
         }
         return data;
