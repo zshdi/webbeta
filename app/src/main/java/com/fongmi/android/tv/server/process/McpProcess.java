@@ -39,7 +39,6 @@ import com.google.gson.JsonPrimitive;
 import java.io.BufferedReader;
 import java.io.File;
 import java.io.FileInputStream;
-import java.io.FileWriter;
 import java.io.InputStreamReader;
 import java.io.StringWriter;
 import java.io.PrintWriter;
@@ -1476,7 +1475,7 @@ public class McpProcess implements Process {
             } catch (Exception ignored) {
             }
         }
-        try (FileWriter out = new FileWriter(target, false)) {
+        try (java.io.OutputStreamWriter out = new java.io.OutputStreamWriter(new java.io.FileOutputStream(target), StandardCharsets.UTF_8)) {
             out.write(text);
             out.flush();
         } catch (Exception e) {
@@ -1841,7 +1840,11 @@ public class McpProcess implements Process {
     }
 
     private boolean boolArg(String raw) {
-        return "true".equalsIgnoreCase(raw) || "1".equals(raw);
+        String v = raw == null ? "" : raw.trim();
+        if ("true".equalsIgnoreCase(v) || "1".equals(v)) return true;
+        if ("false".equalsIgnoreCase(v) || "0".equals(v)) return false;
+        // 严格校验：非法值（如 "xyz"）若静默当 false，会把原本 true 的设置悄悄改掉。
+        throw new IllegalArgumentException("value 需要布尔值（true/false 或 1/0），实际=" + raw);
     }
 
     private int intArg(String raw) {
@@ -2429,7 +2432,7 @@ public class McpProcess implements Process {
         if (createOnly && file.exists()) throw new IllegalArgumentException("文件已存在: " + file);
         File parent = file.getParentFile();
         if (parent != null && !parent.exists() && !parent.mkdirs()) throw new RuntimeException("无法创建目录: " + parent);
-        try (FileWriter fw = new FileWriter(file, false)) {
+        try (java.io.OutputStreamWriter fw = new java.io.OutputStreamWriter(new java.io.FileOutputStream(file), StandardCharsets.UTF_8)) {
             fw.write(str(args, "content"));
         } catch (Exception e) {
             throw new RuntimeException("写入失败: " + e.getMessage(), e);
@@ -2448,17 +2451,28 @@ public class McpProcess implements Process {
             throw new RuntimeException("读取失败: " + e.getMessage(), e);
         }
         JsonArray edits = args.has("edits") && args.get("edits").isJsonArray() ? args.getAsJsonArray("edits") : new JsonArray();
+        // 所有 edits 的行号都按「原始文件」计：先校验全部范围，再按 from 降序应用。
+        // 若按数组顺序应用，前一段合并/删除行会让后续段的原始行号错位（实测 E 行被覆盖丢失）。
+        List<int[]> ranges = new ArrayList<>();
+        List<String> replacements = new ArrayList<>();
         for (JsonElement el : edits) {
             if (!el.isJsonObject()) continue;
             JsonObject e = el.getAsJsonObject();
             int from = parseInt(str(e, "from"), 0);
             int to = parseInt(str(e, "to"), from);
-            String content = str(e, "content");
             if (from < 1 || to < from || to > lines.size()) throw new IllegalArgumentException("编辑范围越界: " + from + "-" + to);
-            lines.set(from - 1, content);
+            ranges.add(new int[]{from, to});
+            replacements.add(str(e, "content"));
+        }
+        List<Integer> order = new ArrayList<>();
+        for (int i = 0; i < ranges.size(); i++) order.add(i);
+        order.sort((a, b) -> Integer.compare(ranges.get(b)[0], ranges.get(a)[0]));
+        for (int idx : order) {
+            int from = ranges.get(idx)[0], to = ranges.get(idx)[1];
+            lines.set(from - 1, replacements.get(idx));
             for (int i = to - 1; i >= from; i--) lines.remove(i);
         }
-        try (FileWriter fw = new FileWriter(file, false)) {
+        try (java.io.OutputStreamWriter fw = new java.io.OutputStreamWriter(new java.io.FileOutputStream(file), StandardCharsets.UTF_8)) {
             for (String line : lines) fw.write(line + "\n");
         } catch (Exception e) {
             throw new RuntimeException("写入失败: " + e.getMessage(), e);
